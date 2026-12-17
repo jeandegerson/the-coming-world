@@ -29,7 +29,9 @@ function icon(k, f = 1) {
 let timer,
   choice,
   busy = false,
-  lastChat = 0;
+  lastChat = 0,
+  lastBar,
+  lastBag;
 export function note(s) {
   $("note").textContent = s;
   clearTimeout(timer);
@@ -71,7 +73,10 @@ async function act(op, id) {
   busy = true;
   choice = null;
   $("items").hidden = true;
+  $("bag").setAttribute("aria-expanded", "false");
+  lastBar = null;
   $("actions").replaceChildren();
+  $("actions").textContent = "Updating…";
   try {
     await request(op, id);
   } finally {
@@ -83,6 +88,7 @@ let sit, stand, currentSeat;
 export function choose(a) {
   choice = a;
   $("items").hidden = true;
+  $("bag").setAttribute("aria-expanded", "false");
   draw();
 }
 export function draw() {
@@ -91,12 +97,22 @@ export function draw() {
   let bar = $("actions"),
     i = held(),
     a = choice;
-  bar.replaceChildren();
+
   if (
     a?.sku &&
     !s[a.floor ? "floor" : "stock"].some((v) => (v.id || v) === a.id)
   )
     a = choice = null;
+  // A save or realtime refresh may arrive between touch-down and click.
+  // Keep the original buttons alive until their actions actually change.
+  if (!$("items").hidden) bag();
+  const key = JSON.stringify([a, i?.id, s.started, !!currentSeat()]);
+  if (key === lastBar) {
+    counter();
+    return;
+  }
+  lastBar = key;
+  bar.replaceChildren();
   if (a?.sku)
     button(
       bar,
@@ -139,7 +155,6 @@ export function draw() {
       stand();
       draw();
     });
-  if (!$("items").hidden) bag();
 }
 function counter() {
   let el = $("timer"),
@@ -159,6 +174,13 @@ function counter() {
 }
 function bag() {
   let panel = $("items");
+  const key = JSON.stringify([
+    world.state.hand,
+    world.state.bag,
+    world.state.started,
+  ]);
+  if (lastBag === key) return;
+  lastBag = key;
   panel.innerHTML = "<strong>Inventory</strong>";
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
@@ -192,24 +214,92 @@ export function speech(id, text) {
   }, 5800);
   setTimeout(() => line.remove(), 12000);
 }
+// Safari can omit a synthetic click when a second finger controls the
+// camera. Handle completed taps once, leaving scrolling and keyboard
+// activation to the browser.
+function touchButtons(root) {
+  const taps = new Map();
+  root.addEventListener(
+    "touchstart",
+    (e) => {
+      for (const t of e.changedTouches) {
+        const b = t.target.closest("button");
+        if (b && !b.disabled)
+          taps.set(t.identifier, { b, x: t.clientX, y: t.clientY });
+      }
+    },
+    { passive: true },
+  );
+  root.addEventListener(
+    "touchmove",
+    (e) => {
+      for (const t of e.changedTouches) {
+        const a = taps.get(t.identifier);
+        if (a && Math.hypot(t.clientX - a.x, t.clientY - a.y) > 10)
+          taps.delete(t.identifier);
+      }
+    },
+    { passive: true },
+  );
+  root.addEventListener("touchcancel", (e) => {
+    for (const t of e.changedTouches) taps.delete(t.identifier);
+  });
+  root.addEventListener(
+    "touchend",
+    (e) => {
+      for (const t of e.changedTouches) {
+        const a = taps.get(t.identifier);
+        taps.delete(t.identifier);
+        if (!a || !e.cancelable || !a.b.isConnected || a.b.disabled) continue;
+        if (!a.b.contains(document.elementFromPoint(t.clientX, t.clientY)))
+          continue;
+        e.preventDefault();
+        a.b.click();
+      }
+    },
+    { passive: false },
+  );
+}
 export function ui(opts) {
+  touchButtons($("hud"));
   ({ sit, stand, currentSeat } = opts);
   $("bag").innerHTML = icon("bag");
   $("bag").onclick = () => {
+    $("message").blur();
+    lastBag = null;
     $("items").hidden = !$("items").hidden;
     choice = null;
+    $("bag").setAttribute("aria-expanded", String(!$("items").hidden));
+    if (!$("items").hidden) bag();
     draw();
   };
-  $("chat").onsubmit = (e) => {
+  $("message").onfocus = () => choose(null);
+  const send = $("chat").querySelector("button");
+  $("chat").onsubmit = async (e) => {
     e.preventDefault();
     let m = $("message"),
       v = m.value.trim();
-    if (!v || Date.now() - lastChat < 1500) return;
-    if (say(v)) {
+    if (!v || send.disabled) return;
+    const draft = m.value;
+    send.disabled = true;
+    send.textContent = "…";
+    try {
+      const wait = lastChat + 1500 - Date.now();
+      if (wait > 0)
+        await new Promise((r) => setTimeout(r, Math.min(1500, wait)));
+      if (!(await say(v)))
+        return note("Chat unavailable. Message kept for retry.");
       lastChat = Date.now();
-      m.value = "";
-      m.blur();
-    } else note("Nearby chat needs a connection");
+      if (m.value === draft) {
+        m.value = "";
+        m.blur();
+      }
+    } catch {
+      note("Send failed. Try again.");
+    } finally {
+      send.textContent = "Send";
+      send.disabled = false;
+    }
   };
   setInterval(() => {
     counter();

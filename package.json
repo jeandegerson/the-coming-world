@@ -3,10 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/release.mjs && node tests/world.mjs && node tests/economy.mjs"
+    "test": "node tests/release.mjs && node tests/world.mjs && node tests/economy.mjs",
+    "test:mobile": "node tests/mobile.cjs"
   },
   "devDependencies": {
     "babylonjs": "8.56.2",
-    "@electric-sql/pglite": "0.6.3"
+    "@electric-sql/pglite": "0.6.3",
+    "@supabase/supabase-js": "2.120.1",
+    "playwright": "1.62.1"
   }
 }

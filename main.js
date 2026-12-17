@@ -26,6 +26,9 @@ const B = BABYLON,
     preserveDrawingBuffer: false,
   }),
   scene = new B.Scene(engine);
+// All game input is handled below. Avoid Babylon doing another scene pick
+// on each touch and competing for pointer capture or keyboard focus.
+scene.detachControl();
 scene.skipPointerMovePicking = true;
 scene.clearColor = new B.Color4(66 / 255, 71 / 255, 91 / 255, 1);
 const camera = new B.FreeCamera("Walk", V(), scene),
@@ -44,7 +47,16 @@ function resize() {
 }
 resize();
 addEventListener("resize", resize);
-window.visualViewport?.addEventListener("resize", resize);
+// Keyboard animation should not reallocate the WebGL drawing buffer.
+function fitChat() {
+  $("hud").style.setProperty(
+    "--offset",
+    (window.visualViewport?.offsetTop || 0) + "px",
+  );
+}
+window.visualViewport?.addEventListener("resize", fitChat);
+window.visualViewport?.addEventListener("scroll", fitChat);
+fitChat();
 audio.PaintTownMenu();
 audio.PrepareVillageAudio();
 let f,
@@ -162,14 +174,29 @@ onkeydown = (e) => {
   }
 };
 onkeyup = (e) => delete keys[e.code];
-onblur = () => {
+function releaseInput() {
   keys = {};
   fingers.clear();
   stick = V();
   $("stick").hidden = true;
-};
+}
+window.addEventListener("blur", releaseInput);
+document.addEventListener("visibilitychange", releaseInput);
+$("message").addEventListener("focus", releaseInput);
 canvas.onpointerdown = (e) => {
-  canvas.setPointerCapture(e.pointerId);
+  if (document.activeElement === $("message")) {
+    $("message").blur();
+    return;
+  }
+  if (!$("items").hidden) {
+    choose(null);
+    return;
+  }
+  if (
+    canvas.hasPointerCapture(e.pointerId) === false &&
+    e.pointerType === "mouse"
+  )
+    canvas.setPointerCapture(e.pointerId);
   let x = e.clientX,
     y = e.clientY;
   fingers.set(e.pointerId, {
@@ -177,7 +204,10 @@ canvas.onpointerdown = (e) => {
     y,
     u: x,
     v: y,
-    walk: e.pointerType !== "mouse" && x < innerWidth * 0.46,
+    walk:
+      e.pointerType !== "mouse" &&
+      x < innerWidth * 0.46 &&
+      ![...fingers.values()].some((f) => f.walk),
     moved: false,
   });
 };
@@ -186,7 +216,7 @@ canvas.onpointermove = (e) => {
   if (!a) return;
   let dx = e.clientX - a.x,
     dy = e.clientY - a.y;
-  if (Math.hypot(dx, dy) > 6) a.moved = true;
+  if (Math.hypot(dx, dy) > (e.pointerType === "touch" ? 10 : 6)) a.moved = true;
   if (!a.moved) return;
   if (a.walk) {
     stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
@@ -206,16 +236,19 @@ canvas.onpointermove = (e) => {
   a.u = e.clientX;
   a.v = e.clientY;
 };
-canvas.onpointercancel = canvas.onpointerup = (e) => {
-  let a = fingers.get(e.pointerId);
-  if (!a) return;
-  if (a.walk) {
-    stick = V();
-    $("stick").hidden = true;
-  }
-  if (!a.moved && e.type === "pointerup") pick(e.clientX, e.clientY);
-  fingers.delete(e.pointerId);
-};
+canvas.onlostpointercapture =
+  canvas.onpointercancel =
+  canvas.onpointerup =
+    (e) => {
+      let a = fingers.get(e.pointerId);
+      if (!a) return;
+      if (a.walk) {
+        stick = V();
+        $("stick").hidden = true;
+      }
+      fingers.delete(e.pointerId);
+      if (!a.moved && e.type === "pointerup") pick(a.x, a.y);
+    };
 function project(p) {
   return B.Vector3.Project(
     p,
@@ -240,7 +273,11 @@ function pick(x, y) {
   }
   for (let o of targets) if (o.mesh.isEnabled()) test(o.position, o.action);
   for (let o of drops.values()) test(o.position, o.metadata);
-  let exact = scene.pick(x, y);
+  let exact = scene.pick(
+    x,
+    y,
+    (mesh) => mesh.isPickable && mesh.isEnabled() && !!mesh.metadata,
+  );
   if (
     exact.hit &&
     B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 &&
@@ -383,6 +420,29 @@ function view(dt) {
 window.addEventListener("item-animation-error", () =>
   note("Item animation paused. Stow the item to reset it."),
 );
+// Lower only the 3D buffer under sustained load. Keep the interface sharp.
+const mobile = matchMedia("(pointer: coarse)").matches,
+  ceiling = resolution;
+let frameTime = 0,
+  count = 0;
+function tune() {
+  const ms = engine.getDeltaTime();
+  if (!mobile || document.hidden || ms <= 0 || ms > 250) return;
+  frameTime += ms;
+  if (++count < 100) return;
+  const average = frameTime / count;
+  frameTime = count = 0;
+  const next =
+    average > 36
+      ? Math.max(Math.min(1, ceiling), resolution - 0.15)
+      : average < 21
+        ? Math.min(ceiling, resolution + 0.1)
+        : resolution;
+  if (Math.abs(next - resolution) > 0.01) {
+    resolution = next;
+    resize();
+  }
+}
 let failures = 0,
   contextLost = false;
 canvas.addEventListener("webglcontextlost", (event) => {
@@ -398,6 +458,7 @@ function playFrame() {
   if (contextLost || failures >= 3) return;
   try {
     frame();
+    tune();
     failures = 0;
   } catch (error) {
     console.error("Frame interrupted", error);

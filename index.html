@@ -64,11 +64,18 @@
           id="message"
           placeholder="Nearby chat"
           maxlength="160"
+          enterkeyhint="send"
+          autocomplete="off"
           autocomplete="off"
           aria-label="Nearby chat"
         /><button>Send</button>
       </form>
-      <button id="bag" aria-label="Inventory"></button>
+      <button
+        id="bag"
+        aria-controls="items"
+        aria-expanded="false"
+        aria-label="Inventory"
+      ></button>
       <div id="items" hidden></div>
       <div id="actions"></div>
       <output id="note"></output><span id="status"></span>

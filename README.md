@@ -19,3 +19,6 @@ uses its full SHA for every local module and stylesheet URL. The badge
 shows the first eight characters of that same SHA. A running tab offers
 an update without silently changing builds. Register new modules in
 the index import map and run npm test before pushing.
+
+### Mobile regression checks
+After npm install, install the WebKit browser with `npx playwright install --with-deps webkit` and run `npm run test:mobile`. The test loads the local game and intercepts database calls and Realtime frames. It checks touch controls, inventory stability during sync, chat success and failure, pickup, seats, landscape, buying and consuming. Confirm actual Safari keyboard behavior, frame rate and delivery between devices separately.

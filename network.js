@@ -53,7 +53,11 @@ export async function connect(current, callbacks) {
   await rpc("read");
   await db.realtime.setAuth();
   channel = db.channel("tcw:village", {
-    config: { private: false, presence: { key: world.state.id } },
+    config: {
+      private: false,
+      broadcast: { ack: true },
+      presence: { key: world.state.id },
+    },
   });
   channel
     .on("broadcast", { event: "move" }, ({ payload: p }) => {
@@ -122,9 +126,16 @@ export async function connect(current, callbacks) {
 function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
 }
-export function say(text) {
+export async function say(text) {
   if (!world.online) return false;
-  send("say", { id: world.state.id, text });
+  // Establish proximity for listeners even when both players are at rest.
+  const id = world.state.id;
+  send("move", { ...pose(), t: world.now(), id });
+  const result = await channel.send(
+    { type: "broadcast", event: "say", payload: { id, text } },
+    { timeout: 4500 },
+  );
+  if (result !== "ok") return false;
   events.speech(world.state.id, text);
   return true;
 }
