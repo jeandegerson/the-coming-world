@@ -380,6 +380,31 @@ function view(dt) {
     }
   }
 }
+window.addEventListener("item-animation-error", () =>
+  note("Item animation paused. Stow the item to reset it."),
+);
+let failures = 0,
+  contextLost = false;
+canvas.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  contextLost = true;
+  window.gameIssue("Graphics paused. Waiting for the browser to restore them.");
+});
+engine.onContextRestoredObservable.add(() => {
+  contextLost = false;
+  $("recovery").hidden = true;
+});
+function playFrame() {
+  if (contextLost || failures >= 3) return;
+  try {
+    frame();
+    failures = 0;
+  } catch (error) {
+    console.error("Frame interrupted", error);
+    if (++failures === 3)
+      window.gameIssue("Rendering stopped. Reload to return to the village.");
+  }
+}
 function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
@@ -442,7 +467,7 @@ async function run() {
     $("menu").hidden = true;
     $("hud").hidden = false;
     canvas.focus();
-    engine.runRenderLoop(frame);
+    engine.runRenderLoop(playFrame);
   };
 }
 run().catch((e) => {

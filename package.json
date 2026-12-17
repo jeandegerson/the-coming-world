@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/world.mjs && node tests/economy.mjs"
+    "test": "node tests/release.mjs && node tests/world.mjs && node tests/economy.mjs"
   },
   "devDependencies": {
     "babylonjs": "8.56.2",

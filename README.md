@@ -11,3 +11,11 @@ Serve the root with any static HTTP server. No bundler or build step. Use Node 2
 * network.js separates Supabase Realtime movement, ephemeral chat and presence from transactional inventory actions and periodic position checkpoints. Visual broadcasts are untrusted. Proximity is client filtered, so chat is not confidential.
 * db/world.sql, db/realtime.sql and db/archive.sql are one-time migrations for a fresh Supabase project. Never run schema setup on page load. Then apply db/guests.sql for game-specific guest identities. Use only the project URL and publishable key in the browser. Guest keys are generated locally and verified by a private database function. Realtime uses public transient events. Retain browser data to return to the same character. The private migration snapshot is deliberately excluded from Git. The live and legacy worlds do not synchronize.
 * A failed connection opens a clearly marked exploration preview with no writes. Reload to reconnect. Never treat offline progress as server state.
+
+### Release identity
+GitHub Pages expands release.txt from the commit SHA at publish time.
+Keep Jekyll enabled. The loader revalidates this small file at startup and
+uses its full SHA for every local module and stylesheet URL. The badge
+shows the first eight characters of that same SHA. A running tab offers
+an update without silently changing builds. Register new modules in
+the index import map and run npm test before pushing.

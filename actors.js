@@ -201,7 +201,26 @@ function reachPalm(f, palm) {
 function rotate(v, q) {
   return v.rotateByQuaternionToRef(q, V());
 }
+// A broken item effect on one player must not stop anyone's render loop.
 export function hold(f, item, start, now, local) {
+  const action = item ? item.id + "/" + start : "";
+  if (f.failedAction && f.failedAction === action) return;
+  f.failedAction = null;
+  try {
+    animateItem(f, item, start, now, local);
+  } catch (error) {
+    console.error("Item animation paused", error);
+    f.failedAction = action;
+    f.prop?.setEnabled(false);
+    f.held = null;
+    f.release = 0;
+    f.lift = f.tip = 0;
+    f.head.rotation.x = 0;
+    if (local && typeof window !== "undefined")
+      window.dispatchEvent(new Event("item-animation-error"));
+  }
+}
+function animateItem(f, item, start, now, local) {
   const frac = item ? portion(item, start, now) : 0;
   if (!frac) item = null;
   const dt = Math.min(0.067, T.Time.deltaTime || 0.016);

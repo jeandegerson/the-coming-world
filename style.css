@@ -212,3 +212,15 @@ svg {
   margin: 31px;
   background: #f8e7cb55;
 }
+/* Reserve a line under the controls for the running version. */
+#actions {
+  bottom: calc(var(--low) + 19px);
+}
+#note {
+  bottom: calc(var(--low) + 114px);
+}
+body:has(#hud:not([hidden])) #update {
+  bottom: auto;
+  top: calc(var(--top) + 51px);
+  font-size: 13px;
+}
