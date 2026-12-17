@@ -1,1 +1,13 @@
-# the-coming-world
+# The Coming World
+[Enter the village](https://jeandegerson.github.io/the-coming-world/)
+
+Use WASD or arrows and drag the view. On touchscreens drag the left side to walk and the right side to look. Tap a seat or a specific item, then choose an action. Use the bag to hold or stow an item. Nearby chat carries nine metres.
+
+## Development
+Serve the root with any static HTTP server. No bundler or build step. Use Node 22+, npm install and npm test for the optional headless Babylon and PostgreSQL checks. Test the actual WebGL view at phone and desktop sizes too. Push tested files to main for GitHub Pages. Assets are generated from the original procedural definitions, including the Web Audio scores. Engine and Supabase client are pinned on jsDelivr.
+
+* town.js contains the layout, routes, rigs and poses. render.js builds geometry batches and shades the village. actors.js handles moving figures, held objects and playback.
+* main.js manages input, collisions, camera and scene lifetime. ui.js handles touch actions and chat. audio.js generates the three soundscapes.
+* network.js separates Supabase Realtime movement, ephemeral chat and presence from transactional inventory actions and periodic position checkpoints. Visual broadcasts are untrusted. Proximity is client filtered, so chat is not confidential.
+* db/world.sql, db/realtime.sql and db/archive.sql are one-time migrations for a fresh Supabase project. Never run schema setup on page load. Enable anonymous Auth and use only the project URL and publishable key in the browser. Retain the browser session to return to the same character. The private migration snapshot is deliberately excluded from Git. The live and legacy worlds do not synchronize.
+* A failed connection opens a clearly marked exploration preview with no writes. Reload to reconnect. Never treat offline progress as server state.

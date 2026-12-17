@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <title>The Coming World</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="data:," />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/babylonjs@8.56.2/babylon.js"
+    ></script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"
+    ></script>
+  </head>
+  <body>
+    <canvas id="view" tabindex="0"></canvas>
+    <main hidden id="hud">
+      <form id="chat">
+        <div id="lines"></div>
+        <input
+          id="message"
+          placeholder="Nearby chat"
+          maxlength="160"
+          autocomplete="off"
+          aria-label="Nearby chat"
+        /><button>Send</button>
+      </form>
+      <button id="bag" aria-label="Inventory"></button>
+      <div id="items" hidden></div>
+      <div id="actions"></div>
+      <output id="note"></output><span id="status"></span>
+      <div id="stick" hidden><i></i></div>
+    </main>
+    <section id="menu">
+      <div>
+        <span>✧</span>
+        <h1>The Coming World</h1>
+        <button id="enter" disabled>Preparing…</button>
+        <p id="warning"></p>
+      </div>
+    </section>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

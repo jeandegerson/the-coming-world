@@ -1,0 +1,1 @@
+create table tcw.legacy (legacy_id int primary key, x real,z real,yaw_degrees real,bag jsonb, claimed uuid unique references tcw.players);alter table tcw.legacy enable row level security;revoke all on tcw.legacy from public,anon,authenticated;

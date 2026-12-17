@@ -1,0 +1,444 @@
+import * as T from "./town.js";
+import { V, solids, bake, renderer, degree, targets } from "./render.js";
+import { world, connect, publish } from "./network.js";
+import {
+  actors,
+  traveler,
+  turn,
+  hold,
+  prop,
+  portion,
+  smooth,
+} from "./actors.js";
+import { audio } from "./audio.js";
+import { $, speech, bubbles, held, ui, choose, draw, note } from "./ui.js";
+const B = BABYLON,
+  canvas = $("view"),
+  engine = new B.Engine(canvas, true, {
+    stencil: false,
+    preserveDrawingBuffer: false,
+  }),
+  scene = new B.Scene(engine);
+scene.skipPointerMovePicking = true;
+scene.clearColor = new B.Color4(66 / 255, 71 / 255, 91 / 255, 1);
+const camera = new B.FreeCamera("Walk", V(), scene),
+  shade = renderer(scene);
+camera.minZ = 0.065;
+camera.maxZ = 170;
+camera.inputs.clear();
+let resolution = Math.min(
+  devicePixelRatio,
+  1.55,
+  Math.sqrt(1800000 / (innerWidth * innerHeight)),
+);
+function resize() {
+  engine.setHardwareScalingLevel(1 / resolution);
+  engine.resize();
+}
+resize();
+addEventListener("resize", resize);
+window.visualViewport?.addEventListener("resize", resize);
+audio.PaintTownMenu();
+audio.PrepareVillageAudio();
+let f,
+  pos = V(0, 0, -2.3),
+  yaw = 0,
+  pitch = 4 * degree,
+  facing = 0,
+  boom = 4.48,
+  room = 0,
+  seat = null,
+  blend = 0,
+  startSeat,
+  dist = 0;
+const pose = () => ({
+  x: pos.x,
+  z: pos.z,
+  yaw: facing,
+  item: held(),
+  started: world.state?.started,
+  seat: seat?.height || 0,
+});
+const drops = new Map();
+function inventory(s) {
+  for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
+  for (let [id, root] of drops)
+    if (!s.floor.some((i) => i.id === id)) {
+      root.dispose();
+      drops.delete(id);
+    }
+  for (let i of s.floor)
+    if (!drops.has(i.id)) {
+      let p = V(i.x, i.sku === "gold" ? 0.025 : 0.087, i.z),
+        o = prop(i, null, p, portion(i, null, world.now()));
+      o.metadata = { ...i, floor: true };
+      drops.set(i.id, o);
+    }
+  draw();
+}
+const grid = new Map(),
+  key = (x, z) => Math.floor(x / 5) + 100 * Math.floor(z / 5);
+function index() {
+  for (let b of solids)
+    for (let x = b.p.x - b.h.x - 1; x <= b.p.x + b.h.x + 6; x += 5)
+      for (let z = b.p.z - b.h.z - 1; z <= b.p.z + b.h.z + 6; z += 5) {
+        let k = key(x, z);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(b);
+      }
+}
+function bounds(p) {
+  return (
+    p.z >= -5 &&
+    p.z <= (p.x < -5 ? 99 : p.x > 7 ? 96.5 : 94) &&
+    Math.abs(p.x) <= (p.z > 56 ? 24 : 17) &&
+    !T.InRiver(p)
+  );
+}
+function hits(p, b, r) {
+  return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
+}
+function free(p) {
+  return (
+    bounds(p) &&
+    !(grid.get(key(p.x, p.z)) || []).some(
+      (b) => b.p.y + b.h.y > 0.24 && b.p.y - b.h.y < 1.68 && hits(p, b, 0.257),
+    ) &&
+    !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
+    ![...world.peers.values()].some(
+      (q) => q.f && B.Vector3.DistanceSquared(p, q.f.root.position) < 0.27,
+    )
+  );
+}
+function stand() {
+  if (!seat) return;
+  if (startSeat && free(startSeat)) pos = startSeat;
+  else
+    for (let i = 0; i < 32; i++) {
+      let a = facing + i * 2.4,
+        p = pos.add(V(Math.sin(a), 0, Math.cos(a)).scale(0.6 + i * 0.04));
+      if (free(p)) {
+        pos = p;
+        break;
+      }
+    }
+  seat = null;
+  blend = 0;
+  draw();
+}
+ui({
+  currentSeat: () => seat,
+  stand,
+  sit: (a) => {
+    if (B.Vector3.Distance(a.position, pos) > 3.6) return note("Move closer");
+    if (
+      [...world.peers.values()].some(
+        (q) =>
+          q.f &&
+          B.Vector3.DistanceSquared(a.position, q.f.root.position) < 0.25,
+      )
+    )
+      return note("Seat occupied");
+    stand();
+    startSeat = pos.clone();
+    seat = a;
+    blend = 0;
+  },
+});
+let fingers = new Map(),
+  keys = {},
+  stick = V();
+onkeydown = (e) => {
+  if (e.target.tagName !== "INPUT") {
+    keys[e.code] = 1;
+    if (e.code === "Escape") choose(null);
+  }
+};
+onkeyup = (e) => delete keys[e.code];
+onblur = () => {
+  keys = {};
+  fingers.clear();
+  stick = V();
+  $("stick").hidden = true;
+};
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  let x = e.clientX,
+    y = e.clientY;
+  fingers.set(e.pointerId, {
+    x,
+    y,
+    u: x,
+    v: y,
+    walk: e.pointerType !== "mouse" && x < innerWidth * 0.46,
+    moved: false,
+  });
+};
+canvas.onpointermove = (e) => {
+  let a = fingers.get(e.pointerId);
+  if (!a) return;
+  let dx = e.clientX - a.x,
+    dy = e.clientY - a.y;
+  if (Math.hypot(dx, dy) > 6) a.moved = true;
+  if (!a.moved) return;
+  if (a.walk) {
+    stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
+    let ring = $("stick");
+    ring.hidden = false;
+    ring.style.left = a.x + "px";
+    ring.style.top = a.y + "px";
+    ring.firstChild.style.transform =
+      "translate(" + stick.x * 35 + "px," + -stick.z * 35 + "px)";
+  } else {
+    yaw += (e.clientX - a.u) * 0.004;
+    pitch = Math.max(
+      -22 * degree,
+      Math.min(42 * degree, pitch + (e.clientY - a.v) * 0.004),
+    );
+  }
+  a.u = e.clientX;
+  a.v = e.clientY;
+};
+canvas.onpointercancel = canvas.onpointerup = (e) => {
+  let a = fingers.get(e.pointerId);
+  if (!a) return;
+  if (a.walk) {
+    stick = V();
+    $("stick").hidden = true;
+  }
+  if (!a.moved && e.type === "pointerup") pick(e.clientX, e.clientY);
+  fingers.delete(e.pointerId);
+};
+function project(p) {
+  return B.Vector3.Project(
+    p,
+    B.Matrix.IdentityReadOnly,
+    scene.getTransformMatrix(),
+    new B.Viewport(0, 0, innerWidth, innerHeight),
+  );
+}
+function pick(x, y) {
+  let best = Infinity,
+    action;
+  function test(p, a) {
+    let d = B.Vector3.Distance(p, pos);
+    if (d > 4.1) return;
+    let screen = project(p),
+      r = Math.hypot(screen.x - x, screen.y - y);
+    if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
+      return;
+    if (obstructed(camera.position, p, a)) return;
+    best = r;
+    action = a;
+  }
+  for (let o of targets) if (o.mesh.isEnabled()) test(o.position, o.action);
+  for (let o of drops.values()) test(o.position, o.metadata);
+  let exact = scene.pick(x, y);
+  if (
+    exact.hit &&
+    B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 &&
+    !obstructed(camera.position, exact.pickedPoint, exact.pickedMesh.metadata)
+  )
+    action = exact.pickedMesh.metadata;
+  choose(action);
+}
+function obstructed(from, to, a) {
+  let dir = to.subtract(from),
+    d = dir.length();
+  for (let i = 0.1; i < d - 0.16; i += 0.1) {
+    let p = from.add(dir.scale(i / d));
+    if (
+      grid
+        .get(key(p.x, p.z))
+        ?.some(
+          (b) =>
+            b.seat !== a &&
+            b.h.y > 0.72 &&
+            Math.abs(p.y - b.p.y) < b.h.y &&
+            hits(p, b, 0),
+        )
+    )
+      return true;
+  }
+  return false;
+}
+function walk(dt) {
+  let x =
+      stick.x +
+      (keys.KeyD || keys.ArrowRight || 0) -
+      (keys.KeyA || keys.ArrowLeft || 0),
+    z =
+      stick.z +
+      (keys.KeyW || keys.ArrowUp || 0) -
+      (keys.KeyS || keys.ArrowDown || 0);
+  if (!$("items").hidden) {
+    x = z = 0;
+  }
+  let len = Math.hypot(x, z),
+    step = (2.25 * dt) / Math.max(1, len),
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  if (len > 0.09 && seat) stand();
+  if (seat) {
+    blend = Math.min(1, blend + dt * 1.9);
+    pos = B.Vector3.Lerp(startSeat, seat.position, smooth(blend));
+    facing = turn(facing, seat.heading * degree, dt * 10);
+    T.PoseSeated(f, seat.height, smooth(blend));
+  } else {
+    let before = pos;
+    if (len > 0.09) {
+      if (!keys.moving) choose(null);
+      keys.moving = true;
+      let dx = (x * c + z * s) * step,
+        dz = (z * c - x * s) * step,
+        p = pos.add(V(dx, 0, 0));
+      if (free(p)) pos = p;
+      p = pos.add(V(0, 0, dz));
+      if (free(p)) pos = p;
+      facing = turn(facing, Math.atan2(dx, dz), dt * 13);
+    }
+    if (len <= 0.09) keys.moving = false;
+    let delta = B.Vector3.Distance(pos, before);
+    dist += delta;
+    if (dist > 0.78) {
+      dist -= 0.78;
+      let ground = solids.findLast(
+        (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
+      );
+      audio.VillageFootstep(
+        ground?.name === "Floorboard"
+          ? 2
+          : !ground || ground.name === "Ground"
+            ? 1
+            : 0,
+      );
+    }
+    T.Animate(f, Math.min(1, delta / dt / 2.25));
+  }
+  facing = Math.atan2(Math.sin(facing), Math.cos(facing));
+  f.root.position = pos;
+  f.root.rotation.y = facing;
+}
+function view(dt) {
+  let { x, z } = pos,
+    inside = [
+      [-6.4, 6],
+      [6.5, 14],
+      [14, 31],
+    ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
+  room +=
+    Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
+  let r = smooth(room);
+  camera.fov = (62 + 16 * r) * degree;
+  let pivot = pos.add(V(0, 1.46 + 0.1 * r - 0.36 * blend, 0)),
+    back = V(
+      -Math.sin(yaw) * Math.cos(pitch),
+      Math.sin(pitch),
+      -Math.cos(yaw) * Math.cos(pitch),
+    );
+  let desired = seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
+  for (let d = 0.06; d <= desired; d += 0.08) {
+    let p = pivot.add(back.scale(d));
+    if (
+      p.y < 0.15 ||
+      grid
+        .get(key(p.x, p.z))
+        ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
+    ) {
+      desired = Math.max(0, d - 0.12);
+      break;
+    }
+  }
+  boom = Math.min(desired, boom + dt * 6);
+  camera.position = pivot.add(back.scale(boom));
+  camera.rotation = V(pitch - (1.6 * degree * boom) / 4.48, yaw, 0);
+  f.root.setEnabled(boom > (seat ? 0.44 : 1.1));
+  audio.VillageSoundscape(
+    Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
+      ? 1
+      : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
+        ? 2
+        : 0,
+    z > 53 ? Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 8) : 0,
+  );
+  for (let [id, b] of bubbles) {
+    let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
+    b.hidden = true;
+    if (!root) continue;
+    let p = project(root.position.add(V(0, 1.87, 0)));
+    if (p.z > 0 && p.z < 1) {
+      b.hidden = false;
+      b.style.top = p.y + "px";
+      b.style.left = p.x + "px";
+    }
+  }
+}
+function frame() {
+  let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
+    now = world.now();
+  actors(dt, now, pos);
+  walk(dt);
+  hold(f, held(), world.state.started, now, true);
+  view(dt);
+  shade((now % 3600000) / 1000, pos);
+  publish(performance.now());
+  scene.render();
+}
+async function run() {
+  T.town();
+  bake();
+  index();
+  $("enter").textContent = "Connecting…";
+  try {
+    await connect(pose, {
+      inventory,
+      note,
+      speech,
+      status: (s) => ($("status").textContent = s),
+    });
+  } catch (e) {
+    console.warn("Connection:", e.message);
+    world.preview = true;
+    world.state = {
+      id: "145bd03a",
+      x: 0,
+      z: -2.3,
+      yaw: 0,
+      bag: [{ id: "gold", sku: "gold", count: 20 }],
+      stock: T.stock.map((o) => o.action.id),
+      floor: [],
+    };
+    $("warning").textContent =
+      "The shared world is unreachable. You can explore offline without saving, or reload to reconnect.";
+    $("status").textContent = "Offline preview";
+  }
+  let s = world.state;
+  f = traveler(s.id);
+  pos = V(s.x, 0, s.z);
+  yaw = facing = s.yaw;
+  if (!free(pos))
+    for (let i = 0; i < 48; i++) {
+      let p = pos.add(
+        V(Math.sin(i * 2.4), 0, Math.cos(i * 2.4)).scale(0.35 + i * 0.03),
+      );
+      if (free(p)) {
+        pos = p;
+        break;
+      }
+    }
+  frame();
+  await scene.whenReadyAsync();
+  frame();
+  $("enter").textContent = "Enter World";
+  $("enter").disabled = false;
+  $("enter").onclick = () => {
+    $("menu").hidden = true;
+    $("hud").hidden = false;
+    canvas.focus();
+    engine.runRenderLoop(frame);
+  };
+}
+run().catch((e) => {
+  console.error(e);
+  $("warning").textContent = "Could not open the village. " + e.message;
+});

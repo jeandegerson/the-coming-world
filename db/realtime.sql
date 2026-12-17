@@ -1,0 +1,2 @@
+create policy tcw_listen on realtime.messages for select to authenticated using ((select realtime.topic())='tcw:village' and extension in ('broadcast','presence'));
+create policy tcw_speak on realtime.messages for insert to authenticated with check ((select realtime.topic())='tcw:village' and extension in ('broadcast','presence'));

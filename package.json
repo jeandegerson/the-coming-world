@@ -1,0 +1,12 @@
+{
+  "name": "the-coming-world",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/world.mjs && node tests/economy.mjs"
+  },
+  "devDependencies": {
+    "babylonjs": "8.56.2",
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

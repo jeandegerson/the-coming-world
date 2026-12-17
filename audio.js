@@ -1,0 +1,473 @@
+const Module = {};
+export const audio = {
+  PrepareVillageAudio: function () {
+    if (Module["villageAudioPrepared"]) return;
+    Module["villageAudioPrepared"] = true;
+    function unlock() {
+      try {
+        var Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
+        var existing = Module["villageAudio"];
+        if (existing) {
+          if (existing.context.state === "suspended")
+            existing.context.resume().catch(function () {});
+          return;
+        }
+        var ctx = new Audio();
+        var master = ctx.createGain();
+        master.gain.value = 0.36;
+        master.connect(ctx.destination);
+        var noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+        var samples = noise.getChannelData(0);
+        for (var i = 0; i < samples.length; i++)
+          samples[i] = Math.random() * 2 - 1;
+        var wind = ctx.createBufferSource();
+        wind.buffer = noise;
+        wind.loop = true;
+        var soft = ctx.createBiquadFilter();
+        soft.type = "lowpass";
+        soft.frequency.value = 180;
+        var air = ctx.createGain();
+        air.gain.value = 0.059;
+        wind.connect(soft).connect(air).connect(master);
+        wind.start();
+        var sway = ctx.createOscillator();
+        var swayAmount = ctx.createGain();
+        sway.frequency.value = 0.21;
+        swayAmount.gain.value = 0.021;
+        sway.connect(swayAmount).connect(air.gain);
+        sway.start();
+        var music = ctx.createGain();
+        music.gain.value = 0.54;
+        music.connect(master);
+        var delay = ctx.createDelay(0.6);
+        var echo = ctx.createGain();
+        echo.gain.value = 0.15;
+        music.connect(delay).connect(echo).connect(master);
+        delay.delayTime.value = 0.28;
+        var chords = [
+          [45, 55, 59, 60, 64],
+          [41, 52, 55, 57, 60],
+          [43, 53, 57, 62, 65],
+          [40, 50, 55, 59, 62],
+          [45, 55, 60, 64, 67],
+          [38, 48, 53, 57, 64],
+          [43, 53, 59, 62, 69],
+          [40, 50, 56, 59, 65],
+        ];
+        var melody = [
+          [69, 67, 64],
+          [64, 62, 60],
+          [65, 69, 67],
+          [67, 62, 59],
+          [72, 71, 67],
+          [69, 64, 65],
+          [69, 65, 62],
+          [65, 64, 59],
+        ];
+        var inn = ctx.createGain(),
+          church = ctx.createGain(),
+          river = ctx.createGain();
+        inn.gain.value = church.gain.value = river.gain.value = 0;
+        function distant(bus, frequency, seconds, wet) {
+          var filter = ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.value = frequency;
+          var reflection = ctx.createDelay(1.4),
+            tail = ctx.createGain();
+          reflection.delayTime.value = seconds;
+          tail.gain.value = wet;
+          bus.connect(filter);
+          filter.connect(master);
+          filter.connect(reflection).connect(tail).connect(master);
+        }
+        distant(inn, 1050, 0.32, 0.27);
+        distant(church, 760, 0.74, 0.51);
+        var water = ctx.createBufferSource(),
+          waterFilter = ctx.createBiquadFilter();
+        water.buffer = noise;
+        water.loop = true;
+        waterFilter.type = "bandpass";
+        waterFilter.frequency.value = 1050;
+        waterFilter.Q.value = 0.42;
+        water.connect(waterFilter).connect(river).connect(master);
+        water.start();
+        var bar = 0,
+          next = ctx.currentTime + 0.35,
+          playing = -1;
+        function note(bus, midi, start, velocity, length, organ) {
+          var hz = 440 * Math.pow(2, (midi - 69) / 12);
+          var partials = organ ? [1, 2, 3, 4] : [1, 2.001, 3.008, 4.017];
+          for (var h = 0; h < partials.length; h++) {
+            var tone = ctx.createOscillator(),
+              envelope = ctx.createGain();
+            var peak =
+              velocity *
+              (organ ? [0.68, 0.24, 0.085, 0.035] : [0.58, 0.24, 0.1, 0.035])[
+                h
+              ];
+            tone.frequency.value = hz * partials[h];
+            if (organ) tone.detune.value = h % 2 === 0 ? -2 : 2;
+            envelope.gain.setValueAtTime(0.0001, start);
+            envelope.gain.exponentialRampToValueAtTime(
+              peak,
+              start + (organ ? 0.39 : 0.008),
+            );
+            if (organ) envelope.gain.setValueAtTime(peak, start + length - 0.8);
+            else
+              envelope.gain.exponentialRampToValueAtTime(
+                Math.max(0.00011, peak * 0.21),
+                start + 0.15,
+              );
+            envelope.gain.exponentialRampToValueAtTime(
+              0.0001,
+              start + (organ ? length : length / (1 + h * 0.18)),
+            );
+            tone.connect(envelope).connect(bus);
+            tone.start(start);
+            tone.stop(start + length + 0.06);
+          }
+        }
+        var scene = {
+          context: ctx,
+          master: master,
+          noise: noise,
+          music: music,
+          inn: inn,
+          church: church,
+          river: river,
+          mode: 0,
+          flow: 0,
+        };
+        Module["villageAudio"] = scene;
+        ctx.resume().catch(function () {});
+        var rag = [
+          [57, 64, 67, 69],
+          [55, 62, 65, 67],
+          [53, 60, 62, 65],
+          [52, 59, 62, 65],
+          [57, 60, 64, 67],
+          [53, 57, 64, 69],
+          [55, 59, 62, 65],
+          [52, 56, 62, 65],
+        ];
+        var organBars = [
+          [38, 57, 62, 65],
+          [41, 60, 65, 69],
+          [36, 55, 62, 64],
+          [43, 58, 62, 67],
+          [34, 53, 57, 62],
+          [41, 57, 60, 65],
+          [36, 55, 58, 64],
+          [38, 57, 62, 65],
+        ];
+        setInterval(function () {
+          if (document.hidden || ctx.state !== "running") return;
+          if (playing !== scene.mode) {
+            playing = scene.mode;
+            bar = 0;
+            next = ctx.currentTime + 0.08;
+          }
+          if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
+          if (next > ctx.currentTime + 0.24) return;
+          if (playing === 2) {
+            var verse = organBars[bar % organBars.length];
+            verse.forEach(function (midi, index) {
+              note(
+                church,
+                midi,
+                next + index * 0.105,
+                index === 0 ? 0.076 : 0.05,
+                5.4 - index * 0.09,
+                true,
+              );
+            });
+            next += 5.05;
+          } else if (playing === 1) {
+            var harmony = rag[bar % rag.length],
+              tune = melody[bar % melody.length];
+            for (var beat = 0; beat < 4; beat++) {
+              var when = next + beat * 0.455;
+              if (beat % 2 === 0)
+                note(
+                  inn,
+                  harmony[0] - 12 + (beat === 2 ? 7 : 0),
+                  when,
+                  0.11,
+                  0.6,
+                  false,
+                );
+              else
+                harmony.slice(1).forEach(function (midi) {
+                  note(inn, midi, when, 0.054, 0.56, false);
+                });
+            }
+            tune.forEach(function (midi, index) {
+              note(
+                inn,
+                midi,
+                next + [0.15, 0.655, 1.37][index],
+                0.073 - index * 0.009,
+                0.56,
+                false,
+              );
+            });
+            next += 1.82;
+          } else {
+            var chord = chords[bar % chords.length],
+              line = melody[bar % melody.length];
+            note(music, chord[0], next, 0.13, 3.1, false);
+            for (var n = 1; n < chord.length; n++)
+              note(music, chord[n], next + 0.19 + n * 0.035, 0.086, 3.3, false);
+            for (var m = 0; m < line.length; m++)
+              note(
+                music,
+                line[m],
+                next + [0.83, 1.66, 2.52][m],
+                0.106 - m * 0.014,
+                2.2,
+                false,
+              );
+            next += 3.77 + (bar % 3 === 2 ? 0.21 : 0);
+          }
+          bar++;
+        }, 110);
+        document.addEventListener("visibilitychange", function () {
+          master.gain.setTargetAtTime(
+            document.hidden ? 0 : 0.36,
+            ctx.currentTime,
+            0.08,
+          );
+        });
+      } catch (error) {
+        console.warn("Village audio unavailable", error.message);
+      }
+    }
+    document.addEventListener("pointerup", unlock, true);
+    document.addEventListener("keydown", unlock, true);
+  },
+  VillageSoundscape: function (place, flow) {
+    var scene = Module["villageAudio"];
+    if (!scene || scene.context.state !== "running") return;
+    var now = scene.context.currentTime;
+    if (scene.mode !== place) {
+      scene.mode = place;
+      scene.music.gain.setTargetAtTime(place === 0 ? 0.54 : 0, now, 0.65);
+      scene.inn.gain.setTargetAtTime(place === 1 ? 0.5 : 0, now, 0.55);
+      scene.church.gain.setTargetAtTime(place === 2 ? 0.48 : 0, now, 0.72);
+    }
+    if (Math.abs(scene.flow - flow) > 0.025) {
+      scene.flow = flow;
+      scene.river.gain.setTargetAtTime(
+        (place === 0 ? 0.093 : 0.028) * flow,
+        now,
+        0.2,
+      );
+    }
+  },
+  VillageFootstep: function (ground) {
+    var audio = Module["villageAudio"];
+    if (!audio || audio.context.state !== "running") return;
+    var ctx = audio.context,
+      now = ctx.currentTime;
+    var step = ctx.createBufferSource();
+    var filter = ctx.createBiquadFilter();
+    var gain = ctx.createGain();
+    step.buffer = audio.noise;
+    // Cobble taps, soil scuffs, and wooden floor thumps use different envelopes.
+    var profiles = [
+      { frequency: 1330, q: 1.3, level: 0.052, attack: 0.004, length: 0.077 },
+      { frequency: 430, q: 0.57, level: 0.033, attack: 0.019, length: 0.135 },
+      { frequency: 285, q: 2.1, level: 0.043, attack: 0.006, length: 0.102 },
+    ];
+    var profile = profiles[ground] || profiles[1];
+    filter.type = "bandpass";
+    filter.frequency.value = profile.frequency * (0.91 + Math.random() * 0.18);
+    filter.Q.value = profile.q;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(profile.level, now + profile.attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + profile.length);
+    step.connect(filter).connect(gain).connect(audio.master);
+    step.start(now, Math.random() * 2, profile.length + 0.015);
+  },
+  VillageMouthSound: function (kind) {
+    var ctx = Module.villageAudio?.context;
+    if (!ctx || ctx.state !== "running") return;
+    var offsets = kind === 0 ? [0, 0.24, 0.65] : [0, 0.21, 0.43, 0.69];
+    offsets.forEach(function (offset, index) {
+      var start = ctx.currentTime + offset,
+        length = kind === 0 ? 0.18 : index === 0 ? 0.104 : 0.075;
+      var buffer = ctx.createBuffer(
+        1,
+        Math.ceil(length * ctx.sampleRate),
+        ctx.sampleRate,
+      );
+      var samples = buffer.getChannelData(0),
+        drift = 0;
+      for (var i = 0; i < samples.length; i++) {
+        var seed = Math.random() * 2 - 1,
+          t = i / samples.length;
+        drift = 0.74 * drift + 0.26 * seed;
+        var ripple = Math.sin(
+          (i / ctx.sampleRate) * Math.PI * 2 * (kind === 0 ? 94 - 30 * t : 218),
+        );
+        samples[i] =
+          (kind === 0
+            ? 0.52 * drift + 0.48 * ripple * drift
+            : index === 0
+              ? 0.67 * seed + 0.33 * drift
+              : drift) *
+          Math.sin(Math.PI * t) *
+          Math.exp(-t * 3);
+      }
+      var source = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter(),
+        gain = ctx.createGain();
+      source.buffer = buffer;
+      filter.type = "bandpass";
+      filter.Q = 0.64;
+      filter.frequency.value =
+        kind === 0
+          ? index === 2
+            ? 370
+            : 640
+          : index === 0
+            ? kind === 1
+              ? 2100
+              : 1150
+            : 550;
+      gain.gain.value = index === 0 ? 0.108 : 0.076;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(start);
+    });
+  },
+  PaintTownMenu: function () {
+    var panel = document.getElementById("menu");
+    if (!panel || panel.querySelector("canvas")) return;
+    var canvas = document.createElement("canvas");
+    canvas.width = 1000;
+    canvas.height = 760;
+    canvas.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none";
+    panel.insertBefore(canvas, panel.firstChild);
+    var ctx = canvas.getContext("2d");
+    if (!ctx) {
+      canvas.remove();
+      return;
+    }
+    var layers = Array.from(panel.children).slice(1);
+    var seed = 2717;
+    function rand() {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    function polygon(points, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      points.forEach(function (p, i) {
+        if (i) ctx.lineTo(p[0], p[1]);
+        else ctx.moveTo(p[0], p[1]);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+    var sky = ctx.createLinearGradient(0, 0, 0, 760);
+    sky.addColorStop(0, "#171e28");
+    sky.addColorStop(0.54, "#64616b");
+    sky.addColorStop(1, "#ae8267");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1000, 760);
+    for (var layer = 0; layer < 4; layer++) {
+      var points = [];
+      for (var x = -20; x <= 1020; x += 16)
+        points.push([
+          x,
+          346 +
+            layer * 55 +
+            Math.sin(x / (110 + layer * 14) + layer * 1.4) * 71 +
+            Math.sin(x / 44 + layer) * 21 +
+            rand() * 24,
+        ]);
+      points.push([1020, 760], [-20, 760]);
+      polygon(points, ["#555761", "#444650", "#323840", "#282f33"][layer]);
+      var haze = ctx.createLinearGradient(
+        0,
+        355 + layer * 50,
+        0,
+        505 + layer * 50,
+      );
+      haze.addColorStop(0, "#a09aa000");
+      haze.addColorStop(1, "#a09aa030");
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 355 + layer * 50, 1000, 150);
+    }
+    for (var i = 0; i < 83; i++) {
+      var x = rand() * 1000,
+        y = 555 + rand() * 207,
+        h = 24 + rand() * 84;
+      var w = h * (0.23 + rand() * 0.22);
+      ctx.fillStyle = i % 3 ? "#242926" : "#2c3330";
+      ctx.fillRect(x, y - h * 0.75, w, h);
+      polygon(
+        [
+          [x - w * 0.2, y - h * 0.69],
+          [x + w * 0.55, y - h],
+          [x + w * 1.22, y - h * 0.69],
+        ],
+        i % 3 ? "#202624" : "#29292b",
+      );
+      if (i % 3 === 0) {
+        var glow = ctx.createRadialGradient(
+          x + w * 0.56,
+          y - h * 0.38,
+          0,
+          x + w * 0.56,
+          y - h * 0.38,
+          17,
+        );
+        glow.addColorStop(0, "#e8a95b66");
+        glow.addColorStop(1, "#e8a95b00");
+        ctx.fillStyle = glow;
+        ctx.fillRect(x + w * 0.56 - 17, y - h * 0.38 - 17, 34, 34);
+        ctx.fillStyle = "#d5a160";
+        ctx.fillRect(
+          x + w * 0.47,
+          y - h * 0.44,
+          Math.max(2, w * 0.13),
+          Math.max(4, h * 0.1),
+        );
+      }
+    }
+    var grain = ctx.getImageData(0, 0, 1000, 760);
+    for (var k = 0; k < grain.data.length; k += 4) {
+      var n = (rand() - 0.5) * 14;
+      grain.data[k] += n;
+      grain.data[k + 1] += n;
+      grain.data[k + 2] += n;
+    }
+    ctx.putImageData(grain, 0, 0);
+    var edge = ctx.createRadialGradient(500, 370, 122, 500, 370, 627);
+    edge.addColorStop(0, "#14101912");
+    edge.addColorStop(1, "#100b0ce8");
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, 1000, 760);
+    var ornament = layers[39],
+      title = layers[40],
+      button = panel.querySelector("button");
+    if (ornament) {
+      ornament.style.bottom = "65%";
+      ornament.style.color = "#dfba86";
+    }
+    if (title) {
+      title.style.cssText +=
+        "font-size:clamp(39px,9.5vw,102px);bottom:49%;padding:0 6%;box-sizing:border-box;color:#f3e0bb;text-shadow:0 3px 22px #16141b,0 1px #2b221e;";
+    }
+    if (button) {
+      button.style.cssText +=
+        "background:#2f231eeb;border:1px solid #b78a55;box-shadow:0 0 0 3px #392d26cc,0 6px 26px #16121799;color:#f5dfb6;";
+      button.style.top = "60%";
+    }
+  },
+};
