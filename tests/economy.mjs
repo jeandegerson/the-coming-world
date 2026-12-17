@@ -3,11 +3,29 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 let db = new PGlite();
 await db.exec(
-  "create role anon; create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$select current_setting('test.id')::uuid$$;insert into auth.users values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');",
+  "create role anon; create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$select current_setting('test.id',true)::uuid$$;insert into auth.users values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');",
 );
 await db.exec(
   readFileSync(new URL("../db/world.sql", import.meta.url), "utf8"),
 );
+await db.exec(
+  readFileSync(new URL("../db/guests.sql", import.meta.url), "utf8"),
+);
+await db.exec("set role anon");
+await assert.rejects(
+  db.query("select public.tcw_play()"),
+  /Missing guest proof/,
+);
+async function guest(k) {
+  return (
+    await db.query("select public.tcw_play(guest=>$1) as state", [k.repeat(64)])
+  ).rows[0].state;
+}
+let first = await guest("a");
+assert.equal(first.id, (await guest("a")).id);
+assert.notEqual(first.id, (await guest("b")).id);
+await assert.rejects(db.query("select * from tcw.guests"));
+await db.exec("reset role");
 async function act(id, op = "read", target = "", rev = 0, x = 14, z = 32) {
   await db.exec(
     "set role authenticated;set test.id='00000000-0000-4000-8000-00000000000" +

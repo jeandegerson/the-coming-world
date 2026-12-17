@@ -7,7 +7,8 @@ export const world = {
   peers: new Map(),
   now: () => Date.now() + world.offset,
 };
-let db,
+let guest = null,
+  db,
   channel,
   pose,
   events,
@@ -41,13 +42,18 @@ export async function connect(current, callbacks) {
     data: { session },
   } = await db.auth.getSession();
   if (!session) {
-    let { error } = await db.auth.signInAnonymously();
-    if (error) throw error;
+    guest = localStorage.getItem("tcw.guest.v1");
+    if (!guest) {
+      guest = Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
+        n.toString(16).padStart(2, "0"),
+      ).join("");
+      localStorage.setItem("tcw.guest.v1", guest);
+    }
   }
   await rpc("read");
   await db.realtime.setAuth();
   channel = db.channel("tcw:village", {
-    config: { private: true, presence: { key: world.state.id } },
+    config: { private: false, presence: { key: world.state.id } },
   });
   channel
     .on("broadcast", { event: "move" }, ({ payload: p }) => {
@@ -133,6 +139,7 @@ async function rpc(op, target = "") {
       pz: a.z,
       heading: a.yaw,
       revision: world.state?.rev ?? null,
+      guest,
     })
     .abortSignal(AbortSignal.timeout(8500));
   if (error) throw error;

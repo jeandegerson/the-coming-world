@@ -12,6 +12,13 @@ import {
 } from "./actors.js";
 import { audio } from "./audio.js";
 import { $, speech, bubbles, held, ui, choose, draw, note } from "./ui.js";
+if (!window.BABYLON?.Engine.isSupported()) {
+  audio.PaintTownMenu();
+  $("warning").textContent =
+    "This browser could not start WebGL. Open the game in Safari or another browser with hardware acceleration.";
+  $("enter").hidden = true;
+  throw new Error("WebGL unavailable");
+}
 const B = BABYLON,
   canvas = $("view"),
   engine = new B.Engine(canvas, true, {

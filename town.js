@@ -1692,7 +1692,7 @@ function Gate(x, z) {
     let ashlar = Block(
       "Arch stone",
       V(x + 3.32 * Math.cos(a), 2.8 + 2.05 * Math.sin(a), z),
-      V(0.66, 0.62, 1.65),
+      V(1.06, 0.62, 1.65 + 0.008 * (i % 2)),
       stone,
     );
     ashlar.rotation = rot(
