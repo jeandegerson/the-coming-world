@@ -290,9 +290,30 @@ export const audio = {
     step.connect(filter).connect(gain).connect(audio.master);
     step.start(now, Math.random() * 2, profile.length + 0.015);
   },
-  VillageMouthSound: function (kind) {
-    var ctx = Module.villageAudio?.context;
+  stopMouthSound() {
+    for (const source of Module.mouthSources || []) {
+      try {
+        source.stop();
+      } catch {
+        /* Already closed by the browser. */
+      }
+    }
+    Module.mouthSources?.clear();
+  },
+  VillageMouthSound(kind) {
+    // A failed audio device must never interrupt the render loop.
+    try {
+      this.stopMouthSound();
+      this.playMouthSound(kind);
+    } catch (error) {
+      this.stopMouthSound();
+      console.warn("Mouth audio unavailable", error.message);
+    }
+  },
+  playMouthSound(kind, scene = Module.villageAudio) {
+    const ctx = scene?.context;
     if (!ctx || ctx.state !== "running") return;
+    Module.mouthSources ??= new Set();
     var offsets = kind === 0 ? [0, 0.24, 0.65] : [0, 0.21, 0.43, 0.69];
     offsets.forEach(function (offset, index) {
       var start = ctx.currentTime + offset,
@@ -325,7 +346,7 @@ export const audio = {
         gain = ctx.createGain();
       source.buffer = buffer;
       filter.type = "bandpass";
-      filter.Q = 0.64;
+      filter.Q.value = 0.64;
       filter.frequency.value =
         kind === 0
           ? index === 2
@@ -339,8 +360,10 @@ export const audio = {
       gain.gain.value = index === 0 ? 0.108 : 0.076;
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(scene.master);
+      source.onended = () => Module.mouthSources.delete(source);
       source.start(start);
+      Module.mouthSources.add(source);
     });
   },
   PaintTownMenu: function () {

@@ -157,13 +157,13 @@ export function prop(item, parent, p, fraction) {
     Oval("Coin", root, V(), V(0.119, 0.021, 0.119), T.grain);
   else {
     if (sku === "cheese")
-      Block("Cheese", V(), V(0.2, 0.1, 0.15), T.grain, false, root);
+      Block("Cheese", V(), V(0.135, 0.065, 0.095), T.grain, false, root);
     else
       Oval(
         "Serving",
         root,
         V(),
-        sku === "bread" ? V(0.24, 0.15, 0.17) : V(0.145, 0.146, 0.14),
+        sku === "bread" ? V(0.18, 0.115, 0.13) : V(0.099, 0.103, 0.095),
         sku === "bread" ? T.grain : T.madder,
       );
     root.scaling.x = 0.22 + 0.78 * fraction;
@@ -171,60 +171,133 @@ export function prop(item, parent, p, fraction) {
   bake();
   return root;
 }
+// The elbow joint is 27.4 cm from the shoulder. The centre of the palm
+// sits another 30.8 cm down the forearm, in the figure's local space.
+function reachPalm(f, palm) {
+  const upper = 0.274,
+    lower = 0.308;
+  const reach = palm.subtract(f.rightArm.position);
+  const distance = Math.max(
+    0.05,
+    Math.min(upper + lower - 0.002, reach.length()),
+  );
+  const axis = reach.normalize();
+  const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
+  const bend = V(0.78, -1, -0.24);
+  bend.subtractInPlace(axis.scale(Vec.Dot(axis, bend))).normalize();
+  const elbow = axis
+    .scale(along)
+    .add(bend.scale(Math.sqrt(Math.max(0, upper ** 2 - along ** 2))));
+  // Do not normalize the elbow position in place before solving the wrist.
+  const wrist = axis.scale(distance).subtract(elbow);
+  const aim = (v) =>
+    Q.FromUnitVectorsToRef(Vec.Down(), v.normalizeToNew(), new Q());
+  const arm = aim(elbow),
+    fore = aim(wrist);
+  f.rightArm.rotationQuaternion = arm;
+  f.rightElbow.rotationQuaternion = Q.Inverse(arm).multiply(fore);
+  return fore;
+}
+function rotate(v, q) {
+  return v.rotateByQuaternionToRef(q, V());
+}
 export function hold(f, item, start, now, local) {
-  let frac = item ? portion(item, start, now) : 0;
+  const frac = item ? portion(item, start, now) : 0;
   if (!frac) item = null;
-  if (f.held !== item?.id) {
+  const dt = Math.min(0.067, T.Time.deltaTime || 0.016);
+  const changed = f.held !== item?.id;
+  if (changed || f.servingStart !== start) {
+    if (local) audio.stopMouthSound();
+    f.sound = null;
+    f.servingStart = start;
+  }
+  if (changed) {
     f.prop?.dispose();
     f.held = item?.id;
-    f.prop = item ? prop(item, f.rightElbow, V(0, -0.31, 0.062), frac) : null;
-    f.sound = "";
+    f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
   }
-  f.rightArm.rotationQuaternion = f.rightElbow.rotationQuaternion = null;
+  f.head.rotation.x = 0;
+  f.rightElbow.rotation = rot(-16, 0, 0);
   if (!item) {
-    f.rightElbow.rotation = rot(-16, 0, 0);
+    // Ease back into the current walking or sitting pose after releasing.
+    f.lift = f.tip = 0;
+    f.release = Math.max(0, (f.release || 0) - dt / 0.34);
+    if (f.release && f.lastArm) {
+      const weight = smooth(f.release);
+      f.rightArm.rotationQuaternion = Q.Slerp(
+        Q.FromEulerVector(f.rightArm.rotation),
+        f.lastArm,
+        weight,
+      );
+      f.rightElbow.rotationQuaternion = Q.Slerp(
+        Q.FromEulerVector(f.rightElbow.rotation),
+        f.lastElbow,
+        weight,
+      );
+      f.head.rotation.x = f.lastNod * weight;
+    }
     return;
   }
-  let drink = item.sku === "ale",
-    elapsed = start ? (now - start) / 1000 : 0,
-    interval = drink ? 20 : 8,
+  const drink = item.sku === "ale";
+  const elapsed = start ? Math.max(0, (now - start) / 1000) : 0;
+  const interval = drink ? 20 : 8,
     phase = elapsed % interval;
-  let lift = start
-    ? smooth(phase / 1.08) * smooth(((drink ? 4.3 : 3.2) - phase) / 0.82)
-    : 0;
-  f.body.rotation.x +=
-    (((drink ? -7 : 4) * lift +
-      (start && !drink && phase > 1.25 && phase < 5.2
-        ? Math.sin(phase * 15) * 1.25
-        : 0)) *
-      Math.PI) /
-    180;
-  let shoulder = f.rightArm.position,
-    reach = Vec.Lerp(
-      V(0.29, 0.11, 0.24),
-      V(0.035, drink ? 0.61 : 0.65, drink ? 0.25 : 0.18),
-      lift,
-    ).subtract(shoulder);
-  let d = Math.max(0.05, Math.min(0.569, reach.length())),
-    axis = reach.normalize(),
-    along = (0.274 ** 2 - 0.3 ** 2 + d * d) / (2 * d);
-  let bend = V(0.65, -1, 0.12);
-  bend.subtractInPlace(axis.scale(Vec.Dot(axis, bend))).normalize();
-  let elbow = axis
-    .scale(along)
-    .add(bend.scale(Math.sqrt(Math.max(0, 0.274 ** 2 - along ** 2))));
-  let aim = (v) => Q.FromUnitVectorsToRef(Vec.Down(), v.normalize(), new Q());
-  let arm = (f.rightArm.rotationQuaternion = aim(elbow)),
-    fore = aim(axis.scale(d).subtract(elbow));
-  f.rightElbow.rotationQuaternion = Q.Inverse(arm).multiply(fore);
-  f.prop.rotationQuaternion = Q.Inverse(
-    Q.FromEulerVector(f.body.rotation).multiply(fore),
-  ).multiply(Q.FromEulerVector(rot((drink ? -52 : 14) * lift, 0, 0)));
+  const up = drink ? 1.26 : 0.94,
+    lower = drink ? 3.66 : 1.57;
+  const pulse = (a, b, c, d) =>
+    smooth((phase - a) / (b - a)) * (1 - smooth((phase - c) / (d - c)));
+  const liftTarget = start ? pulse(0, up, lower, lower + 1.04) : 0;
+  const tipTarget = start && drink ? pulse(1.08, 1.91, 3.16, 3.81) : 0;
+  const follow = (old, target) =>
+    old == null ? target : old + (target - old) * (1 - Math.exp(-dt * 14));
+  const lift = (f.lift = follow(f.lift, liftTarget)),
+    tip = (f.tip = follow(f.tip, tipTarget));
+  const chew =
+    start && !drink ? pulse(1.28, 1.58, 3.76, 4.56) * Math.sin(phase * 13) : 0;
+  const nod = drink ? 2 * lift - 10 * tip : 7 * lift + 1.1 * chew;
+  f.head.rotation.x = rot(nod, 0, 0).x;
+  f.body.rotation.x += rot(drink ? -3 * tip : 2 * lift, 0, 0).x;
+  const mouth = f.head.position.add(
+    rotate(
+      V(0, -0.029 * f.head.scaling.y, 0.111),
+      Q.FromEulerVector(f.head.rotation),
+    ),
+  );
+  // Lead with the rim, then tip around it. Keep food in front of the lips.
+  const orientation = Q.FromEulerVector(
+    rot(drink ? -(33 + 17 * (1 - frac)) * tip : 8 * lift, 0, 0),
+  );
+  const contact = drink
+    ? V(0, 0.07, -0.07)
+    : V(0, 0.012, item.sku === "bread" ? -0.061 : -0.044);
+  const grip = drink
+    ? V(0.091, 0, 0)
+    : V(0.036 * frac, -(item.sku === "cheese" ? 0.052 : 0.068), 0.014);
+  const offset = rotate(grip, orientation);
+  const target = mouth.subtract(rotate(contact, orientation)).add(offset);
+  const palm = Vec.Lerp(V(0.286, 0.154, 0.265), target, lift);
+  palm.x += 0.044 * Math.sin(lift * Math.PI);
+  palm.z += 0.094 * Math.sin(lift * Math.PI);
+  const fore = reachPalm(f, palm);
+  const inverse = Q.Inverse(fore);
+  f.prop.position = V(0, -0.308, 0).subtract(rotate(offset, inverse));
+  f.prop.rotationQuaternion = inverse.multiply(orientation);
   if (drink) f.prop.liquid.position.y = -0.04 + 0.1 * frac;
   else if (item.sku !== "gold") f.prop.scaling.x = 0.22 + 0.78 * frac;
-  let mark = start + "/" + Math.floor(elapsed / interval);
-  if (local && start && phase > 1.1 && phase < 2.3 && f.sound !== mark) {
-    f.sound = mark;
+  f.lastArm = f.rightArm.rotationQuaternion;
+  f.lastElbow = f.rightElbow.rotationQuaternion;
+  f.lastNod = f.head.rotation.x;
+  f.release = 1;
+  const cycle = Math.floor(elapsed / interval);
+  const cue = drink ? 1.85 : 1.08;
+  if (
+    local &&
+    start &&
+    phase >= cue &&
+    phase < cue + 0.42 &&
+    f.sound !== cycle
+  ) {
+    f.sound = cycle;
     audio.VillageMouthSound(drink ? 0 : item.sku === "apples" ? 1 : 2);
   }
 }

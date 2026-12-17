@@ -43,4 +43,116 @@ const pose = N.interpolate(
 assert.equal(pose.x, 0.5);
 assert.ok(Math.abs(pose.yaw - Math.PI) < 0.001);
 console.log("geometry, rigs, paths and interpolation passed");
+// Exercise local audio cue timing and remote poses.
+const { audio } = await import("../audio.js");
+const cues = [],
+  original = audio.VillageMouthSound;
+audio.VillageMouthSound = (kind) => cues.push(kind);
+T.Time.deltaTime = 1 / 60;
+for (const sku of ["cheese", "apples", "bread", "ale"]) {
+  for (const seated of [true, false])
+    for (const local of [true, false]) {
+      const item = { sku, id: sku, remaining: sku === "ale" ? 180000 : 40000 };
+      const actor = A.traveler("1337abcd");
+      function frame(ms, started, serving = item) {
+        T.Animate(actor, seated ? 0 : 0.6);
+        if (seated) T.PoseSeated(actor, 0.46);
+        A.hold(actor, serving, started, ms, local);
+        if (actor.prop) {
+          actor.prop.computeWorldMatrix(true);
+          assert.ok(
+            actor.prop.getWorldMatrix().asArray().every(Number.isFinite),
+          );
+          return actor.prop.getAbsolutePosition().clone();
+        }
+      }
+      cues.length = 0;
+      let prev = frame(0, null);
+      for (let i = 0; i < 300; i++) {
+        const now = (i * 1000) / 60;
+        const p = frame(10000 + now, 10000);
+        assert.ok(B.Vector3.Distance(prev, p) < 0.04, sku + " discontinuity");
+        prev = p;
+        if (i === (sku === "ale" ? 140 : 78)) {
+          const lip = B.Vector3.TransformCoordinates(
+            R.V(0, -0.029, 0.111),
+            actor.head.computeWorldMatrix(true),
+          );
+          const edge = R.V(
+            0,
+            sku === "ale" ? 0.07 : 0.012,
+            sku === "ale" ? -0.07 : sku === "bread" ? -0.061 : -0.044,
+          );
+          const contact = B.Vector3.TransformCoordinates(
+            edge,
+            actor.prop.getWorldMatrix(),
+          );
+          assert.ok(
+            B.Vector3.Distance(contact, lip) < 0.012,
+            sku + " misses lips",
+          );
+        }
+      }
+      assert.deepEqual(
+        cues,
+        local ? [sku === "ale" ? 0 : sku === "apples" ? 1 : 2] : [],
+      );
+      item.remaining /= 2;
+      for (let i = 0; i < 45; i++) frame(15000 + i * 16, null);
+      assert.ok(actor.lift < 0.001);
+      frame(16000, 16000);
+      frame(16000 + item.remaining, 16000);
+      assert.equal(actor.prop, null);
+      for (let i = 0; i < 25; i++) frame(200000 + i * 16, null, null);
+      assert.equal(actor.rightArm.rotationQuaternion, null);
+      actor.root.dispose();
+    }
+}
+audio.VillageMouthSound = original;
+console.log("food and drink motion, contact, sound timing and release passed");
 scene.dispose();
+
+// Web Audio exposes Q as a read-only AudioParam. Only Q.value is writable.
+let scheduled = 0,
+  stopped = 0;
+const context = {
+  state: "running",
+  currentTime: 1,
+  sampleRate: 44100,
+  createBiquadFilter() {
+    const q = { value: 1 };
+    return {
+      get Q() {
+        return q;
+      },
+      frequency: {},
+      connect() {
+        assert.equal(q.value, 0.64);
+      },
+    };
+  },
+  createBuffer(_, n) {
+    return { getChannelData: () => new Float32Array(n) };
+  },
+  createGain() {
+    return { gain: {}, connect() {} };
+  },
+  createBufferSource() {
+    return {
+      connect() {},
+      start() {
+        scheduled++;
+      },
+      stop() {
+        stopped++;
+      },
+    };
+  },
+};
+for (const kind of [2, 1, 0]) {
+  audio.playMouthSound(kind, { context, master: {} });
+  audio.stopMouthSound();
+}
+assert.equal(scheduled, 11);
+assert.equal(stopped, scheduled);
+console.log("bite and sip filters and audio cancellation passed");

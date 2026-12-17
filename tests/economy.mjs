@@ -59,4 +59,50 @@ await assert.rejects(db.query("select * from tcw.players"));
 await db.exec("reset role");
 assert.equal((await db.query("select gold from tcw.earnings")).rows[0].gold, 2);
 console.log("economy passed");
+for (const [index, sku] of ["cheese", "bread", "apples", "ale"].entries()) {
+  const id = index + 3,
+    target = sku + "-0";
+  await db.exec(
+    "reset role;insert into auth.users values ('00000000-0000-4000-8000-00000000000" +
+      id +
+      "')",
+  );
+  const { x, z } = (
+    await db.query("select x,z from tcw.objects where id=$1", [target])
+  ).rows[0];
+  let s = await act(id);
+  const doAction = async (op) => (s = await act(id, op, target, s.rev, x, z));
+  const advance = (ms) =>
+    db.exec(
+      "reset role;update tcw.players set started=started-" +
+        ms +
+        " where hand='" +
+        target +
+        "'",
+    );
+  const full = sku === "ale" ? 180000 : 40000;
+  await doAction("buy");
+  await doAction("hold");
+  await doAction("start");
+  await advance(full / 2);
+  await doAction("stop");
+  const remaining = s.bag.find((i) => i.id === target).remaining;
+  assert.ok(remaining <= full / 2 && remaining > full / 2 - 1500);
+  await doAction("stow");
+  await doAction("hold");
+  await doAction("start");
+  await advance(1500);
+  await doAction("drop");
+  const dropped = s.floor.find((i) => i.id === target);
+  assert.ok(dropped.remaining <= remaining - 1500);
+  await doAction("pickup");
+  await doAction("start");
+  await advance(dropped.remaining + 1);
+  await doAction("read");
+  assert.equal(s.started, null);
+  assert.equal(s.hand, null);
+  assert.ok(!s.bag.some((i) => i.id === target));
+  assert.equal(s.bag.length, 1);
+}
+console.log("all servings stop, stow, resume, drop, pickup and finish passed");
 await db.close();
