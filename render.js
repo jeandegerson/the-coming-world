@@ -317,6 +317,7 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
             float path = poolLight(p-vec3(4.,1.7,60.))+poolLight(p-vec3(4.,1.7,62.9));
             float portal = poolLight(vec3(abs(p.x)-1.92,p.y-2.3,p.z-71.43));
             warmth += interior*.94+candles+gates+path*.67+portal;
+            if(p.x < -8.) warmth+=poolLight(p-vec3(-20.36,1.85,18.54))+.8*poolLight(p-vec3(-11.2,2.11,44.39));
             float cloister=poolLight(p-vec3(-7.45,1.75,82.4))
                 +.48*poolLight(p-vec3(-14.4,1.7,91.3));
             float pavement=step(.82,abs(normal.y))*(1.-smoothstep(.02,.28,p.y));

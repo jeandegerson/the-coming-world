@@ -163,6 +163,7 @@ export function town() {
     let x = (i % 2 == 0 ? 1 : -1) * (17 + random.NextDouble() * 12);
     let z = random.NextDouble() * 54;
     let h = 3 + random.NextDouble() * 4;
+    if (x < -17 && x > -27.5 && z > 8 && z < 52) continue;
     Block("Fir trunk", V(x, h / 4, z), V(0.28, h / 2, 0.28), timber);
     for (let j = 0; j < 3; j++)
       Pyramid(
@@ -177,6 +178,7 @@ export function town() {
   }
 
   StreetDetails();
+  BackCourts();
   Church();
   Monastery();
   DistantKeep();
@@ -1800,7 +1802,14 @@ function Highlands() {
     }
   }
   Block("Coping", V(-14, 4.64, 19), V(1.32, 0.17, 4.6), stone);
-  Block("Parapet", V(-17, 0.35, 19), V(0.41, 0.7, 6), stone, true);
+  for (let s of [-1, 1])
+    Block(
+      "Parapet",
+      V(-17, 0.35, 19 + s * 2.11),
+      V(0.41, 0.7, 1.78),
+      stone,
+      true,
+    );
   Block("Votive table", V(-13, 0.48, 17.39), V(1.36, 0.96, 0.46), timber, true);
   for (let i = 0; i < 10; i++) {
     let x = -13.56 + i * 0.122,
@@ -2139,4 +2148,278 @@ function look(d) {
 }
 function repeat(x) {
   return x - Math.floor(x);
+}
+// West of the candle arch. Keep the existing parcels and street openings.
+function BackCourts() {
+  const lime = Surface("Sunwashed lime", [164, 139, 109], 2),
+    leaf = Surface("Pear leaves", [56, 73, 46], 2),
+    fruit = Surface("Pear skin", [175, 144, 65], 2),
+    clay = Surface("Earthenware", [134, 66, 44], 2),
+    rain = Surface("Basin", [53, 72, 77], -1);
+  const rng = new Random(9451),
+    rand = () => rng.NextDouble();
+  const floor = (x, z, w, d, y = -0.024) =>
+    Piece("Back lane", x, y - 0.06, z, w, 0.12, d, paving, true);
+  function wall(x, z, w, d, h) {
+    Piece("Garden wall", x, h / 2 - 0.03, z, w, h + 0.06, d, stone, true);
+    Piece("Weathered cap", x, h + 0.06, z, w + 0.09, 0.13, d, roof);
+  }
+  function bench(x, z, a) {
+    const across = a % 180 === 0;
+    const top = Table(x, z, across ? 2 : 0.49, across ? 0.49 : 2, 0.49);
+    RegisterSeat(top, V(x, 0, z), a, 0.49);
+  }
+  function door(x, z, s) {
+    Piece("Oak planks", x, 1.06, z, 0.11, 2.12, 1.08, timber);
+    for (let t of [-1, 1]) {
+      Piece("Jamb", x, 1.12, z + t * 0.59, 0.19, 2.25, 0.15, stone);
+      Piece(
+        "Strap",
+        x + s * 0.066,
+        1 + t * 0.68,
+        z - 0.17,
+        0.04,
+        0.065,
+        0.64,
+        iron,
+      );
+    }
+    Piece("Latch", x + s * 0.1, 1, z + 0.34, 0.11, 0.07, 0.16, iron);
+    Piece("Lintel", x, 2.22, z, 0.25, 0.2, 1.47, stone);
+  }
+  function tree(x, z, h) {
+    Piece("Pear trunk", x, h * 0.25, z, 0.31, h * 0.54, 0.31, timber, true);
+    for (let i = 0; i < 6; i++) {
+      let a = i * 2.4,
+        X = x + Math.cos(a) * 1.06,
+        Z = z + Math.sin(a) * 1.08,
+        Y = h * (0.61 + 0.25 * rand());
+      Beam("Bough", V(x, h * 0.35, z), V(X, Y, Z), 0.145, timber);
+      Oval(
+        "Pear crown",
+        null,
+        V(X, Y, Z),
+        V(2.3, 2.1 + rand(), 2.4),
+        i % 3 ? sage : leaf,
+      );
+      for (let j = 0; j < 3; j++)
+        Oval(
+          "Hanging pear",
+          null,
+          V(X + rand() - 0.5, Y - 0.99 - rand() * 0.26, Z + rand() - 0.5),
+          V(0.13, 0.19, 0.13),
+          fruit,
+        );
+    }
+  }
+  // A court framed by two gables, with a covered domestic gallery.
+  House(-24.5, 14, 1, 10);
+  House(-24.5, 25, 1, 11);
+  floor(-19.63, 19.53, 5.26, 9.2);
+  floor(-18.97, 26.55, 2.64, 5.03, -0.017);
+  wall(-17.69, 15.07, 2.86, 0.32, 1.36);
+  wall(-22.3, 19.48, 0.38, 5.14, 2.58);
+  Piece("Gallery infill", -22.29, 3.48, 19.5, 0.36, 2.2, 5.14, lime, true);
+  Piece("Covered walk", -21.35, 2.42, 19.53, 1.97, 0.21, 10.16, timber, true);
+  Piece(
+    "Gallery eaves",
+    -21.27,
+    4.79,
+    19.53,
+    2.56,
+    0.16,
+    10.54,
+    roof,
+    true,
+  ).rotation.z = -0.22;
+  for (let i = 0; i <= 5; i++) {
+    const z = 14.57 + i * 1.98;
+    Piece("Gallery upright", -20.54, 2.21, z, 0.16, 4.46, 0.16, timber, true);
+    Piece("Stone shoe", -20.54, 0.19, z, 0.33, 0.4, 0.32, stone);
+    for (let s of [-1, 1])
+      Beam(
+        "Knee brace",
+        V(-20.54, 1.75, z),
+        V(-20.54, 2.35, z + s * 0.57),
+        0.105,
+        timber,
+      );
+  }
+  for (const y of [2.65, 3.39, 4.43])
+    Piece("Handrail", -20.54, y, 19.52, 0.13, 0.13, 10.08, timber);
+  for (let i = 0; i < 35; i++)
+    Piece(
+      "Baluster",
+      -20.54,
+      3.01,
+      14.62 + i * 0.286,
+      0.064,
+      0.76,
+      0.068,
+      timber,
+    );
+  for (const z of [17.9, 21.2]) Window(-22.08, 3.55, z, 1, 0.71, 0.91);
+  door(-22.09, 19.6, 1);
+  Lantern(-20.36, 1.85, 18.54);
+  // Outside stair to the upper household door.
+  for (let i = 0; i < 13; i++)
+    Piece(
+      "Loft step",
+      -21.32,
+      0.095 + i * 0.194,
+      10.74 + i * 0.29,
+      1.18,
+      0.18,
+      0.31,
+      timber,
+    );
+  for (let x of [-21.85, -20.79]) {
+    Beam("Stringer", V(x, -0.03, 10.6), V(x, 2.39, 14.45), 0.17, timber);
+    Beam("Stair rail", V(x, 0.95, 10.6), V(x, 3.37, 14.45), 0.103, timber);
+    for (let i = 0; i < 4; i++)
+      Piece(
+        "Stair post",
+        x,
+        0.5 + i * 0.8,
+        10.6 + i * 1.28,
+        0.1,
+        1,
+        0.1,
+        timber,
+      );
+  }
+  Piece("Stair cupboard", -21.32, 0.89, 13.51, 1.16, 1.78, 1.92, timber);
+  Piece(
+    "Gallery foundation",
+    -21.31,
+    1.12,
+    19.53,
+    1.52,
+    2.35,
+    10.16,
+    stone,
+    true,
+  );
+  door(-20.49, 19.58, 1);
+  Piece("Gallery end rail", -21.31, 2.93, 24.49, 1.75, 0.9, 0.13, timber, true);
+  Cask(-16.98, 17.41);
+  for (const z of [16.16, 22.83]) {
+    Piece("Loft door", -22.1, 3.47, z, 0.14, 1.95, 0.97, timber);
+    Piece("Loft latch", -21.97, 3.44, z + 0.28, 0.16, 0.09, 0.18, iron);
+  }
+  wall(-19.8, 9.19, 5.41, 0.27, 1.28);
+  wall(-20.65, 12.51, 0.12, 3.64, 0.84);
+
+  wall(-22.01, 12.51, 0.12, 3.64, 0.84);
+  wall(-16.35, 12.45, 0.25, 4.94, 1.12);
+  wall(-22.57, 28.58, 0.34, 1.76, 1.56);
+  wall(-14.7, 52.06, 5.35, 0.31, 1.32);
+  bench(-18.06, 15.76, 0);
+  // An open trough below the back wall, fed by a brass pipe.
+  Piece("Cistern", -16.95, 0.31, 25.55, 1.09, 0.68, 2.38, stone, true);
+  Piece("Still water", -16.96, 0.66, 25.55, 0.89, 0.04, 2.11, rain);
+  for (const s of [-1, 1]) {
+    Piece("Basin rim", -16.95 + s * 0.49, 0.71, 25.55, 0.11, 0.17, 2.38, stone);
+    Piece("Basin end", -16.95, 0.71, 25.55 + s * 1.13, 1, 0.17, 0.12, stone);
+  }
+  Piece("Spout", -16.69, 1.32, 25.55, 0.62, 0.1, 0.1, grain);
+  Piece("Trickle", -16.98, 0.98, 25.55, 0.018, 0.63, 0.018, linen);
+  Window(-16.38, 3.16, 24.8, -1, 0.77, 1.11);
+  wall(-21.37, 29.05, 2.83, 0.35, 1.79);
+  wall(-14.65, 29.05, 6.68, 0.35, 1.79);
+  for (const x of [-20, -18]) {
+    Piece("Wicket post", x, 1.25, 29.05, 0.2, 2.57, 0.22, timber, true);
+    Beam(
+      "Wicket brace",
+      V(x, 1.87, 29.04),
+      V(x + (x === -20 ? 0.5 : -0.5), 2.43, 29.04),
+      0.115,
+      timber,
+    );
+  }
+  Piece("Gate beam", -19, 2.46, 29.05, 2.6, 0.16, 0.35, timber, true);
+  // Kitchen garden with an old pear tree and a turn back toward the street.
+  wall(-22.68, 35.83, 0.35, 13.76, 1.62);
+  wall(-18.62, 42.56, 8.18, 0.35, 1.32);
+  wall(-11.62, 32.43, 0.33, 6.75, 1.18);
+  floor(-19.13, 33.05, 1.52, 8);
+  floor(-14.18, 37.5, 11.08, 1.52, -0.032);
+  floor(-6.34, 37.5, 5.09, 1.17, -0.021);
+  floor(-10.1, 40.48, 1.76, 22.9, -0.042);
+  floor(-12.83, 41.28, 3.76, 1.68);
+  floor(-7.34, 51.83, 7.26, 1.73, -0.029);
+  for (const x of [-16.73, -13.85]) {
+    for (const z of [31.63, 34.62]) {
+      Piece("Cultivated earth", x, 0.075, z, 2.22, 0.34, 2.27, leather, true);
+      for (const s of [-1, 1]) {
+        Piece("Bed edge", x + 1.11 * s, 0.17, z, 0.075, 0.19, 2.35, timber);
+        Piece("Bed end", x, 0.17, z + 1.14 * s, 2.22, 0.19, 0.075, timber);
+      }
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 4; j++) {
+          const a = x + (i - 1.5) * 0.51,
+            b = z + (j - 1.5) * 0.51,
+            h = 0.24 + rand() * 0.23;
+          Oval(
+            "Kitchen greens",
+            null,
+            V(a, 0.29, b),
+            V(0.41, h, 0.42),
+            i % 2 ? sage : leaf,
+          );
+          if (z > 33 && x < -15) {
+            Piece("Stem", a, 0.45, b, 0.022, 0.54, 0.022, sage);
+            Oval(
+              "Hollyhocks",
+              null,
+              V(a, 0.68, b),
+              V(0.14, 0.21, 0.14),
+              j % 2 ? madder : linen,
+            );
+          }
+        }
+    }
+  }
+  tree(-20.91, 39.4, 5.2);
+  tree(-21.38, 32.56, 4.55);
+  bench(-18.34, 41.77, 180);
+  Table(-21.85, 36.21, 0.73, 2.1, 0.77);
+  for (let j = 0; j < 3; j++) {
+    const z = 35.54 + j * 0.62;
+    Form(
+      null,
+      "Pot",
+      clay,
+      R(0, 0.12, 0.12),
+      R(0.32, 0.2, 0.2),
+      R(0.37, 0.21, 0.21),
+    ).position = V(-21.85, 0.77, z);
+    Oval("Sage", null, V(-21.85, 1.19, z), V(0.43, 0.35, 0.45), sage);
+  }
+  // Back lane leading past the weaver's house to the northern gate.
+  House(-14.07, 46.29, 1, 10);
+  House(-20.41, 46.44, 1, 12);
+  wall(-22.68, 50.3, 11.75, 0.34, 1.88);
+  for (let z of [33, 40, 47]) Window(-8.79, 2.99, z, -1, 0.8, 1.04);
+  door(-8.8, 42.05, -1);
+  Cask(-11.33, 47.9);
+  Lantern(-11.2, 2.11, 44.39);
+  Beam("Line", V(-16.63, 3.14, 45.9), V(-17.99, 3.02, 45.9), 0.027, leather);
+  for (let i = 0; i < 3; i++)
+    Piece(
+      "Drying linen",
+      -16.86 - i * 0.45,
+      2.64,
+      45.9,
+      0.38,
+      0.89 - i * 0.07,
+      0.04,
+      i === 2 ? madder : linen,
+    );
+}
+
+// Supabase stores X/Z. The enclosed base gives each spot one floor height.
+export function floorHeight(x, z) {
+  if (x < -22.18 || x > -20.54 || z < 10.59 || z > 24.62) return 0;
+  return Math.min(2.525, (z - 10.59) * 0.67);
 }

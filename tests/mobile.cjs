@@ -224,6 +224,56 @@ const { webkit } = require("playwright");
     assert.equal(state.stock.length, 0);
     assert.deepEqual(errors, []);
     console.log("inn purchase and drinking passed");
+    const arrive = async (x, z, yaw) => {
+      // Let the movement checkpoint finish before replacing this mock session.
+      await p.waitForTimeout(2400);
+      state = { ...state, x, z, yaw, hand: null };
+      await p.reload();
+      await p.tap("#enter:enabled");
+      await p.waitForSelector("#bag");
+      await p.waitForTimeout(750);
+    };
+    const walkUntil = async (key, axis, limit, direction = 1) => {
+      await p.keyboard.down(key);
+      try {
+        await p.waitForFunction(
+          ([axis, limit, direction]) => {
+            const root =
+              BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName(
+                "Traveler",
+              );
+            return (root.position[axis] - limit) * direction >= 0;
+          },
+          [axis, limit, direction],
+          { timeout: 22000 },
+        );
+      } finally {
+        await p.keyboard.up(key);
+      }
+    };
+    await p.setViewportSize({ width: 780, height: 360 });
+    await arrive(-21.34, 10, 0);
+    await walkUntil("w", "z", 18);
+    const height = () =>
+      p.evaluate(
+        () =>
+          BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName(
+            "Traveler",
+          ).position.y,
+      );
+    assert.equal(await height(), 2.525);
+    await walkUntil("s", "z", 10.5, -1);
+    assert.equal(await height(), 0);
+    console.log("gallery ascent and descent passed");
+    await arrive(-18.34, 39.95, 0);
+    await tapWorld(-18.34, 0.435, 41.77);
+    await p.getByText("Sit down").tap();
+    await p.waitForTimeout(800);
+    await p.getByText("Stand", { exact: true }).tap();
+    await arrive(-11.1, 37.5, Math.PI / 2);
+    await walkUntil("w", "x", -3.1);
+    assert.deepEqual(errors, []);
+    console.log("orchard bench and return to main street passed");
   } finally {
     await b.close();
   }

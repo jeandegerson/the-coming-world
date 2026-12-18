@@ -90,7 +90,7 @@ export function actors(dt, now) {
       continue;
     }
     let p = interpolate(peer.samples, now),
-      v = V(p.x, 0, p.z);
+      v = V(p.x, T.floorHeight(p.x, p.z), p.z);
     if (!peer.f) {
       peer.f = traveler(id);
       peer.f.root.position = v;

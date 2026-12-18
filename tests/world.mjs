@@ -9,9 +9,59 @@ let scene = new B.Scene(new B.NullEngine());
 R.renderer(scene);
 T.town();
 R.bake();
+// Follow each bend of the west loop at less than one walking step.
+const passage = [
+  [0, 19.4],
+  [-19.1, 19.4],
+  [-19.1, 37.5],
+  [-10.1, 37.5],
+  [0, 37.5],
+];
+const gallery = [
+  [-19.1, 19.4],
+  [-19.78, 18],
+  [-19.78, 10.03],
+  [-21.34, 10.03],
+  [-21.34, 23.6],
+];
+const orchard = [
+  [-19.1, 37.5],
+  [-18, 40.6],
+  [-13, 41.28],
+  [-10.1, 41.28],
+  [-10.1, 51.83],
+  [0, 51.83],
+];
+for (const path of [passage, gallery, orchard]) {
+  let y = T.floorHeight(...path[0]);
+  for (let i = 1; i < path.length; i++) {
+    let [a, b] = path[i - 1],
+      [c, d] = path[i],
+      steps = Math.ceil(Math.hypot(c - a, d - b) / 0.1);
+    for (let j = 0; j <= steps; j++) {
+      let x = a + ((c - a) * j) / steps,
+        z = b + ((d - b) * j) / steps,
+        next = T.floorHeight(x, z);
+      const hit = R.solids.find(
+        ({ p, h }) =>
+          Math.abs(p.x - x) < h.x + 0.257 &&
+          Math.abs(p.z - z) < h.z + 0.257 &&
+          p.y + h.y > next + 0.24 &&
+          p.y - h.y < next + 1.68,
+      );
+      assert.ok(
+        !hit && Math.abs(next - y) <= 0.18,
+        JSON.stringify({ x, z, hit: hit?.name, next, y }),
+      );
+      y = next;
+    }
+  }
+}
+assert.equal(T.floorHeight(-21.32, 19), 2.525);
+console.log("West court, gallery stair and both street exits passed");
 assert.equal(T.stock.length, 64);
 assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 11);
+assert.equal(T.seats.length, 13);
 assert.equal(T.monks.length, 2);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 4);
@@ -19,11 +69,23 @@ assert.equal(T.residents.length, 3);
 assert.ok(!T.InRiver(R.V(T.RiverCenter(71), 0, 71)));
 assert.ok(T.InRiver(R.V(T.RiverCenter(78), 0, 78)));
 assert.ok(!T.InRiver(R.V(T.RiverCenter(89.3), 0, 89.3)));
-const distant = { samples: [{ x: 85, z: 0, yaw: 0, t: 0 }], last: performance.now() };
+const distant = {
+  samples: [{ x: 85, z: 0, yaw: 0, t: 0 }],
+  last: performance.now(),
+};
 N.world.peers.set("deaf0022", distant);
 A.actors(0.016, 0, R.V(-60, 0, 0));
 assert.ok(distant.f.root.isEnabled());
-assert.ok(T.people.every(root => root.isEnabled()));
+const galleryPeer = {
+  samples: [{ x: -21.34, z: 19, yaw: 0, t: 0 }],
+  last: performance.now(),
+};
+N.world.peers.set("deaf0033", galleryPeer);
+A.actors(0.016, 1);
+assert.equal(galleryPeer.f.root.position.y, 2.525);
+galleryPeer.f.root.dispose();
+N.world.peers.delete("deaf0033");
+assert.ok(T.people.every((root) => root.isEnabled()));
 distant.f.root.dispose();
 N.world.peers.clear();
 const f = A.traveler("deaf0011");

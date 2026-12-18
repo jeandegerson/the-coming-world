@@ -53,8 +53,13 @@ const installed = matchMedia("(display-mode: standalone)");
 const iphone = /iPhone|iPod/.test(navigator.userAgent);
 function syncMode() {
   const active = document.fullscreenElement || document.webkitFullscreenElement;
-  modeButton.hidden = !!(navigator.standalone || installed.matches ||
-    (!iphone && !document.fullscreenEnabled && !document.webkitFullscreenEnabled));
+  modeButton.hidden = !!(
+    navigator.standalone ||
+    installed.matches ||
+    (!iphone &&
+      !document.fullscreenEnabled &&
+      !document.webkitFullscreenEnabled)
+  );
   modeButton.textContent = active ? "Exit full screen" : "Full screen";
   requestAnimationFrame(resize);
 }
@@ -118,7 +123,11 @@ function inventory(s) {
     }
   for (let i of s.floor)
     if (!drops.has(i.id)) {
-      let p = V(i.x, i.sku === "gold" ? 0.025 : 0.087, i.z),
+      let p = V(
+          i.x,
+          T.floorHeight(i.x, i.z) + (i.sku === "gold" ? 0.025 : 0.087),
+          i.z,
+        ),
         o = prop(i, null, p, portion(i, null, world.now()));
       o.metadata = { ...i, floor: true };
       drops.set(i.id, o);
@@ -140,18 +149,24 @@ function bounds(p) {
   return (
     p.z >= -5 &&
     p.z <= (p.x < -5 ? 99 : p.x > 7 ? 96.5 : 94) &&
-    Math.abs(p.x) <= (p.z > 56 ? 24 : 17) &&
+    p.x >= (p.z > 56 ? -24 : p.z >= 9 && p.z <= 52 ? -22.35 : -17) &&
+    p.x <= (p.z > 56 ? 24 : 17) &&
     !T.InRiver(p)
   );
 }
 function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
-function free(p) {
+function free(p, walking = false) {
+  p.y = T.floorHeight(p.x, p.z);
+  if (walking && Math.abs(p.y - pos.y) > 0.18) return false;
   return (
     bounds(p) &&
     !(grid.get(key(p.x, p.z)) || []).some(
-      (b) => b.p.y + b.h.y > 0.24 && b.p.y - b.h.y < 1.68 && hits(p, b, 0.257),
+      (b) =>
+        b.p.y + b.h.y > p.y + 0.24 &&
+        b.p.y - b.h.y < p.y + 1.68 &&
+        hits(p, b, 0.257),
     ) &&
     !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
     ![...world.peers.values()].some(
@@ -366,9 +381,9 @@ function walk(dt) {
       let dx = (x * c + z * s) * step,
         dz = (z * c - x * s) * step,
         p = pos.add(V(dx, 0, 0));
-      if (free(p)) pos = p;
+      if (free(p, true)) pos = p;
       p = pos.add(V(0, 0, dz));
-      if (free(p)) pos = p;
+      if (free(p, true)) pos = p;
       facing = turn(facing, Math.atan2(dx, dz), dt * 13);
     }
     if (len <= 0.09) keys.moving = false;
@@ -380,7 +395,7 @@ function walk(dt) {
         (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
       );
       audio.VillageFootstep(
-        ground?.name === "Floorboard"
+        pos.y > 0 || ground?.name === "Floorboard"
           ? 2
           : !ground || ground.name === "Ground"
             ? 1
@@ -395,11 +410,13 @@ function walk(dt) {
 }
 function view(dt) {
   let { x, z } = pos,
-    inside = [
-      [-6.4, 6],
-      [6.5, 14],
-      [14, 31],
-    ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
+    inside =
+      pos.y > 0.2 ||
+      [
+        [-6.4, 6],
+        [6.5, 14],
+        [14, 31],
+      ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
   room +=
     Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
   let r = smooth(room);
@@ -414,7 +431,7 @@ function view(dt) {
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
-      p.y < 0.15 ||
+      p.y < T.floorHeight(p.x, p.z) + 0.15 ||
       grid
         .get(key(p.x, p.z))
         ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
