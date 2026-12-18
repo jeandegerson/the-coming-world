@@ -18,7 +18,14 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+// The SQL test connection does not preload the API's safeupdate guard.
+const definition = (await db.query(
+  "select prosrc from pg_proc where oid='tcw.perform_action(uuid,text,text,real,real,real,bigint)'::regprocedure"
+)).rows[0].prosrc;
+const writes = definition.match(/update\s+tcw\.skiff\s+set[^;]+/gi);
+assert.equal(writes.length, 3);
+for (const stmt of writes) assert.match(stmt, /where\s+singleton\s+is\s+true/i);
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -189,7 +196,9 @@ assert.equal((await play(1)).boat.crew[0].id,(await play(1)).id);
 assert.equal((await play(1,"standboat","",33,19)).boat.crew.length,2);
 await db.exec("update tcw.places set expires=0; update tcw.players set stamp=0");
 assert.equal((await play(1)).boat.crew.length,0);
+await db.exec("update tcw.skiff set stamp=0, z=21 where singleton is true");
 assert.equal((await play(0,"sleep","home5",-6.5,41)).sleeping,"home5");
+assert.equal((await db.query("select z from tcw.skiff")).rows[0].z,21);
 await assert.rejects(play(3,"sleep","home5",-6.5,41),/occupied/);
 await assert.rejects(play(0,"board"),/Wake up/);
 assert.equal((await play(0,"wake")).sleeping,null);
