@@ -32,14 +32,15 @@ const orchard = [
   [-10.1, 51.83],
   [0, 51.83],
 ];
+const towpath = Array.from({ length: 54 }, (_, i) => {
+  const z = 36.6 + ((89.3 - 36.6) * i) / 53;
+  return [T.RiverCenter(z) + 13.6, z];
+});
 const climb = [
   [0, 66],
-  [5, 67],
-  [8, 69],
-  [8.2, 72.1],
-  [8.1, 79.7],
-  [8.6, 86.7],
-  [12, 89.3],
+  [0, 69],
+  [T.RiverCenter(69) + 13.6, 69],
+  ...towpath.filter(([, z]) => z > 69),
   [39, 89.3],
   ...Array.from({ length: 77 }, (_, i) => [T.roadX(92 + i / 2), 92 + i / 2]),
   [39, 144],
@@ -67,13 +68,7 @@ for (const path of [
   gallery,
   orchard,
   climb,
-  [
-    [8, 69],
-    [8, 71],
-    [37.8, 71],
-    [37.8, 89.3],
-    [39, 89.3],
-  ],
+  [[0, 33], [10.47, 33], [10.47, 36.6], ...towpath, [39, 89.3]],
   wing,
   ...T.monks.map((m) => m.route.map((p) => [p.x, p.z])),
 ]) {
@@ -113,8 +108,8 @@ for (const { z } of T.crossings) {
       !m.parent &&
       box.minimumWorld.z <= z + 2 &&
       box.maximumWorld.z >= z - 2 &&
-      box.minimumWorld.x <= 27 &&
-      box.maximumWorld.x >= 20
+      box.minimumWorld.x <= T.RiverCenter(z) + 3 &&
+      box.maximumWorld.x >= T.RiverCenter(z) - 3
     );
   });
   for (let j = -8; j <= 8; j++)
@@ -167,7 +162,7 @@ for (const z of [129.1, 132.9, 145.1, 148.9])
   assert.ok(T.floorHeight(28.1, z) >= 14.1);
 for (let z = -1560; z < 1600; z++) {
   const x = T.RiverCenter(z);
-  if (Math.abs(z - 71) > 1.32 && Math.abs(z - 89.3) > 1.83)
+  if (T.crossings.every((b) => Math.abs(z - b.z) > b.half))
     assert.ok(T.InRiver({ x, z }));
   if (z < -40 || (z > 176 && z < 1598)) {
     assert.ok(T.canExplore({ x: x + T.riverWidth(z) + 2, z }));
@@ -186,9 +181,9 @@ assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 4);
 assert.equal(T.residents.length, 3);
-assert.ok(!T.InRiver(R.V(T.RiverCenter(71), 0, 71)));
+assert.ok(!T.InRiver(R.V(T.RiverCenter(36.6), 0, 36.6)));
 assert.ok(T.InRiver(R.V(T.RiverCenter(78), 0, 78)));
-assert.ok(!T.InRiver(R.V(T.RiverCenter(89.3), 0, 89.3)));
+assert.ok(!T.InRiver(R.V(T.RiverCenter(69), 0, 69)));
 const distant = {
   samples: [{ x: 85, z: 0, yaw: 0, t: 0 }],
   last: performance.now(),

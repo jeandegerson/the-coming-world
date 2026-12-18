@@ -163,7 +163,8 @@ export function town() {
     let z = random.NextDouble() * 54;
     let h = 3 + random.NextDouble() * 4;
     if (x < -17 && x > -27.5 && z > 8 && z < 52) continue;
-    if (Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.6) continue;
+    if (OnRiverWalk(x, z) || Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.6)
+      continue;
     Block("Fir trunk", V(x, h / 4, z), V(0.28, h / 2, 0.28), timber);
     for (let j = 0; j < 3; j++)
       Pyramid(
@@ -1104,11 +1105,11 @@ function WoodAndMarket() {
   }
 }
 
-const BridgeZ = 71,
-  MillBridgeZ = 89.3;
+const BridgeZ = 36.6,
+  ChurchBridgeZ = 69;
 export const crossings = [
   { z: BridgeZ, span: 12.5, half: 1.32, rise: 3.36, stonework: false },
-  { z: MillBridgeZ, span: 12.5, half: 1.83, rise: 3.65, stonework: true },
+  { z: ChurchBridgeZ, span: 12.5, half: 1.83, rise: 3.65, stonework: true },
 ];
 function deckAt(x, z) {
   for (const b of crossings) {
@@ -1120,10 +1121,10 @@ function deckAt(x, z) {
 }
 const EastBankPath = (z) => RiverCenter(z) + 13.6;
 const OnRiverWalk = (x, z) =>
-  crossings.some((b) => Math.abs(z - b.z) < b.half + 1.1 && x > 7 && x < 39) ||
-  (z > 68 &&
+  crossings.some((b) => Math.abs(z - b.z) < b.half + 1.1 && x > 7 && x < 42) ||
+  (z > 34 &&
     z < 94 &&
-    (Math.abs(x - EastBankPath(z)) < 1.4 || (x > 6 && x < 10.6)));
+    (Math.abs(x - EastBankPath(z)) < 2.4 || (z > 66 && x > 6 && x < 10.6)));
 export const InRiver = ({ x, z }) =>
   z <= 1600 &&
   Math.abs(x - RiverCenter(z)) < riverWidth(z) + 0.52 &&
@@ -1290,15 +1291,15 @@ function buildBridge(b) {
 function Riverside() {
   for (const b of crossings) buildBridge(b);
   let rng = new Random(2601);
-  for (let i = 0; i < 38; i++) {
-    let z = 54 + i * 1.22,
+  for (let i = 0; i < 56; i++) {
+    let z = 32 + i * 1.22,
       center = RiverCenter(z);
     for (let side = -1; side <= 1; side += 2) {
       let bank = center + side * (riverWidth(z) + 0.88);
 
       if (
         Math.abs(z - BridgeZ) < 2.1 ||
-        Math.abs(z - MillBridgeZ) < 2.3 ||
+        Math.abs(z - ChurchBridgeZ) < 2.3 ||
         (side > 0 && Math.abs(z - 93.15) < 2.2)
       )
         continue;
@@ -1337,8 +1338,24 @@ function Riverside() {
       }
     }
   }
-  Piece("Footbridge landing", 10, -0.047, 71, 4.7, 0.04, 2.3, paving);
-  Piece("Woodland landing", 36.6, -0.047, 71, 3.5, 0.04, 2.45, paving);
+  // A short turn past the north stall keeps the bakery and the well accessible.
+  Piece("Market cut", 10.47, -0.056, 34.48, 1.97, 0.064, 6.12, paving);
+  for (const { z, half, stonework } of crossings) {
+    const cx = RiverCenter(z),
+      start = stonework ? 4.05 : 9.5,
+      end = cx - 12.32;
+    Piece(
+      "West landing",
+      (start + end) / 2,
+      -0.052,
+      z,
+      end - start,
+      0.064,
+      2 * half,
+      paving,
+    );
+    Piece("East landing", cx + 13.27, -0.046, z, 1.94, 0.067, 2 * half, paving);
+  }
 }
 
 function MillWalk() {
@@ -1346,8 +1363,8 @@ function MillWalk() {
   loam.WorldScale = 0.22;
 
   let points = [];
-  for (let step = 0; step <= 18; step++) {
-    let z = lerp(BridgeZ, MillBridgeZ, step / 18);
+  for (let step = 0; step <= 54; step++) {
+    let z = lerp(BridgeZ, 89.3, step / 54);
     points.push(V(EastBankPath(z), -0.065, z));
   }
   function LayPath(route, width) {
@@ -1374,7 +1391,7 @@ function MillWalk() {
       V(8.2, -0.068, 72.1),
       V(8.1, -0.068, 79.7),
       V(8.6, -0.068, 86.7),
-      V(RiverCenter(MillBridgeZ) - 12.4, -0.068, MillBridgeZ),
+      V(12.4, -0.068, 88.8),
     ],
     1.62,
   );
@@ -1382,7 +1399,7 @@ function MillWalk() {
     [V(37.6, -0.056, 89.3), V(37.4, -0.056, 91.44), V(32.95, -0.056, 91.46)],
     1.05,
   );
-  for (let z of [74.4, 80.6, 86.8]) {
+  for (let z of [42, 53, 62, 74.4, 80.6, 86.8]) {
     let x = EastBankPath(z) + 0.91;
     Piece("Track marker", x, 0.42, z, 0.104, 0.87, 0.104, timber);
     Piece("Painted trail mark", x - 0.056, 0.64, z, 0.014, 0.18, 0.103, grain);
@@ -2408,9 +2425,12 @@ export function floorHeight(x, z) {
 const smoothStep = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 export function RiverCenter(z) {
   const u = smoothStep((z - 96) / 42),
-    d = smoothStep((55 - z) / 25);
+    d = smoothStep((31 - z) / 24);
   return (
-    (23.7 + 0.65 * Math.sin((z - 55) * 0.17)) * (1 - u - d) +
+    (23.7 +
+      2.1 * smoothStep((60 - z) / 20) +
+      0.65 * Math.sin((z - 55) * 0.17)) *
+      (1 - u - d) +
     // Bend west around the castle spur, leaving a level bank below its foundations.
     u * (7 + 6 * Math.sin(z * 0.048) + 3 * Math.cos(z * 0.091)) -
     5 * smoothStep((z - 100) / 27) * (1 - smoothStep((z - 155) / 34)) +
@@ -2461,7 +2481,7 @@ export function canExplore(p) {
     (z >= -5 &&
       z <= 99 &&
       x >= (z > 70 ? -35 : z > 56 ? -24 : z >= 9 && z <= 52 ? -22.35 : -17) &&
-      x <= (z > 56 ? 42 : 17)) ||
+      x <= (z > 56 ? 42 : z >= 33 && z <= 40 ? 20 : 17)) ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)
   );
 }

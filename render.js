@@ -382,7 +382,7 @@ if(coords.w<0.){
  result=mix(water,sky,.23+.65*fresnel)+(n-.57)*vec3(.15,.19,.23);
  result+=vec3(.32,.36,.39)*smoothstep(.815,.975,n)*(1.-smoothstep(8.,30.,distance(p,eye)));
  // Shade the water beneath the two crossings.
- float shade=min(abs(q.y-71.)-1.32,abs(q.y-89.3)-1.83);
+ float shade=min(abs(q.y-36.6)-1.32,abs(q.y-69.)-1.83);
  result*=mix(.41,1.,smoothstep(-.35,1.25,shade+.28*(n-.5)));
 }
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
