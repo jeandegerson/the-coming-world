@@ -128,7 +128,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, activity.inTower, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -229,7 +229,7 @@ export function draw() {
       );
     }
     button(bar, "Stow", () => act("stow", i.id));
-    button(bar, "Drop", () => act("drop", i.id));
+    if(!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
   if (currentSeat() && !a)
     button(bar, "Stand", () => {

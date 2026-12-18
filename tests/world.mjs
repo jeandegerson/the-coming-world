@@ -11,6 +11,42 @@ T.town();
 const O = await import('../outdoors.js');
 O.stable();
 R.bake();
+// Probe the baked geometry along both walking lines, including the landing.
+for(const side of [-1,1]){
+  const meshes=scene.meshes.filter(m=>{
+    if(m.parent||m.infiniteDistance||m.name==="Fine rain")return false;
+    m.computeWorldMatrix(true);
+    const b=m.getBoundingInfo().boundingBox;
+    return b.minimumWorld.z<=72.4 && b.maximumWorld.z>=70 &&
+      b.minimumWorld.x<=4*side+1.6 && b.maximumWorld.x>=4*side-1.6;
+  });
+  const probe=(p,dy)=>{
+    const ray=new B.Ray(p.add(R.V(0,.32,0)),R.V(0,dy,0),4);
+    let nearest=Infinity;
+    for(const m of meshes){
+      const h=ray.intersectsMesh(m);
+      if(h.hit)nearest=Math.min(nearest,h.distance);
+    }
+    return .32+dy*nearest;
+  };
+  let headroom=Infinity;
+  for(let i=0;i<=160;i++){
+    const {p}=T.stairPoint(side,i*T.stairEnd/160);
+    const floor=probe(p,-1),above=probe(p,1);
+    assert(R.sheltered(p.x,p.y+1.6,p.z),String(p));
+    assert(Math.abs(floor)<.2,"floor "+p+" "+floor);
+    assert(above>1.68,"clearance "+p+" "+above);
+    headroom=Math.min(headroom,above);
+  }
+  for(const u of [4.3,4.72,5.08])for(const z of [70.36,70.94,71.55]){
+    const p=R.V(side*u,T.bellHeight,z);
+    assert(T.onLanding(p.x,z) && Math.abs(probe(p,-1))<.03 && probe(p,1)>1.68);
+  }
+  const a={x:side*3.2,z:71.1,stair:{y:3},yaw:0,t:0};
+  const b={...a,stair:{y:3.1},t:100};
+  assert(Math.abs(N.interpolate([a,b],230).stairY-3.05)<.001);
+  console.log("Tower",side,"minimum centreline headroom",headroom);
+}
 // Follow each bend of the west loop at less than one walking step.
 const passage = [
   [0, 19.4],

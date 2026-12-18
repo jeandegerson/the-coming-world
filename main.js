@@ -122,6 +122,7 @@ let passage=null;
 const pose = () => ({
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
+  stair: stair ? {...stair,y:pos.y} : null,
   yaw: boat.mine ? boat.yaw : facing,
   sleeping: world.state?.sleeping,
   aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
@@ -228,6 +229,7 @@ function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
 function free(p, walking = false, riding = mounted) {
+  if(T.towerBase(p.x,p.z))return false;
   p.y = T.indoorHeight(p.x,p.z,walking?pos.y:p.y);
   if(walking && activity.leading){
     const q=horses.find(h=>h.name===activity.leading).root.position;
@@ -394,8 +396,8 @@ canvas.onpointermove = (e) => {
     if(boat.mine) lookUntil=performance.now()+1450;
     yaw += (e.clientX - a.u) * 0.004;
     pitch = Math.max(
-      -22 * degree,
-      Math.min(42 * degree, pitch + (e.clientY - a.v) * 0.004),
+      (stair?-65:-22) * degree,
+      Math.min((stair?66:42) * degree, pitch + (e.clientY - a.v) * 0.004),
     );
   }
   a.u = e.clientX;
@@ -435,7 +437,7 @@ function project(p) {
   );
 }
 function pick(x, y) {
-  if(passage)return;
+  if(passage || stair)return;
   let best = Infinity,
     action;
   // Use the hull centre for the boarding range, even when tapping the bow.
@@ -500,6 +502,63 @@ function obstructed(from, to, a) {
   }
   return false;
 }
+// In the narrow stair keep the player on the tread centreline. Rotate the
+// view by the bend alone, preserving free look and allowing a full reversal.
+let stair=null;
+function setStair(value){
+  if(!value)pitch=Math.max(-22*degree,Math.min(42*degree,pitch));
+  stair=value;
+  activity.inTower=!!value;
+  choose(null);
+}
+function followStair(dx,dz,dt){
+  const {side,q}=stair;
+  if(stair.landing){
+    const u=(pos.x+dx)*side,z=pos.z+dz;
+    if(u<4.3 && z<70.64 && dx*side<0){
+      stair.landing=false;
+      stair.q=T.stairEnd;
+      pos=T.stairPoint(side,stair.q).p;
+    }else{
+      pos=V(side*Math.max(4.3,Math.min(5.08,u)),T.bellHeight,Math.max(70.36,Math.min(71.55,z)));
+    }
+    facing=turn(facing,Math.atan2(dx,dz),dt*13);
+    return;
+  }
+  const from=T.stairPoint(side,q);
+  const advance=dx*Math.sin(from.yaw)+dz*Math.cos(from.yaw);
+  const next=Math.max(0,Math.min(T.stairEnd,q+advance*.48));
+  const to=T.stairPoint(side,next);
+  if(next===0){
+    const exit=V(side*3.2,0,72.42);
+    if(!free(exit))return;
+    pos=exit;
+    setStair(null);
+    return;
+  }
+  yaw+=to.yaw-from.yaw;
+  facing=turn(facing,to.yaw+(advance<0?Math.PI:0),dt*13);
+  stair.q=next;
+  pos=to.p;
+  if(next===T.stairEnd)stair.landing=true;
+}
+function restoreTower(s){
+  if(!T.towerBase(s.x,s.z) || sleeping || boat.mine)return;
+  const side=Math.sign(s.x);
+  let saved;
+  try{saved=JSON.parse(localStorage.getItem("tcw.stair."+s.id));}catch{}
+  if(!mounted && !s.leading && saved && saved.side===side && Number.isFinite(saved.q) && saved.q>=0 && saved.q<=T.stairEnd){
+    const point=T.stairPoint(side,saved.q);
+    const deck=saved.landing && saved.q===T.stairEnd && T.onLanding(s.x,s.z);
+    if(Math.hypot(saved.x-s.x,saved.z-s.z)<.002 && (deck || Math.hypot(point.p.x-s.x,point.p.z-s.z)<.002)){
+      pos=deck?V(s.x,T.bellHeight,s.z):point.p;
+      setStair({side,q:saved.q,landing:!!deck});
+      return;
+    }
+  }
+  // An X/Z-only save from another device cannot identify the spiral turn.
+  pos=V(side*3.2,0,72.86);
+}
 function walk(dt) {
   let x =
       stick.x +
@@ -533,13 +592,20 @@ function walk(dt) {
     if (len > 0.09) {
       if (!keys.moving) choose(null);
       keys.moving = true;
-      let dx = (x * c + z * s) * step,
-        dz = (z * c - x * s) * step,
-        p = pos.add(V(dx, 0, 0));
-      if (free(p, true)) pos = p;
-      p = pos.add(V(0, 0, dz));
-      if (free(p, true)) pos = p;
-      facing = turn(facing, Math.atan2(dx, dz), dt * 13);
+      const dx=(x*c+z*s)*step, dz=(z*c-x*s)*step;
+      if(stair)followStair(dx,dz,dt);
+      else{
+        let p=pos.add(V(dx,0,0));
+        if(free(p,true))pos=p;
+        p=pos.add(V(0,0,dz));
+        if(!mounted && !activity.leading && dz<0 && pos.z>=72.38 && p.z<72.38 &&
+           Math.abs(Math.abs(pos.x)-3.2)<.298){
+          const side=Math.sign(pos.x),q=72.38-p.z;
+          setStair({side,q});
+          pos=T.stairPoint(side,q).p;
+        }else if(free(p,true))pos=p;
+        facing=turn(facing,Math.atan2(dx,dz),dt*13);
+      }
     }
     if (len <= 0.09) keys.moving = false;
     let delta = B.Vector3.Distance(pos, before);
@@ -586,7 +652,7 @@ function view(dt) {
     yaw=turn(yaw,boat.yaw,1-Math.exp(-dt*6));
   }
   let { x, z } = pos,
-    inside =
+    inside = !!stair ||
       T.lofts.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
       homes.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
       (pos.y > 0.2 && x < -20 && x > -22.3 && z >= 10 && z < 25) ||
@@ -613,6 +679,7 @@ function view(dt) {
   const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
   if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
   let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
+  if(stair)desired=0;
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
@@ -627,7 +694,14 @@ function view(dt) {
   }
   boom = Math.min(desired, boom + dt * 6);
   camera.position = pivot.add(back.scale(boom));
-  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw, 0);
+  // Look slightly into the bend instead of straight at the outer wall.
+  let lead=0;
+  if(stair && !stair.landing){
+    const {side,q}=stair;
+    const direction=Math.cos(yaw-T.stairPoint(side,q).yaw);
+    lead=-side*.42*direction*Math.min(1,q/1.3,(T.stairEnd-q)/1.3);
+  }
+  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw+lead, 0);
   f.root.setEnabled(!!sleeping || boom > (seat ? 0.44 : 1.1));
   const dry=sheltered(x,pos.y+.5,z);
   const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
@@ -768,9 +842,10 @@ async function run() {
   let s = world.state;
   f = traveler(s.id);
   pos = V(s.x, s.loft?2.2:0, s.z);
+  restoreTower(s);
   facing=s.yaw;
   if(!sleeping && !boat.mine) yaw=s.yaw;
-  if (!boat.mine && !sleeping && !free(pos))
+  if (!stair && !boat.mine && !sleeping && !free(pos))
     // A saved location may now be underwater or inside a new bridge pier.
     for (let i = 0; i < 420; i++) {
       let p = pos.add(
@@ -781,7 +856,7 @@ async function run() {
         break;
       }
     }
-  if (!boat.mine && !sleeping && !free(pos)) pos = V(0, 0, -2.3);
+  if (!stair && !boat.mine && !sleeping && !free(pos)) pos = V(0, 0, -2.3);
   frame();
   await scene.whenReadyAsync();
   frame();

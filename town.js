@@ -837,16 +837,115 @@ function CloisterArch(x, z, alongZ, span) {
   );
 }
 
+// The two mirrored stairs share a walking line and a tread profile.
+// q measures horizontal travel, including the short level entry and exit.
+const radius=.74, turns=3.25, arc=2*Math.PI*turns, stairEntry=1.28;
+export const bellHeight=11.84, stairEnd=stairEntry+arc*radius+.36;
+export function stairPoint(side,q){
+  const a=arc*clamp((q-stairEntry)/(radius*arc));
+  const u=3.94-radius*Math.cos(a)+Math.max(0,q-stairEnd+.36);
+  return {p:V(side*u,bellHeight*a/arc,71.1-radius*Math.sin(a)+Math.max(0,stairEntry-q)),
+    yaw:Math.PI-side*a};
+}
+export function towerBase(x,z){
+  return Math.abs(Math.abs(x)-4.04)<1.565 && z>69.89 && z<72.38;
+}
+export function onLanding(x,z){
+  return Math.abs(x)>=4.3 && Math.abs(x)<=5.08 && z>=70.36 && z<=71.55;
+}
+function bellTower(s){
+  const block=(name,x,y,z,w,h,d,m=stone,solid=true)=>Piece(name,s*x,y,z,w,h,d,m,solid);
+  // The portal is cut only on the nave side. Its reveal stays clear of the aisle pier.
+  block("Tower jamb",2.5575,1.24,72,.165,2.48,.58);
+  block("Tower jamb",4.5675,1.24,72,1.615,2.48,.58);
+  block("Tower lintel",3.2,2.77,72,1.12,.58,.58);
+  block("Tower backing",4.04,8.98,72.17,3.13,11.84,.28);
+  block("Inner tower wall",2.5575,7.45,71.1,.165,14.9,2.42);
+  block("Outer tower wall",5.49,6.15,71.1,.23,12.3,2.42);
+  for(const z of [70.16,72.04]) block("Belfry pier",5.49,13.6,z,.23,2.6,.54);
+  block("Sound arch lintel",5.49,14.5,71.1,.23,.8,1.34);
+  for(const y of [12.45,12.78])block("Oak guard",5.48,y,71.1,.09,.075,1.38,timber,false);
+  block("Tower paving",4.04,-.045,70.79,3.12,.09,1.8,paving,false);
+  block("Belfry ceiling",4.04,14.78,71.1,3.13,.18,2.42,timber,false);
+  let bottom=0;
+  for(let j=0;j<3;j++){
+    const y=4.23+j*4.55, low=y-.85;
+    block("Tower face",4.04,(bottom+low)/2,70,3.13,low-bottom,.22);
+    for(const a of [-1,1]){
+      block("Lancet jamb",4.04+a*1.09,y,70,.95,1.7,.22);
+      const x=4.04+a*.41;
+      for(let k=0;k<4;k++){
+        const w=.012+.016*k;
+        for(const b of [-1,1])block("Lancet head",x+b*(.205-w),y+.675+k*.05,70,2*w,.05,.22,stone,false);
+      }
+    }
+    block("Lancet mullion",4.04,y,70,.41,1.7,.22);
+    bottom=y+.85;
+    const band=5.6+j*4.55;
+    for(const a of [-1,1]){
+      block("String course",4.04,band,71.1+a*1.225,3.39,.22,.24,stone,false);
+      block("String return",4.04+a*1.575,band,71.1,.24,.22,2.21,stone,false);
+    }
+  }
+  block("Tower crown",4.04,(14.9+bottom)/2,70,3.13,14.9-bottom,.22);
+  const post=Form(null,"Stone newel",stone,[0,.155,.155],[12.7,.155,.155]);
+  post.position=V(s*3.94,0,71.1);
+  const count=65, rise=bellHeight/count;
+  for(let i=0;i<count;i++){
+    const vertices=[],indices=[];
+    const point=(j,r,y)=>{
+      const a=j*arc/count;
+      return V(-s*r*Math.cos(a),y,-r*Math.sin(a));
+    };
+    const corners=[point(i,.12,0),point(i,1.01,0),point(i+1,1.01,0),point(i+1,.12,0)];
+    const face=(...points)=>{
+      const n=vertices.length;
+      vertices.push(...points);
+      indices.push(n,n+1,n+2,n,n+2,n+3);
+    };
+    const lower=corners.map(v=>v.add(V(0,-rise-.002,0)));
+    face(...corners);face(...lower.slice().reverse());
+    for(let k=0;k<4;k++){
+      const j=(k+1)%4;
+      face(corners[k],lower[k],lower[j],corners[j]);
+    }
+    const tread=custom("Winding stair",vertices,indices,i%3?stone:paving);
+    tread.position=V(s*3.94,(i+1)*rise,71.1);
+    if(i<61)Beam("Worn handrail",point(i,1,.84).add(tread.position),
+      point(i+1,1,.84+rise).add(tread.position),.05,timber);
+    if(i<61 && i%4===0) {
+      const foot=point(i,1,0).add(tread.position);
+      Beam("Rail support",foot,foot.add(V(0,.84,0)),.04,iron);
+    }
+  }
+  // Leave the last half-turn open. The landing stops short of the north wall for headroom.
+  block("Bell floor",4.66,bellHeight-.07,70.85,1.44,.14,1.54,timber,false);
+  for(let i=0;i<7;i++)block("Landing plank",4.66,bellHeight,70.19+i*.22,1.43,.022,.213,timber,false);
+  for(const z of [70.87,71.58])block("Stair guard",4.04,12.32,z,.085,.98,.085,timber,false);
+  block("Stair guard rail",4.04,12.8,71.225,.09,.09,.8,timber,false);
+  const bronze=Surface("Old bell metal",[151,115,64],1);
+  const x=3.61;
+  block("Bell yoke",x,14.47,71.1,.29,.24,2.15,timber,false);
+  block("Crown staple",x,14.26,71.1,.15,.29,.15,iron,false);
+  const scale=s>0?1:.83;
+  const bell=Form(null,"Cast bronze bell",bronze,
+    ...[[0,.54],[.06,.55],[.14,.46],[.26,.38],[.6,.29],[.71,.24],[.78,.1]]
+    .map(([y,r])=>[y*scale,r*scale,r*scale]));
+  bell.position=V(s*x,14.22-.78*scale,71.1);
+  block("Clapper shaft",x,13.44,71.1,.05,.35,.05,iron,false);
+  Oval("Bell clapper",null,V(s*x,13.27,71.1),V(.17,.21,.17),iron);
+  block("Bell rope",2.83,13.27,71.43,.034,2.32,.034,grain,false);
+}
 function Church() {
   let coloredGlass = Surface("Dark stained glass", [65, 52, 62, 255], 2);
   Piece("Churchyard", 0, -0.09, 67.4, 12, 0.18, 8.8, paving, true);
   Piece("Nave pavement", 0, -0.067, 81, 10, 0.14, 18.4, paving, true);
   Piece("West porch", 0, 0.018, 71.9, 3.5, 0.055, 2.35, stone, true);
-  Piece("West gallery", 0, 5.53, 72, 10, 4.94, 0.58, stone, true);
+  Piece("West gallery", 0, 5.53, 72, 4.95, 4.94, 0.58, stone, true);
   Piece("Chancel wall", 0, 4, 90, 10, 8, 0.51, stone, true);
   Piece("Runner", 0, 0.017, 80.5, 1.86, 0.02, 14.8, madder);
   for (let s = -1; s <= 1; s += 2) {
-    Piece("Portal", s * 3.18, 1.56, 72, 3.64, 3.12, 0.58, stone, true);
+    Piece("Portal", s * 1.9175, 1.56, 72, 1.115, 3.12, 0.58, stone, true);
     Piece("Open church door", s * 1.35, 1.5, 72.9, 0.13, 3, 1.38, timber, true);
     if (s > 0) Piece("Aisle", 4.85, 4, 81, 0.4, 8, 18, stone, true);
     else {
@@ -884,7 +983,7 @@ function Church() {
         true,
       );
     }
-    Piece("Bell tower", s * 4.04, 7.45, 71.1, 3.13, 14.9, 2.42, stone, true);
+    bellTower(s);
     Pyramid("Slate spire", s * 4.04, 14.9, 71.1, 3.56, 8.45, roof);
     Piece("Steeple cross", s * 4.04, 23.67, 71.1, 0.09, 0.83, 0.075, iron);
     Piece("Steeple cross arm", s * 4.04, 23.78, 71.1, 0.52, 0.089, 0.075, iron);
@@ -895,33 +994,11 @@ function Church() {
         Piece("Tower pinnacle base", px, 14.96, pz, 0.48, 1.15, 0.48, stone);
         Pyramid("Tower pinnacle", px, 15.55, pz, 0.51, 1.12, roof);
       }
-    for (let j = 0; j < 3; j++) {
-      Piece(
-        "String course",
-        s * 4.04,
-        5.6 + j * 4.55,
-        71.1,
-        3.39,
-        0.22,
-        2.69,
-        stone,
-      );
-      for (let a = -1; a <= 1; a += 2)
-        Piece(
-          "Belfry opening",
-          s * 4.04 + a * 0.41,
-          4.23 + j * 4.55,
-          69.86,
-          0.41,
-          1.7,
-          0.11,
-          iron,
-        );
-    }
     if(s===1) Lantern(s * 1.92, 2.46, 71.43);
     Piece("Brocade edge", s * 0.84, 0.03, 80.5, 0.04, 0.012, 14.77, grain);
-    let slope = Piece("Nave roof", s * 2.67, 9.54, 81, 6.25, 0.29, 19.2, roof);
+    let slope = Piece("Nave roof", s * 2.67, 9.54, 81.375, 6.25, 0.29, 18.45, roof);
     slope.rotation = rot(0, 0, -s * 30.5);
+    Piece("Porch roof",s*1.24,10.382,71.775,2.932,.29,.75,roof).rotation=slope.rotation;
     for (let i = 0; i < 5; i++) {
       let z = 74.2 + i * 3.39;
       Piece("Buttress", s * 5.22, 3.21, z, 0.77, 6.42, 0.72, stone, true);
@@ -984,7 +1061,7 @@ function Church() {
   for (let i = -10; i <= 10; i++) {
     let h = 3.2 * (1 - Math.abs(i) / 11);
     for (let z of [72, 90])
-      Piece("Gable", i * 0.48, 8 + h / 2, z, 0.48, h, 0.44, stone);
+      if(z===90 || Math.abs(i)<=5)Piece("Gable", i * 0.48, 8 + h / 2, z, 0.48, h, 0.44, stone);
   }
   Piece("Votive stand", -3.17, 0.53, 76.12, 0.38, 1.06, 0.38, timber);
   Taper(-3.17, 1.06, 76.12, 0.24);

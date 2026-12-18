@@ -33,7 +33,7 @@ export function actors(dt, now) {
       continue;
     }
     let p = interpolate(peer.samples, now),
-      v = V(p.x, T.indoorHeight(p.x, p.z,p.loft?2.2:0), p.z);
+      v = V(p.x, T.towerBase(p.x,p.z) ? p.stairY : T.indoorHeight(p.x, p.z,p.loft?2.2:0), p.z);
     if (!peer.f) {
       peer.f = traveler(id);
       peer.f.root.position = v;

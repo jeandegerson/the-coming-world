@@ -92,11 +92,11 @@ export async function connect(current, callbacks) {
       if (
         a &&
         typeof p.text === "string" &&
-        Math.hypot(a.x - b.x, a.z - b.z) <= 9 &&
+        Math.hypot(a.x - b.x, a.z - b.z,(a.stair?.y||0)-(b.stair?.y||0)) <= 9 &&
         (!peer.spoke || performance.now() - peer.spoke > 1200)
       ) {
         peer.spoke = performance.now();
-        events.speech(p.id, p.text.slice(0, 160),Math.hypot(a.x-b.x,a.z-b.z));
+        events.speech(p.id, p.text.slice(0, 160),Math.hypot(a.x-b.x,a.z-b.z,(a.stair?.y||0)-(b.stair?.y||0)));
       }
     })
     .on("broadcast", { event: "changed" }, () => {
@@ -162,6 +162,13 @@ async function rpc(op, target = "") {
   if (Date.now() - before < 3000)
     world.offset = data.now - (Date.now() + before) / 2;
   if (!world.state || op !== "read") lastSave = a;
+  if(op==="save"){
+    try{
+      const key="tcw.stair."+data.id;
+      if(a.stair)localStorage.setItem(key,JSON.stringify({...a.stair,x:a.x,z:a.z}));
+      else localStorage.removeItem(key);
+    }catch{}
+  }
   world.state = data;
   events.inventory(data);
   if (op !== "read" && op !== "save") {
@@ -227,6 +234,9 @@ export function interpolate(samples, now) {
   const d = b.yaw - a.yaw;
   return {
     ...b,
+    stairY: b.stair && Number.isFinite(b.stair.y) ?
+      Math.min(11.84,Math.max(0,Number.isFinite(a.stair?.y)?
+        a.stair.y+(b.stair.y-a.stair.y)*Math.min(1,f):b.stair.y)):0,
     x: a.x + (b.x - a.x) * f,
     z: a.z + (b.z - a.z) * f,
     yaw: a.yaw + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, f),
