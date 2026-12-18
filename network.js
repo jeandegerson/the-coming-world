@@ -22,8 +22,8 @@ const valid = (p) =>
   typeof p.id === "string" &&
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
-  p.x >= -74 &&
-  p.x <= 82 &&
+  p.x >= -165 &&
+  p.x <= 165 &&
   p.z >= -1560 &&
   p.z <= 1610;
 export async function connect(current, callbacks) {
@@ -166,7 +166,7 @@ async function rpc(op, target = "") {
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if (["board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
+    if (["cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 export function request(op, target) {

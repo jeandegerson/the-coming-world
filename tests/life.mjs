@@ -23,6 +23,21 @@ for(const [id,paths] of Object.entries(trips)){
  }
 }
 const actions=L.folk.map(()=>new Set());
+import {outerPaths} from "../countryside.js";
+assert.equal(T.doors.length,25);
+assert.equal(T.doors.filter(d=>d.id).length,6);
+assert(!T.canExplore({x:113,z:149}));
+assert(T.canExplore({x:113,z:138}));
+for(const [name,points] of Object.entries(outerPaths))for(let i=1;i<points.length;i++){
+ const [a,b]=points[i-1],[c,d]=points[i],n=Math.ceil(Math.hypot(c-a,d-b)*9);
+ let h=T.floorHeight(a,b);
+ for(let j=0;j<=n;j++){
+   const x=a+(c-a)*j/n,z=b+(d-b)*j/n,y=T.floorHeight(x,z);
+   assert(!hits({x,y,z})&&T.canExplore({x,z})&&Math.abs(y-h)<.18,JSON.stringify([name,x,z]));
+   h=y;
+ }
+}
+console.log("Outer paths clear and fishing jetty reachable");
 assert.equal(T.lofts.length,18);
 for(const {x,z,side} of T.lofts){
   let p={x:x+side*3.1,y:0,z:z-.67};
@@ -146,3 +161,16 @@ for(const sign of [1,-1]){
   assert.equal(boat.z,sign>0?1518:-1554);
 }
 console.log("Jetty, seated and standing passengers, both spans and 3 km river course passed");
+const privateDoor=T.doors.find(d=>d.home===0);
+const owner=L.homes[0].worker.f.root;
+owner.position=R.V(0,0,0);
+const outside=R.V(privateDoor.x-1,0,privateDoor.z);
+T.updateDoors(1,{doors:{home0:true}},L.homes,outside,new Map());
+assert(T.doorBlocks(R.V(privateDoor.x,0,privateDoor.z),.26));
+owner.position=outside;
+T.updateDoors(1,{},L.homes,outside,new Map());
+assert(!T.doorBlocks(R.V(privateDoor.x,0,privateDoor.z),.26));
+owner.position=R.V(0,0,0);
+T.updateDoors(1,{},L.homes,outside,new Map());
+assert.equal(privateDoor.open,0);
+console.log("Residents control private thresholds");

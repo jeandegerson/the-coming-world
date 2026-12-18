@@ -85,6 +85,8 @@ function clearance(z,s,c) {
     west=Math.max(west,center-gap);
     east=Math.min(east,center+gap);
   }
+  const gap=2.22-1.36*Math.abs(s)+Math.max(0,Math.abs(z+110)-4)*.8;
+  west=Math.max(west,36.25-gap);east=Math.min(east,36.25+gap);
   const dock=33.42-Math.max(0,2.28*Math.abs(s)-1.39)
     +Math.max(0,Math.abs(z-19)-3.58)*1.16;
   const wheel=center+margin-1.55*clamp((6-Math.abs(z-93.15))*.5,0,1);
@@ -115,7 +117,8 @@ export function row(x,z,dt){
     if(Math.abs(b.drive)<.008 && !power)b.drive=0;
     if(Math.abs(b.slip)<.004)b.slip=0;
     const vx=s*b.drive+c*b.slip, vz=c*b.drive-s*b.slip;
-    const next=clamp(b.z+vz*h,-1554,1518);
+    let next=clamp(b.z+vz*h,-1554,1518);
+    if(T.punt?.crossing && Math.abs(next+110)<4.5 && Math.abs(next+110)<Math.abs(b.z+110))next=b.z;
     const [west,east]=clearance(next,s,c);
     const nx=clamp(b.x+vx*h,west,east);
     // Absorb the blocked component, leaving the boat free to turn or back off.

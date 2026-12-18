@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 6467)
+Total output lines: 798
+
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
@@ -116,9 +119,10 @@ let f,
   blend = 0,
   startSeat,
   dist = 0;
+let passage=null;
 const pose = () => ({
-  x: boat.mine ? boat.x : pos.x,
-  z: boat.mine ? boat.z : pos.z,
+  x: passage ? passage.x : boat.mine ? boat.x : pos.x,
+  z: passage ? -110 : boat.mine ? boat.z : pos.z,
   yaw: boat.mine ? boat.yaw : facing,
   sleeping: world.state?.sleeping,
   aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
@@ -161,6 +165,9 @@ activity.shore=()=>land(p=>free(p));
 function inventory(s) {
   const wasAboard=boat.mine, wasSleeping=sleeping;
   syncBoat(s);
+  if(s.ferry?.passenger===s.id && s.ferry.departed+9000>world.now() && !passage){
+    passage={x:s.x};seat=null;blend=0;releaseInput();choose(null);
+  }
   sleeping=homes.find(h=>h.id===s.sleeping);
   if((wasAboard && !boat.mine) || (wasSleeping && !sleeping)){
     pos=V(s.x,T.floorHeight(s.x,s.z),s.z);
@@ -229,7 +236,7 @@ function free(p, walking = false, riding = mounted) {
   }
   if (walking && Math.abs(p.y - pos.y) > 0.18) return false;
   return (
-    bounds(p) &&
+    bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
       (b) =>
         b.p.y + b.h.y > p.y + 0.24 &&
@@ -359,76 +366,11 @@ canvas.onpointerdown = (e) => {
   fingers.set(e.pointerId, {
     type: e.pointerType,
     x,
-    y,
-    u: x,
-    v: y,
-    walk:
-      e.pointerType !== "mouse" &&
-      x < innerWidth * 0.46 &&
-      ![...fingers.values()].some((f) => f.walk),
-    moved: false,
-  });
-};
-canvas.onpointermove = (e) => {
-  let a = fingers.get(e.pointerId);
-  if (!a) return;
-  let dx = e.clientX - a.x,
-    dy = e.clientY - a.y;
-  if (Math.hypot(dx, dy) > (e.pointerType === "touch" ? 10 : 6)) a.moved = true;
-  if (!a.moved) return;
-  if (a.walk) {
-    stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
-    let ring = $("stick");
-    ring.hidden = false;
-    ring.style.left = a.x + "px";
-    ring.style.top = a.y + "px";
-    ring.firstChild.style.transform =
-      "translate(" + stick.x * 35 + "px," + -stick.z * 35 + "px)";
-  } else {
-    if(boat.mine) lookUntil=performance.now()+1450;
-    yaw += (e.clientX - a.u) * 0.004;
-    pitch = Math.max(
-      -22 * degree,
-      Math.min(42 * degree, pitch + (e.clientY - a.v) * 0.004),
-    );
-  }
-  a.u = e.clientX;
-  a.v = e.clientY;
-};
-function finishPointer(id, tap = false) {
-  const a = fingers.get(id);
-  if (!a) return;
-  fingers.delete(id);
-  if (a.walk) resetStick();
-  if (tap && !a.moved) pick(a.x, a.y);
-}
-function clearTouches() {
-  for (const [id, a] of fingers) if (a.type === "touch") finishPointer(id);
-}
-for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
-  window.addEventListener(
-    event,
-    (e) => finishPointer(e.pointerId, event === "pointerup"),
-    true,
-  );
-// Touch identifiers and pointer IDs are independent in Safari.
-for (const event of ["touchend", "touchcancel"])
-  window.addEventListener(
-    event,
-    (e) => {
-      if (!e.touches.length) clearTouches();
-    },
-    { capture: true, passive: true },
-  );
-function project(p) {
-  return B.Vector3.Project(
-    p,
-    B.Matrix.IdentityReadOnly,
-    scene.getTransformMatrix(),
-    new B.Viewport(0, 0, innerWidth, innerHeight),
+  …467 tokens truncated…, 0, innerWidth, innerHeight),
   );
 }
 function pick(x, y) {
+  if(passage)return;
   let best = Infinity,
     action;
   // Use the hull centre for the boarding range, even when tapping the bow.
@@ -436,12 +378,12 @@ function pick(x, y) {
     Math.hypot(boat.x-pos.x,boat.z-pos.z)<=4.3 ||
     (!boat.crew.length && Math.abs(pos.z-boat.z)<=5 &&
       Math.hypot(boat.x-pos.x,boat.z-pos.z)<=11 &&
-      Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8 &&
+      (T.tarnRadius(pos.x,pos.z)<=1.16 || Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8) &&
       !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half))
   );
   function test(p, a) {
     let d = B.Vector3.Distance(p, pos);
-    if (a.board ? !reachBoat : d > 4.1 || Math.abs(p.y-pos.y)>1.95) return;
+    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
@@ -456,7 +398,8 @@ function pick(x, y) {
     test(r.position.add(V(0,h.worker.asleep?.85:1.14,0)),r.action);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
-  for (let o of targets) if (o.mesh.isEnabled()) test(o.position, o.action);
+  for (let o of targets) if (o.mesh.isEnabled() && !o.action.door) test(o.position, o.action);
+  for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
   for (let o of drops.values()) test(o.position, o.metadata);
   let exact = scene.pick(
     x,
@@ -469,6 +412,7 @@ function pick(x, y) {
     !obstructed(camera.position, exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
+  if(action?.door && pos.y>1.8)return;
   choose(action);
 }
 function obstructed(from, to, a) {
@@ -476,7 +420,7 @@ function obstructed(from, to, a) {
     d = dir.length();
   for (let i = 0.1; i < d - 0.16; i += 0.1) {
     let p = from.add(dir.scale(i / d));
-    if (
+    if ((!a.door && T.doorBlocks(p,0)) ||
       grid
         .get(key(p.x, p.z))
         ?.some(
@@ -553,7 +497,7 @@ function walk(dt) {
   }
   const state=world.state;
   const near=held()?.sku==="rod" && pos.z<=1600 &&
-    Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8 &&
+    (T.tarnRadius(pos.x,pos.z)<=1.16 || Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8) &&
     pos.y-T.waterLevel(pos.z)<1.3 &&
     !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half);
   if (activity.near!==near) {
@@ -608,7 +552,7 @@ function view(dt) {
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
-      p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15 ||
+      T.doorBlocks(p,.08) || p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15 ||
       grid
         .get(key(p.x, p.z))
         ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
@@ -697,11 +641,25 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
+  T.updateDoors(dt,world.state,homes,pos,world.peers);
   voices();
-  walk(dt);
+  const ferry=world.state.ferry;
+  if(ferry){
+    const t=T.ferryPosition(ferry,now);
+    if(passage && t>=1){
+      pos=V(passage.x,0,-110);passage=null;releaseInput();
+    }
+  }
+  if(passage){
+    pos=T.punt.position.add(V(0,.04,0));
+    f.root.position=pos;f.root.rotation.y=facing=ferry.east?Math.PI/2:-Math.PI/2;
+    T.Animate(f,0);
+  }else walk(dt);
   hold(f, held(), world.state.started, now, true);
   ride(world.state,world.peers,f,dt,now);
   afloat(dt,now,world.peers,f);
+  const passenger=world.peers.get(ferry?.passenger)?.f;
+  if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   view(dt);

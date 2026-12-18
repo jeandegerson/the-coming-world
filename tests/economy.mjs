@@ -18,7 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 const {rhythm}=await import("../rhythm.js");
 const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
  from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);
@@ -196,6 +196,24 @@ await assert.rejects(act(1,"fish","",5,36,19),/Refresh inventory/);
 assert.equal((await act(1,"save","",6,36.5,19)).bite,null);
 assert.equal((await act(1)).bag.filter(i=>i.sku==="fish").length,1);
 console.log("Riding, exclusive mounts, expiry, rod purchase, fishing and persistence passed");
+await db.exec("reset role;update tcw.players set stamp=0");
+assert((await act(1,"cast","",(await act(1)).rev,113,138)).bite);
+for(const [key,x,z] of [["library",-4,5],["bakery",11,30],["inn",4,13],["pottery",-119,25],["lodge",68,-115],["ferry",57,-108]]){
+  await db.exec("reset role;update tcw.players set stamp=0");
+  await act(2,"open",key,0,x,z);
+  assert.equal((await act(1)).doors[key],true);
+  assert.equal((await act(2,"close",key,0,x,z)).doors[key],false);
+}
+await db.exec("reset role;update tcw.players set stamp=0");
+await assert.rejects(act(2,"open","home0",0,4,6),/public doors/);
+await assert.rejects(act(2,"open","bakery",0,4,6),/public doors/);
+const voyage=await act(2,"cross","",0,44,-110);
+assert.equal(voyage.x,29);
+assert.equal(voyage.ferry.passenger,voyage.id);
+await assert.rejects(act(2,"cross","",0,29,-110),/underway/);
+await db.exec("reset role;update tcw.ferry set departed=0 where singleton");
+assert.equal((await act(2,"cross","",0,29,-110)).x,43.5);
+console.log("Tarn fishing, public door sharing, private locks and return ferry passed");
 await db.exec("reset role;reset test.id");
 // Separate guests use the same public RPC as the mobile client.
 await db.exec("create or replace function auth.uid() returns uuid language sql as $$select null::uuid$$");

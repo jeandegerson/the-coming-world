@@ -123,7 +123,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -168,7 +168,15 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.board) button(bar,"Board boat",()=>enter("board"));
+  if(a?.ferry){
+    const here=(a.ferry===1)===s.ferry?.east;
+    button(bar,here?"Cross by ferry":"Call ferry",()=>enter(here?"cross":"summon"));
+  }
+  else if(a?.door){
+    const open=s.doors?.[a.door];
+    button(bar,open?"Close door":"Open door",()=>act(open?"close":"open",a.door));
+  }
+  else if(a?.board) button(bar,"Board boat",()=>enter("board"));
   else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
   else if(a?.chest!=null) button(bar,"Look in chest",()=>act("read",home.id));
   else if(a?.horse){

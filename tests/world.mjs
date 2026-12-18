@@ -185,7 +185,7 @@ assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
 assert.equal(T.stock.length, 64);
 assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 22);
+assert.equal(T.seats.length, 28);
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 5);

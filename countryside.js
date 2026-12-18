@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 7532)
+Total output lines: 1138
+
 import {
   V,
   Block,
@@ -173,6 +176,25 @@ function nearRoad(x, z, limit) {
     }
   return false;
 }
+export const outerPaths={
+ ridge:[[-18.5,136.6],[-25,149],[-49,157],[-69,148],[-90,153],[-104,166],[-118,177],[-137,175],[-148,188]],
+ descent:[[-118,177],[-130,160],[-126,142],[-121,115],[-134,93],[-131,64],[-118,45],[-113,34],[-114,25],[-119,24]],
+ clay:[[-66.8,48.7],[-80,48],[-96,34],[-107,25],[-119,24],[-121,16],[-104,1],[-97,-24],[-73,-43],[-39,-50],[-12,-51],[-7,-37]],
+ ferry:[[-12,-51],[-16,-70],[-6,-96],[12,-110],[26,-110]],
+ towpath:[[59,10],[54,-4],[44,-24],[49,-42],[43,-61],[51,-79],[52,-94],[51,-102],[52,-109],[57,-110],[47,-110]],
+ quay:[[57,-110],[61,-115],[68,-115]],
+ lake:[[62.9,81.5],[58.15,91],[89,97],[97,115],[113,131]],
+ tarn:[[39,123],[52,123],[69,118],[86,127],[99,125],[113,131]],
+ shore:[[113,131],[132,133],[141,145],[136,162],[114,170],[95,165],[85,152],[87,136],[99,125]]
+};
+function nearOuter(x,z,r){
+  for(const path of Object.values(outerPaths))for(let i=1;i<path.length;i++){
+    const [a,b]=path[i-1],[c,d]=path[i],u=c-a,v=d-b;
+    const t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v));
+    if(Math.hypot(x-a-u*t,z-b-v*t)<r)return true;
+  }
+  return false;
+}
 export function buildCountry({
   stone,
   paving,
@@ -189,7 +211,7 @@ export function buildCountry({
   madder,
   RegisterSeat,
   sheet,
-  terrain: H,
+  terrain: H, door,
 }) {
   const rng = new Random(704),
     r = () => rng.NextDouble(),
@@ -499,234 +521,7 @@ export function buildCountry({
         "Bedstead",
         x - a + 0.81,
         y + 0.26,
-        z + b - 1.38,
-        1.07,
-        0.52,
-        2.34,
-        timber,
-        true,
-      );
-      box(
-        "Wool cover",
-        x - a + 0.81,
-        y + 0.56,
-        z + b - 1.55,
-        1.11,
-        0.17,
-        1.86,
-        madder,
-      );
-      box(
-        "Bolster",
-        x - a + 0.81,
-        y + 0.61,
-        z + b - 0.45,
-        1,
-        0.23,
-        0.41,
-        linen,
-      );
-      box(
-        "Sideboard",
-        x + a - 0.54,
-        y + 0.45,
-        z - 0.52,
-        0.81,
-        0.91,
-        1.94,
-        wood,
-        true,
-      );
-      box("Candle", x + a - 0.6, y + 1.09, z - 0.67, 0.1, 0.37, 0.1, linen);
-      Oval(
-        "Flame",
-        null,
-        V(x + a - 0.6, y + 1.34, z - 0.67),
-        V(0.09, 0.2, 0.09),
-        amber,
-      );
-    }
-  }
-  // Northwest orchard, with a cart shed, a beekeeper's room and straw skeps.
-  hut(-39, 112, 5.3, 6, true, slate);
-  hut(-32, 112, 5, 6, false, slate);
-  for (let i = 0; i < 7; i++)
-    for (let j = 0; j < 4; j++) {
-      const x = -49 + i * 3.93 + j * 0.48,
-        z = 110 + j * 3.97 + i * 0.33;
-      if ((z < 116.6 && x > -43) || nearRoad(x, z, 1.91)) continue;
-      tree(x, z, 3.38 + r() * 1.31, true);
-    }
-  for (let row = 0; row < 2; row++)
-    for (let j = 0; j < 4; j++) {
-      const x = -23.5 + j * 1.43,
-        z = 116 + row * 3.7,
-        y = H(x, z);
-      box("Hive stand", x, y + 0.19, z, 0.81, 0.47, 0.8, wood, true);
-      Form(
-        null,
-        "Straw skep",
-        straw,
-        [0.4, 0.37, 0.37],
-        [0.88, 0.32, 0.32],
-        [1.13, 0.24, 0.24],
-        [1.2, 0.06, 0.06],
-      ).position = V(x, y, z);
-      for (let k = 0; k < 4; k++) {
-        const rr = 0.386 - k * 0.022;
-        Form(
-          null,
-          "Binding",
-          leather,
-          [0.49 + k * 0.15, rr, rr],
-          [0.524 + k * 0.15, rr, rr],
-        ).position = V(x, y, z);
-      }
-      box("Hive entrance", x, y + 0.5, z - 0.37, 0.13, 0.095, 0.08, iron);
-    }
-  for (const z of [110.3, 112, 113.7]) barrel(-40.8, z);
-  seat(-38.5, 114, 180);
-  seat(-25.2, 125.4, 90);
-  for (let j = 0; j < 17; j++) tree(-56 + r() * 3, 97 + j * 2.37, 4 + r() * 3);
-  // Three stepped vine terraces and a common timber screw press.
-  hut(-34, 51, 5.5, 7, true);
-  for (let i = 0; i < 3; i++) {
-    const x = -48.8 - i * 8;
-    for (let j = 0; j < 4; j++) {
-      const a = x - 2.2 + j * 1.35,
-        b = 33 + i * 2 + j * 0.28;
-      for (const [start, end] of [
-        [b, 47],
-        [50.2, b + 24.8],
-      ]) {
-        const n = Math.ceil((end - start) / 1.25),
-          y = H(a, start);
-        for (const z of [start, end, (start + end) / 2])
-          box("Vine stake", a, y + 0.69, z, 0.105, 1.53, 0.105, timber, true);
-        box(
-          "Vine tie",
-          a,
-          y + 0.99,
-          (start + end) / 2,
-          0.06,
-          0.055,
-          end - start,
-          wood,
-        );
-        for (let q = 0; q < n; q++) {
-          const c = start + ((end - start) * (q + 0.5)) / n;
-          box("Stock", a, y + 0.42, c, 0.091, 0.98, 0.091, wood);
-          Oval(
-            "Juniper",
-            null,
-            V(a, y + 1.02 + r() * 0.18, c),
-            V(0.69, 0.76 + r() * 0.43, 1.82),
-            q % 3 ? leaf : sage,
-          );
-          if (q % 2 === 0)
-            Oval(
-              "Juniper",
-              null,
-              V(a + 0.26, y + 0.77, c),
-              V(0.17, 0.31, 0.21),
-              lavender,
-            );
-        }
-      }
-    }
-    for (const z of [36, 44, 53.3]) {
-      const a = -45.5 - 8 * i;
-      box(
-        "Dry stone riser",
-        a,
-        H(a, z) + 0.015,
-        z,
-        0.4,
-        0.73,
-        7.55,
-        stone,
-        true,
-      );
-    }
-  }
-  for (const a of [-35.35, -32.65])
-    box("Press upright", a, 1.32, 52, 0.32, 2.74, 0.39, timber, true);
-  box("Press beam", -34, 2.58, 52, 3.2, 0.42, 0.54, wood);
-  box("Press bed", -34, 0.33, 52, 2.8, 0.66, 1.84, stone, true);
-  Form(
-    null,
-    "Grape basket",
-    wood,
-    [0.64, 0.83, 0.83],
-    [1.45, 0.84, 0.84],
-  ).position = V(-34, 0, 52);
-  for (const h of [0.79, 1.22])
-    Form(
-      null,
-      "Basket hoop",
-      iron,
-      [h, 0.856, 0.856],
-      [h + 0.075, 0.86, 0.86],
-    ).position = V(-34, 0, 52);
-  box("Platen", -34, 1.52, 52, 1.85, 0.16, 1.65, timber);
-  for (let i = 0; i < 13; i++)
-    box(
-      "Wooden screw",
-      -34,
-      1.68 + i * 0.124,
-      52,
-      0.36,
-      0.081,
-      0.36,
-      wood,
-    ).rotation = rot(0, i * 25, 0);
-  box("Lever", -34, 1.9, 51.75, 2.14, 0.12, 0.12, timber);
-  barrel(-36.03, 48.8);
-  barrel(-36.08, 50.02);
-  // Irregular cultivated plots. Batch the grain blades by field rather than by stalk.
-  function field(P, type) {
-    const at = (u, v) => {
-      const [a, b, c, d] = P;
-      const coord = (i) =>
-        (1 - v) * ((1 - u) * a[i] + u * b[i]) + v * ((1 - u) * d[i] + u * c[i]);
-      return V(coord(0), -0.047, coord(1));
-    };
-    const origin = at(0.5, 0.5),
-      rows = [],
-      v = [],
-      t = [];
-    for (let j = 0; j <= 20; j++) rows.push([at(0, j / 20), at(1, j / 20)]);
-    sheet("Furrows", soil, rows, origin);
-    const count = Math.ceil(at(0, 0).subtract(at(1, 0)).length() / 0.57);
-    for (let i = 0; i < count; i++) {
-      const a = at((i + 0.5) / count, 0),
-        b = at((i + 0.5) / count, 1);
-      Beam(
-        "Ploughed ridge",
-        a,
-        b,
-        0.128,
-        type === 0 ? leather : type === 1 ? sage : straw,
-      );
-      if (!type) continue;
-      const length = b.subtract(a).length();
-      for (let j = 0; j < length; j += 0.32) {
-        const p = a.add(b.subtract(a).scale(j / length)).subtract(origin),
-          h = (type === 1 ? 0.26 : 0.77) * (0.69 + r() * 0.52),
-          k = v.length;
-        v.push(
-          p.add(V(-0.117, 0, 0)),
-          p.add(V(0.117, 0, 0)),
-          p.add(V(0.1, h, 0.09)),
-          p.add(V(0, 0, -0.135)),
-          p.add(V(0, 0, 0.135)),
-          p.add(V(-0.06, h, 0.02)),
-        );
-        t.push(k, k + 1, k + 2, k + 3, k + 4, k + 5);
-      }
-    }
-    if (t.length) {
-      const crop = Surface(
+     …1532 tokens truncated…= Surface(
         "Meadow",
         type === 1 ? [108, 125, 62] : [205, 161, 76],
         2,
@@ -1021,5 +816,99 @@ export function buildCountry({
       yaw,
       0,
     );
+  }
+  for(const [i,x,z] of [[15,-14,-4.15],[16,-32,109],[17,58,15.4],[18,56,73.75]])door(null,x,H(x,z),z,0,i);
+  // The outer lanes begin at existing paths. Keep the old random stream intact.
+  const clay=Surface("Fired clay",[157,77,47],2),chalk=Surface("Limestone",[157,151,130],2);
+  for(const [name,path] of Object.entries(outerPaths)) ribbon(name,path,name==="ridge"?1.65:2.32,loam,.016);
+  const cottage=(id,x,z,w=5,d=6,cover=slate)=>{
+    hut(x,z,w,d,false,cover);
+    door(id,x,H(x,z),z-d/2,0);
+  };
+  // The ridge shelter looks south over a line of weathered outcrops.
+  hut(-118,181,5,4,true,straw);
+  seat(-117,179.8,180);
+  seat(-96,154,135);
+  for(let i=0;i<54;i++){
+    const x=-154+r()*107,z=193+9*Math.sin(x*.09)+r()*14;
+    const h=.4+r()*2.8;
+    Oval("Limestone outcrop",null,V(x,H(x,z)+h*.2,z),V(h*2,h,h*1.3),i%4?stone:chalk);
+  }
+  for(const [x,z] of [[-77,153],[-105,174],[-139,132],[-103,73],[-94,20]]){
+    for(let i=0;i<15;i++){
+      const a=x+i*.76,b=z+Math.sin(i*.3);
+      box("Dry stone wall",a,H(a,b)+.25,b,.81,.48+r()*.24,.45,stone,true);
+    }
+  }
+  // Potters' yard, with a kiln, throwing wheel, drying racks and a clay pit.
+  cottage("pottery",-119,29,6,6,roof);
+  hut(-109,31,6,5,true,straw);
+  hut(-127,22,4.6,5,true,slate);
+  Form(null,"Bottle kiln",clay,[0,1.65,1.65],[1.5,1.52,1.52],[2.7,.65,.65],[4,.44,.44],[4.14,.55,.55]).position=V(-113,0,20);
+  box("Kiln core",-113,1,20,2.2,2,2.2,clay,true);
+  box("Fire mouth",-113,.58,18.51,.83,.95,.16,iron);
+  box("Coals",-113,.32,18.4,.68,.24,.08,amber);
+  for(const [x,z] of [[-109,31],[-127,23],[-117,20]]){
+    for(const y of [.68,1.36]){
+      box("Drying board",x,y,z,3.55,.095,.68,wood,true);
+      for(let i=0;i<7;i++){
+        const h=.31+.26*r();
+        Form(null,"Earthenware",i%3?clay:grain,[0,.12,.12],[h*.44,.21,.21],[h*.87,.098,.098],[h,.13,.13],[h,.084,.084],[h*.8,.07,.07]).position=V(x-1.48+i*.49,y+.05,z);
+      }
+    }
+    for(const a of [-1.68,1.68])box("Rack post",x+a,.73,z,.11,1.46,.62,timber);
+  }
+  for(const y of [.14,.72])Form(null,"Potter wheel",wood,[0,.47,.47],[.08,.47,.47]).position=V(-111,y,26);
+  box("Spindle",-111,.4,26,.13,.79,.13,iron,true);
+  seat(-112,26,90);
+  for(let i=0;i<4;i++) Oval("Clay cutting",null,V(-123+i*1.3,-.18,10+i),V(11-i,.64,7-i),i%2?soil:clay);
+  // A sheltered tarn with a jetty, rushes and a quiet seat.
+  const pool=Surface("Tarn",[50,86,91],-1); pool.River=true;
+  const rows=[];
+  for(let j=0;j<=72;j++){
+    const a=-j*Math.PI/36;
+    rows.push([0,.5,1].map(k=>V(113+22*k*Math.sin(a),.006,149+16*k*Math.cos(a))));
+  }
+  const lake=sheet("Tarn",pool,rows,V(113,0,149));
+  lake.data.uvs=rows.flatMap(()=>[.5,0,.75,0,1,0]);
+  for(let i=0;i<130;i++){
+    const a=r()*Math.PI*2,x=113+22.2*Math.sin(a),z=149+16.2*Math.cos(a);
+    if(z<140 && Math.abs(x-113)<3)continue;
+    if(i%3)Oval("Shore rock",null,V(x,.02,z),V(.2+r(),.14+r()*.46,.36+r()),stone);
+    else for(let j=0;j<6;j++)box("Rush",x+r()*.51,.23,z+r()*.43,.044,.43+r()*.5,.045,sage);
+  }
+  for(let i=0;i<26;i++)box("Tarn jetty",113,.036,131+i*.32,2.2,.12,.307,wood);
+  for(const x of [112,114])for(const z of [133,136,139])box("Pile",x,.17,z,.13,.64,.13,timber);
+  seat(110,131,0);
+  // The ferry hamlet. Leave the middle of the navigable channel clear.
+  cottage("ferry",57,-104,6,6,roof);
+  cottage("lodge",68,-111,5,6,straw);
+  hut(51,-116,5,5,true,slate);
+  hut(17,-105,4,4,true,straw);
+  for(const x of [17,50])seat(x,-108,x===17?90:270);
+  for(const s of [-1,1]){
+    for(let j=0;j<20;j++)box("Landing",36.25+s*(5.6+j*.31),-.02,-110,.3,.15,2.25,wood);
+    for(const a of [5.7,8.7,11.3])for(const b of [-1,1])box("Mooring post",36.25+s*a,.01,-110+b,.19,1.25,.19,timber);
+  }
+  for(const s of [-1,1]){
+    const x=36.25+s*7.5;
+    box("Bell post",x,.89,-109.12,.14,1.78,.14,wood);
+    box("Ferry bell",x,1.4,-109.34,.36,.41,.35,grain).action={ferry:s};
+    box("Ferry board",x,.99,-109.26,.72,.38,.09,wood).action={ferry:s};
+  }
+  for(const [x,z] of [[54,-112],[55,-112],[49,-115],[19,-106],[-127,21]])barrel(x,z);
+  for(let j=0;j<13;j++)for(const s of [-1,1]){
+    const x=s<0?-54+j*1.8:82+j*1.75;
+    box("Fallow furrow",x,-.04,-71+Math.sin(j*.3),1.56,.09,19+j*.3,j%3?straw:soil);
+  }
+  for(let i=0;i<940;i++){
+    const east=i<570;
+    const x=east?72+r()*99:-165+r()*88,z=east?30+r()*193:-42+r()*230;
+    if((east && x<84 && z<94)||(!east && (z>148 || Math.hypot(x+117,z-22)<23)) ||
+       (east && Math.hypot((x-113)/26,(z-149)/20)<1.04) || nearOuter(x,z,3.4))continue;
+    const y=H(x,z),h=4+r()*9,w=1.6+r()*1.5;
+    box("Coppice trunk",x,y+h*.23,z,.31,h*.52,.31,timber,true);
+    if(i%3) Form(null,"Silver fir",i%2?spruce:sage,[h*.24,w,w],[h*.61,w*.39,w*.39],[h*.49,w*.81,w*.81],[h,.02,.02]).position=V(x,y,z);
+    else Oval("Beech",null,V(x,y+h*.65,z),V(w*2,h*.72,w*1.8),leaf);
   }
 }

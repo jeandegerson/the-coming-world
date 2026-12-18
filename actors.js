@@ -234,7 +234,7 @@ function animateItem(f, item, start, now, local) {
       if (k>.98) {
         // Express the water surface and rod tip in the hand's coordinate system.
         const p=f.root.position;
-        const y=T.waterLevel(p.z)-p.y-f.body.position.y-palm.y+.03*Math.sin(now*.004);
+        const y=(T.tarnRadius(p.x,p.z)<1.2?.006:T.waterLevel(p.z))-p.y-f.body.position.y-palm.y+.03*Math.sin(now*.004);
         const cork=rotate(V(0,y,3.88),Q.FromEulerVector(V(-angle,0,0)));
         prop.float.position=cork;
         const line=cork.subtract(prop.line.position);
