@@ -7,7 +7,10 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./world.webmanifest" />
     <title>The Coming World</title>
@@ -70,7 +73,6 @@
           maxlength="160"
           enterkeyhint="send"
           autocomplete="off"
-          autocomplete="off"
           aria-label="Nearby chat"
         /><button>Send</button>
       </form>
@@ -95,7 +97,11 @@
     </section>
     <button id="screenMode" hidden>Full screen</button>
     <dialog id="screenHelp">
-      <p>On iPhone, open this page in Safari and tap Share → Add to Home Screen. Keep Open as Web App on, then tap Add. Launch the game from its icon and turn your phone sideways.</p>
+      <p>
+        On iPhone, open this page in Safari and tap Share → Add to Home Screen.
+        Keep Open as Web App on, then tap Add. Launch the game from its icon in
+        portrait or landscape.
+      </p>
       <form method="dialog"><button>Close</button></form>
     </dialog>
     <small id="release" aria-label="Game version">Checking version…</small>
@@ -132,15 +138,25 @@
         if (local) return "development";
         throw Error("Could not verify release");
       }
-      function label(id) {
-        return id === "development" ? "Development" : "v" + id.slice(0, 8);
+      async function label(id) {
+        if (id === "development") return "Development";
+        try {
+          const res = await fetch("./version.txt?v=" + id, {
+            signal: AbortSignal.timeout(5000),
+          });
+          const value = (await res.text()).trim();
+          if (res.ok && /^\d+\.\d+$/.test(value)) return "v. " + value;
+        } catch {}
+        return "";
       }
       const ready = revision().catch(() => null);
       window.addEventListener("DOMContentLoaded", async () => {
         try {
           const build = await ready;
           if (!build) throw Error("Could not verify release");
-          badge.textContent = label(build);
+          label(build).then(
+            (value) => (badge.textContent = value || "Version unavailable"),
+          );
           badge.title = build;
           // Map every local module, including transitive imports, to the same revision.
           const assets = [
@@ -175,7 +191,8 @@
             if (document.hidden) return;
             const latest = await revision().catch(() => null);
             if (latest && latest !== build) {
-              update.textContent = "Load " + label(latest);
+              const next = await label(latest);
+              update.textContent = next ? "Load " + next : "Load update";
               update.hidden = false;
             }
           }

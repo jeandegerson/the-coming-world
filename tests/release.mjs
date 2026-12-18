@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 const html = readFileSync("index.html", "utf8");
+assert.match(readFileSync("version.txt", "utf8").trim(), /^\d+\.\d+$/);
+assert.equal(
+  JSON.parse(readFileSync("world.webmanifest", "utf8")).orientation,
+  "any",
+);
 assert.ok(!existsSync(".nojekyll"));
 assert.match(
   readFileSync("release.txt", "utf8"),

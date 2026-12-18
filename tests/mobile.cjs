@@ -125,7 +125,98 @@ const { webkit } = require("playwright");
 
     await p.tap("#screenMode");
     await p.tap("#screenHelp button");
+    const version =
+      "v. " + require("fs").readFileSync("version.txt", "utf8").trim();
+    await p.waitForFunction(
+      (v) => document.querySelector("#release").textContent === v,
+      version,
+    );
     await p.tap("#enter");
+    await p.waitForSelector("#bag");
+    for (const [width, height] of [
+      [844, 390],
+      [820, 1180],
+      [1180, 820],
+      [320, 568],
+      [390, 760],
+    ]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForFunction(
+        ([w, h]) => {
+          const canvas = document.querySelector("#view");
+          return (
+            canvas.clientWidth === w &&
+            canvas.clientHeight === h &&
+            Math.abs(canvas.width / canvas.height - w / h) < 0.02
+          );
+        },
+        [width, height],
+      );
+      assert(
+        await p.evaluate((v) => {
+          const box = (id) =>
+            document.querySelector("#" + id).getBoundingClientRect();
+          const chat = box("chat"),
+            bag = box("bag");
+          return (
+            chat.left < 60 &&
+            innerHeight - chat.bottom < 50 &&
+            bag.left === chat.left &&
+            bag.bottom < chat.top &&
+            box("release").left > chat.right &&
+            document.querySelector("#release").textContent === v
+          );
+        }, version),
+      );
+      console.log("layout", width, height);
+    }
+    await p.evaluate(() => {
+      const canvas = document.querySelector("#view"),
+        ring = document.querySelector("#stick");
+      function fire(type, id, x, target = canvas) {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: id,
+            pointerType: "touch",
+            isPrimary: id === 11,
+            clientX: x,
+            clientY: 250,
+            bubbles: true,
+          }),
+        );
+      }
+      function drag() {
+        fire("pointerdown", 11, 65);
+        fire("pointermove", 11, 125);
+        if (ring.hidden) throw Error("stick missing");
+      }
+      for (const event of [
+        "pointerup",
+        "pointercancel",
+        "lostpointercapture",
+      ]) {
+        drag();
+        fire("pointerdown", 12, 330);
+        fire("pointercancel", 12, 330);
+        if (ring.hidden) throw Error("second finger interrupted walking");
+        fire(event, 11, 125, document.body);
+        if (!ring.hidden || ring.firstChild.style.transform) throw Error(event);
+      }
+      for (const event of [
+        "orientationchange",
+        "blur",
+        "touchend",
+        "touchcancel",
+      ]) {
+        drag();
+        const e = new Event(event);
+        Object.defineProperty(e, "touches", { value: [] });
+        window.dispatchEvent(e);
+        if (!ring.hidden) throw Error(event);
+      }
+    });
+    console.log("stick reset");
+
     await p.tap("#message");
     await p.keyboard.type("hello");
     await p.tap("#chat button");

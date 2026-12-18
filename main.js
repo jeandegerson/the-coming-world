@@ -46,7 +46,7 @@ function resize() {
   engine.resize();
 }
 resize();
-addEventListener("resize", resize);
+new ResizeObserver(resize).observe(canvas);
 const page = document.documentElement;
 const modeButton = $("screenMode");
 const installed = matchMedia("(display-mode: standalone)");
@@ -85,10 +85,16 @@ syncMode();
 // Keyboard animation should not reallocate the WebGL drawing buffer.
 function fitChat() {
   $("hud").style.setProperty(
-    "--offset",
-    (window.visualViewport?.offsetTop || 0) + "px",
+    "--keyboard",
+    Math.max(
+      0,
+      $("hud").clientHeight -
+        (window.visualViewport?.height ?? innerHeight) -
+        (window.visualViewport?.offsetTop ?? 0),
+    ) + "px",
   );
 }
+window.addEventListener("resize", fitChat);
 window.visualViewport?.addEventListener("resize", fitChat);
 window.visualViewport?.addEventListener("scroll", fitChat);
 fitChat();
@@ -222,10 +228,23 @@ onkeyup = (e) => delete keys[e.code];
 function releaseInput() {
   keys = {};
   fingers.clear();
+  resetStick();
+}
+function resetStick() {
   stick = V();
+  $("stick").firstChild.style.transform = "";
   $("stick").hidden = true;
 }
-window.addEventListener("blur", releaseInput);
+for (const event of [
+  "blur",
+  "pagehide",
+  "pageshow",
+  "orientationchange",
+  "resize",
+])
+  window.addEventListener(event, releaseInput);
+$("bag").addEventListener("pointerdown", releaseInput);
+$("screenMode").addEventListener("pointerdown", releaseInput);
 document.addEventListener("visibilitychange", releaseInput);
 $("message").addEventListener("focus", releaseInput);
 canvas.onpointerdown = (e) => {
@@ -237,14 +256,18 @@ canvas.onpointerdown = (e) => {
     choose(null);
     return;
   }
-  if (
-    canvas.hasPointerCapture(e.pointerId) === false &&
-    e.pointerType === "mouse"
-  )
+  // A fresh primary touch cannot belong to the previous gesture.
+  if (e.pointerType === "touch" && e.isPrimary) clearTouches();
+  finishPointer(e.pointerId);
+  try {
     canvas.setPointerCapture(e.pointerId);
+  } catch {
+    /* Window listeners also cover browsers without capture. */
+  }
   let x = e.clientX,
     y = e.clientY;
   fingers.set(e.pointerId, {
+    type: e.pointerType,
     x,
     y,
     u: x,
@@ -281,19 +304,31 @@ canvas.onpointermove = (e) => {
   a.u = e.clientX;
   a.v = e.clientY;
 };
-canvas.onlostpointercapture =
-  canvas.onpointercancel =
-  canvas.onpointerup =
+function finishPointer(id, tap = false) {
+  const a = fingers.get(id);
+  if (!a) return;
+  fingers.delete(id);
+  if (a.walk) resetStick();
+  if (tap && !a.moved) pick(a.x, a.y);
+}
+function clearTouches() {
+  for (const [id, a] of fingers) if (a.type === "touch") finishPointer(id);
+}
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+  window.addEventListener(
+    event,
+    (e) => finishPointer(e.pointerId, event === "pointerup"),
+    true,
+  );
+// Touch identifiers and pointer IDs are independent in Safari.
+for (const event of ["touchend", "touchcancel"])
+  window.addEventListener(
+    event,
     (e) => {
-      let a = fingers.get(e.pointerId);
-      if (!a) return;
-      if (a.walk) {
-        stick = V();
-        $("stick").hidden = true;
-      }
-      fingers.delete(e.pointerId);
-      if (!a.moved && e.type === "pointerup") pick(a.x, a.y);
-    };
+      if (!e.touches.length) clearTouches();
+    },
+    { capture: true, passive: true },
+  );
 function project(p) {
   return B.Vector3.Project(
     p,

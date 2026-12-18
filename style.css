@@ -30,7 +30,8 @@ body {
     serif;
   --left: max(13px, env(safe-area-inset-left));
   --top: max(12px, env(safe-area-inset-top));
-  --low: max(22px, env(safe-area-inset-bottom));
+  --low: max(12px, env(safe-area-inset-bottom));
+  --right: max(13px, env(safe-area-inset-right));
 }
 #menu {
   display: grid;
@@ -102,13 +103,16 @@ input,
   pointer-events: auto;
 }
 #chat {
-  top: var(--top);
+  bottom: max(var(--low), calc(var(--keyboard, 0px) + 6px));
+  width: min(299px, 100% - var(--left) - var(--right) - 64px);
+  height: 44px;
   left: var(--left);
   display: flex;
   gap: 3px;
 }
 input {
-  width: min(50vw, 236px);
+  min-width: 0;
+  flex: 1;
   user-select: text;
   -webkit-user-select: text;
   background: #171619b3;
@@ -118,7 +122,7 @@ input::placeholder {
 }
 #lines {
   position: absolute;
-  top: 100%;
+  bottom: calc(100% + 65px);
   font-size: 14px;
   width: 100%;
   text-shadow: 0 1px 3px black;
@@ -127,7 +131,7 @@ input::placeholder {
 }
 #bag {
   left: var(--left);
-  top: calc(var(--top) + 81px);
+  bottom: calc(var(--low) + 51px);
   width: 51px;
   padding: 3px;
 }
@@ -139,10 +143,10 @@ svg {
   filter: drop-shadow(0 2px 2px #090705);
 }
 #items {
-  top: calc(var(--top) + 80px);
+  bottom: calc(var(--low) + 51px);
   left: calc(var(--left) + 57px);
   width: min(305px, 100% - var(--left) - 70px - env(safe-area-inset-right));
-  max-height: calc(100% - 100px - var(--top) - var(--low));
+  max-height: calc(100% - 105px - var(--top) - var(--low));
   overflow: auto;
   touch-action: pan-y;
   display: grid;
@@ -161,11 +165,7 @@ svg {
 }
 #actions,
 #note {
-  bottom: var(--low);
-  left: 50%;
-  transform: translateX(-50%);
   width: max-content;
-  max-width: 96%;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
@@ -178,10 +178,6 @@ svg {
 }
 #actions button {
   padding: 7px 12px;
-}
-#note {
-  bottom: calc(var(--low) + 94px);
-  text-align: center;
 }
 #status {
   top: var(--top);
@@ -212,12 +208,29 @@ svg {
   margin: 31px;
   background: #f8e7cb55;
 }
-/* Reserve a line under the controls for the running version. */
 #actions {
-  bottom: calc(var(--low) + 19px);
+  bottom: calc(var(--low) + 51px);
+  right: var(--right);
+  max-width: calc(100% - var(--right) - var(--left) - 59px);
+  max-height: calc(100% - var(--top) - var(--low) - 110px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#hud:has(#actions:not(:empty)) #lines {
+  display: none;
 }
 #note {
-  bottom: calc(var(--low) + 114px);
+  text-align: center;
+  left: 50%;
+  transform: translateX(-50%);
+  top: var(--top);
+  max-width: calc(100% - 240px);
+}
+@media (max-width: 540px) {
+  #note {
+    top: calc(var(--top) + 50px);
+    max-width: 90%;
+  }
 }
 body:has(#hud:not([hidden])) #update {
   bottom: auto;
@@ -236,7 +249,6 @@ body:has(#hud:not([hidden])) #update {
 }
 #chat {
   pointer-events: auto;
-  top: calc(var(--top) + var(--offset, 0px));
   z-index: 4;
 }
 #chat button {
@@ -262,9 +274,13 @@ body:has(#hud:not([hidden])) #update {
 #hud:has(#items:not([hidden])) #lines {
   display: none;
 }
+#hud:has(input:focus) #actions {
+  display: none;
+}
 #hud:has(input:focus) #note {
   bottom: auto;
-  top: calc(58px + var(--offset, 0px) + var(--top));
+  top: auto;
+  bottom: calc(max(var(--low), var(--keyboard, 0px)) + 58px);
   z-index: 6;
 }
 button {
@@ -284,19 +300,16 @@ button svg,
   }
 }
 @media (max-height: 450px) {
-  #bag,
-  #items {
-    top: calc(var(--top) + 51px);
+  #chat {
+    width: min(36vw, 275px);
   }
-  #items {
-    max-height: calc(100% - var(--top) - var(--low) - 58px);
-  }
-  #actions {
-    bottom: max(8px, env(safe-area-inset-bottom));
+  #lines {
+    max-height: 3em;
   }
 }
-
-#view, #hud, #menu {
+#view,
+#hud,
+#menu {
   height: 100dvh;
 }
 #screenMode {
@@ -317,8 +330,15 @@ body:has(#screenMode:not([hidden])) #status {
   line-height: 1.45;
   border: 1px solid #aa885eaa;
 }
-#screenHelp::backdrop { background: #0008; }
+#screenHelp::backdrop {
+  background: #0008;
+}
 @media (max-height: 450px) {
-  h1 { font-size: min(8vw, 16vh); margin: 2vh 0 4vh; }
-  #menu div { margin: 0; }
+  h1 {
+    font-size: min(8vw, 16vh);
+    margin: 2vh 0 4vh;
+  }
+  #menu div {
+    margin: 0;
+  }
 }
