@@ -34,7 +34,7 @@ scene.clearColor = new B.Color4(66 / 255, 71 / 255, 91 / 255, 1);
 const camera = new B.FreeCamera("Walk", V(), scene),
   shade = renderer(scene);
 camera.minZ = 0.065;
-camera.maxZ = 170;
+camera.maxZ = 460;
 camera.inputs.clear();
 let resolution = Math.min(
   devicePixelRatio,
@@ -53,8 +53,13 @@ const installed = matchMedia("(display-mode: standalone)");
 const iphone = /iPhone|iPod/.test(navigator.userAgent);
 function syncMode() {
   const active = document.fullscreenElement || document.webkitFullscreenElement;
-  modeButton.hidden = !!(navigator.standalone || installed.matches ||
-    (!iphone && !document.fullscreenEnabled && !document.webkitFullscreenEnabled));
+  modeButton.hidden = !!(
+    navigator.standalone ||
+    installed.matches ||
+    (!iphone &&
+      !document.fullscreenEnabled &&
+      !document.webkitFullscreenEnabled)
+  );
   modeButton.textContent = active ? "Exit full screen" : "Full screen";
   requestAnimationFrame(resize);
 }
@@ -118,7 +123,11 @@ function inventory(s) {
     }
   for (let i of s.floor)
     if (!drops.has(i.id)) {
-      let p = V(i.x, i.sku === "gold" ? 0.025 : 0.087, i.z),
+      let p = V(
+          i.x,
+          T.height(i.x, i.z) + (i.sku === "gold" ? 0.025 : 0.087),
+          i.z,
+        ),
         o = prop(i, null, p, portion(i, null, world.now()));
       o.metadata = { ...i, floor: true };
       drops.set(i.id, o);
@@ -126,7 +135,7 @@ function inventory(s) {
   draw();
 }
 const grid = new Map(),
-  key = (x, z) => Math.floor(x / 5) + 100 * Math.floor(z / 5);
+  key = (x, z) => Math.floor(x / 5) + 512 * Math.floor(z / 5);
 function index() {
   for (let b of solids)
     for (let x = b.p.x - b.h.x - 1; x <= b.p.x + b.h.x + 6; x += 5)
@@ -137,12 +146,7 @@ function index() {
       }
 }
 function bounds(p) {
-  return (
-    p.z >= -5 &&
-    p.z <= (p.x < -5 ? 99 : p.x > 7 ? 96.5 : 94) &&
-    Math.abs(p.x) <= (p.z > 56 ? 24 : 17) &&
-    !T.InRiver(p)
-  );
+  return Math.abs(p.z) <= 360 && p.x >= -300 && p.x <= 440 && !T.InRiver(p);
 }
 function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
@@ -150,8 +154,12 @@ function hits(p, b, r) {
 function free(p) {
   return (
     bounds(p) &&
+    Number.isFinite((p.y = T.height(p.x, p.z))) &&
     !(grid.get(key(p.x, p.z)) || []).some(
-      (b) => b.p.y + b.h.y > 0.24 && b.p.y - b.h.y < 1.68 && hits(p, b, 0.257),
+      (b) =>
+        b.p.y + b.h.y > p.y + 0.24 &&
+        b.p.y - b.h.y < p.y + 1.68 &&
+        hits(p, b, 0.257),
     ) &&
     !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
     ![...world.peers.values()].some(
@@ -376,9 +384,9 @@ function walk(dt) {
     dist += delta;
     if (dist > 0.78) {
       dist -= 0.78;
-      let ground = solids.findLast(
-        (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
-      );
+      let ground = grid
+        .get(key(pos.x, pos.z))
+        ?.findLast((b) => b.p.y + b.h.y <= pos.y + 0.22 && hits(pos, b, 0));
       audio.VillageFootstep(
         ground?.name === "Floorboard"
           ? 2
@@ -396,9 +404,9 @@ function walk(dt) {
 function view(dt) {
   let { x, z } = pos,
     inside = [
-      [-6.4, 6],
-      [6.5, 14],
-      [14, 31],
+      [-27, 38],
+      [-27.5, 4],
+      [24, 31],
     ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
   room +=
     Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
@@ -414,7 +422,7 @@ function view(dt) {
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
-      p.y < 0.15 ||
+      p.y < T.height(p.x, p.z) + 0.15 ||
       grid
         .get(key(p.x, p.z))
         ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
@@ -428,12 +436,12 @@ function view(dt) {
   camera.rotation = V(pitch - (1.6 * degree * boom) / 4.48, yaw, 0);
   f.root.setEnabled(boom > (seat ? 0.44 : 1.1));
   audio.VillageSoundscape(
-    Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
+    Math.abs(x + 27.5) < 2.25 && Math.abs(z - 4) < 2.52
       ? 1
-      : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
+      : Math.abs(x) < 7.1 && z > 73 && z < 99
         ? 2
         : 0,
-    z > 53 ? Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 8) : 0,
+    Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 18),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
@@ -540,7 +548,7 @@ async function run() {
   pos = V(s.x, 0, s.z);
   yaw = facing = s.yaw;
   if (!free(pos))
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 500; i++) {
       let p = pos.add(
         V(Math.sin(i * 2.4), 0, Math.cos(i * 2.4)).scale(0.35 + i * 0.03),
       );

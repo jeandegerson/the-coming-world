@@ -202,8 +202,8 @@ const { webkit } = require("playwright");
     await p.setViewportSize({ width: 390, height: 760 });
     state = {
       ...state,
-      x: 6.5,
-      z: 13.4,
+      x: -27.5,
+      z: 3.4,
       bag: [],
       stock: ["ale-2"],
       hand: null,
@@ -211,7 +211,7 @@ const { webkit } = require("playwright");
     await p.reload();
     await p.tap("#enter:enabled");
     await p.waitForTimeout(900);
-    await tapWorld(6.28, 0.865, 15.27);
+    await tapWorld(-27.72, 0.865, 5.27);
     await p.getByText("Buy Ale", { exact: false }).tap();
     await p.waitForFunction(
       () => !document.querySelector("#actions").textContent,

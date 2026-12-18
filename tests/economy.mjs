@@ -11,6 +11,9 @@ await db.exec(
 await db.exec(
   readFileSync(new URL("../db/guests.sql", import.meta.url), "utf8"),
 );
+await db.exec(
+  readFileSync(new URL("../db/geography.sql", import.meta.url), "utf8"),
+);
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -26,7 +29,7 @@ assert.equal(first.id, (await guest("a")).id);
 assert.notEqual(first.id, (await guest("b")).id);
 await assert.rejects(db.query("select * from tcw.guests"));
 await db.exec("reset role");
-async function act(id, op = "read", target = "", rev = 0, x = 14, z = 32) {
+async function act(id, op = "read", target = "", rev = 0, x = 24, z = 32) {
   await db.exec(
     "set role authenticated;set test.id='00000000-0000-4000-8000-00000000000" +
       id +
@@ -105,4 +108,10 @@ for (const [index, sku] of ["cheese", "bread", "apples", "ale"].entries()) {
   assert.equal(s.bag.length, 1);
 }
 console.log("all servings stop, stow, resume, drop, pickup and finish passed");
+await db.exec(
+  "reset role;update tcw.players set stamp=0 where uid='00000000-0000-4000-8000-000000000001'",
+);
+await act(1, "save", "", 0, 398, -205);
+assert.equal((await act(1)).x, 398);
+await assert.rejects(act(1, "save", "", 0, 521, -205), /Invalid position/);
 await db.close();

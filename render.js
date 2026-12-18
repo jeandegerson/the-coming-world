@@ -176,17 +176,48 @@ export function Form(parent, name, m, ...rings) {
   );
 }
 // Static geometry batches by street block, articulated parts by joint.
+// Apply a site transform after modelling, before spatial batching.
+export function frontage(x, z, w, d, build) {
+  const start = pending.length;
+  build();
+  for (const o of pending.slice(start)) {
+    o.position = V(
+      x + (o.position.x - x) * w,
+      o.position.y,
+      z + (o.position.z - z) * d,
+    );
+    o.stretch = V(w, 1, d);
+  }
+}
+export function precinct(build) {
+  const start = pending.length;
+  build();
+  for (const o of pending.slice(start))
+    if (!o.parent) {
+      o.position = V(
+        -1.5 * o.position.x,
+        o.position.y,
+        72 + (o.position.z - 72) * 1.55,
+      );
+      o.precinct = true;
+    }
+}
 export function bake() {
+  plantBatches();
   let groups = new Map();
   for (let o of pending) {
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
+    if (name === "Wall core") {
+      solids.push({ name, p, h: s.scale(0.5) });
+      continue;
+    }
     let key = action
       ? o
       : parent ||
         [
-          Math.floor(p.x / 13),
-          Math.floor(p.z / 13),
-          p.y > 10 || s.length() > 22
+          Math.floor(p.x / (o.land ? 84 : 36)),
+          Math.floor(p.z / (o.land ? 84 : 36)),
+          o.land || p.y > 10 || s.length() > 22
             ? "far"
             : s.length() < 0.64
               ? "detail"
@@ -208,14 +239,33 @@ export function bake() {
       q = Q.FromEulerVector(o.rotation),
       v = V();
     if (solid && !action?.sku)
-      solids.push({ name, p, h: s.scale(0.5), seat: action });
+      solids.push({
+        name,
+        p,
+        h: o.stretch
+          ? s.multiply(o.stretch).scale(0.5)
+          : o.precinct
+            ? s.multiply(V(0.75, 0.5, 0.775))
+            : s.scale(0.5),
+        seat: action,
+      });
     for (let i of data.indices) g.indices.push(i + base);
     for (let i = 0; i < data.positions.length; i += 3) {
       Vec.FromArrayToRef(data.positions, i, v);
       v.multiplyInPlace(s).rotateByQuaternionToRef(q, v);
+      if (o.stretch) v.multiplyInPlace(o.stretch);
+      if (o.precinct) {
+        v.x *= -1.5;
+        v.z *= 1.55;
+      }
       g.positions.push(v.x + p.x, v.y + p.y, v.z + p.z);
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
+      if (o.precinct) {
+        v.x /= -1.5;
+        v.z /= 1.55;
+        v.normalize();
+      }
       g.normals.push(v.x, v.y, v.z);
       g.colors.push(...m.color, m.Glow || 0);
       g.uvs2.push(m.WorldScale || 0, m.River ? -1 : m.layer);
@@ -242,7 +292,7 @@ export function bake() {
     if (!g.parent) {
       mesh.freezeWorldMatrix();
       if (typeof key === "string" && !key.endsWith("far"))
-        mesh.addLODLevel(key.endsWith("detail") ? 32 : 93, null);
+        mesh.addLODLevel(key.endsWith("detail") ? 50 : 173, null);
     }
   }
   pending = [];
@@ -275,7 +325,7 @@ void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
 float poolLight(vec3 d){return exp2(-dot(d,d)*.49);}
-float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
+float nave(vec3 p){p.x/=-1.5;p.z=72.+(p.z-72.)/1.55;return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
  return tint.rgb*(l<.5?1.:l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
@@ -299,23 +349,24 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
                 }
                 if (scale < .2)
                 {
-                    float moss = smoothstep(.265,.415,value);
-                    color *= mix(vec3(1.29,1.08,.96), vec3(.82,1.,.76),moss);
+                    float moss = smoothstep(.22,.46,value);
+                    color = mix(color, tint.rgb, .47)*mix(vec3(1.05,1.,.93), vec3(.84,1.,.78),moss);
                 }
             }
             vec3 p=P;
             float side=step(0.,p.x);
             vec3 lampOffset=vec3(abs(p.x)-3.6,p.y-1.85,fract((p.z-4.58-side*8.)/14.+.5)*14.-7.);
-            float warmth=exp2(-dot(lampOffset,lampOffset)*.59)*smoothstep(0.,3.,p.z)*(1.-smoothstep(46.,51.,p.z));
+            float warmth=poolLight(p-vec3(-21.,2.41,5.))+poolLight(p-vec3(3.,2.41,-17.));
             // Continuous local illumination independent of per-object light selection.
-            vec3 room = vec3(-6.4,1.7,6.48);
-            if (p.x>0.) room = p.z<23. ? vec3(6.5,1.7,14.48) : vec3(14.,1.7,31.48);
+            vec3 room = vec3(-27.5,1.7,4.48);
+            if(p.z>20.) room = p.x<0.?vec3(-27.,1.7,38.48):vec3(24.,1.7,31.48);
             float interior = poolLight((p-room)*vec3(.73,1.,.68));
-            float candles = poolLight(p-vec3(-13.,1.4,17.6));
-            float gateZ = p.z<28. ? .9 : 56.9;
-            float gates = poolLight(p-vec3(3.18,2.06,gateZ));
-            float path = poolLight(p-vec3(4.,1.7,60.))+poolLight(p-vec3(4.,1.7,62.9));
-            float portal = poolLight(vec3(abs(p.x)-1.92,p.y-2.3,p.z-71.43));
+            float candles = poolLight(p-vec3(-18.,2.41,19.));
+            float gateZ = p.z<28. ? -71.1 : 134.9;
+            float gates = poolLight(p-vec3(p.z<28.?3.18:-13.82,2.06,gateZ));
+            float path = poolLight(p-vec3(2.,2.41,52.))+poolLight(p-vec3(19.,2.41,25.));
+            p.x/=-1.5;p.z=72.+(p.z-72.)/1.55;
+ float portal = poolLight(vec3(abs(p.x)-1.92,p.y-2.3,p.z-71.43));
             warmth += interior*.94+candles+gates+path*.67+portal;
             float cloister=poolLight(p-vec3(-7.45,1.75,82.4))
                 +.48*poolLight(p-vec3(-14.4,1.7,91.3));
@@ -324,7 +375,7 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
             float lateral=abs(sin(p.x*8.2+p.z*4.3));
             float groundGlint=pavement*warmth*smoothstep(.5,.93,lateral)*.14;
             warmth+=cloister*.96+.53*poolLight(p-vec3(22.1,1.62,91.4));
-            float inNave=nave(p);
+            float inNave=nave(P);
             float altarFlames = poolLight(p-vec3(-.96,1.44,87.31))+poolLight(p-vec3(.96,1.44,87.31));
             float votive = poolLight(p-vec3(-3.17,1.34,76.12));
             float flicker=.96+.04*sin(clock*8.8)+.025*sin(clock*14.1);
@@ -334,10 +385,104 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
 vec3 daylight=vec3(.52,.53,.65)+vec3(.28,.27,.25)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
 vec3 result=color*mix(daylight*mix(1.,.43,inNave)+(warmth+groundGlint)*amberSpill,vec3(1.),glow);
 if(coords.w<0.){
- float current=.5+.5*sin(p.z*4.9+sin(p.x*2.3+p.z*.36)*1.8-clock*2.4);
- float streak=pow(.5+.5*sin(p.x*10.4+sin(p.z*1.12-clock*.8)*1.85),7.);
+ float current=.5+.5*sin(p.z*4.9+sin(p.x*2.3+p.z*.36)*1.8+clock*2.4);
+ float streak=pow(.5+.5*sin(p.x*10.4+sin(p.z*1.12+clock*.8)*1.85),7.);
  float fresnel=pow(1.-clamp(normalize(eye-p).y,0.,1.),3.);
  result=color*(.32+current*.31+fresnel*.28)+vec3(.14,.19,.22)*streak*current*.45;
 }
-float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
+float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.0105))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;
+// Shared low-poly templates are baked once per cell to avoid per-tree draw calls.
+const leaf = D.CreatePolyhedron({ type: 3, size: 0.5 }),
+  fir = D.CreateCylinder({
+    diameterTop: 0,
+    diameterBottom: 1,
+    height: 1,
+    tessellation: 6,
+  });
+export function foliage(p, s, m, cone = false) {
+  const o = geometry(cone ? fir : leaf, "Canopy", p, s, m, false, null);
+  o.rotation.y = p.x * 4.31;
+  return o;
+}
+
+// Draw repeated foliage and masonry by cell. The vertex shader shades these
+// small, flat faces once per vertex instead of running interior lighting.
+function plantBatches() {
+  if (!scene.getEngine().getCaps().instancedArrays) return;
+  const cells = new Map();
+  pending = pending.filter((o) => {
+    if (
+      ![
+        "Canopy",
+        "Bole",
+        "Merlon",
+        "Furrow",
+        "Reeds",
+        "Bough",
+        "Windfall",
+      ].includes(o.name)
+    )
+      return true;
+    const p = o.position;
+    const key = [
+      Math.floor(p.x / 74),
+      Math.floor(p.z / 74),
+      o.data === cube ? 0 : o.data === fir ? 1 : 2,
+    ].join("/");
+    if (!cells.has(key))
+      cells.set(key, { matrices: [], colors: [], data: o.data });
+    const c = cells.get(key);
+    const matrix = B.Matrix.Compose(
+      o.scaling,
+      Q.FromEulerVector(o.rotation),
+      p,
+    );
+    c.matrices.push(...matrix.asArray());
+    c.colors.push(...o.m.color);
+    if (o.solid) solids.push({ name: o.name, p, h: o.scaling.scale(0.5) });
+    return false;
+  });
+  if (!cells.size) return;
+  const grove = new B.ShaderMaterial(
+    "Orchard",
+    scene,
+    {
+      vertexSource: `precision highp float;
+ attribute vec3 position,normal,hue;
+ attribute vec4 world0,world1,world2,world3;
+ uniform mat4 viewProjection;
+ uniform vec3 cameraPosition;
+ varying vec3 shade;
+ void main(){
+ mat4 tree=mat4(world0,world1,world2,world3);
+ vec4 point=tree*vec4(position,1.);
+ vec3 n=normalize(mat3(tree)*normal);
+ float d=distance(cameraPosition,point.xyz);
+ vec3 light=vec3(.50,.52,.62)+vec3(.31,.29,.26)*max(0.,dot(n,normalize(vec3(.55,.6,-.5))));
+ shade=mix(hue*light,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),1.-exp2(-max(0.,d-5.)*.0105));
+ gl_Position=viewProjection*point;
+ }`,
+      fragmentSource: `precision highp float; varying vec3 shade; void main(){gl_FragColor=vec4(shade,1.);}`,
+    },
+    {
+      attributes: ["position", "normal", "hue"],
+      uniforms: ["viewProjection", "cameraPosition"],
+    },
+  );
+  grove.backFaceCulling = false;
+  for (const c of cells.values()) {
+    const mesh = new B.Mesh("Hedgerow", scene);
+    c.data.applyToMesh(mesh);
+    mesh.material = grove;
+    mesh.isPickable = false;
+    mesh.thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array(c.matrices),
+      16,
+      true,
+    );
+    mesh.thinInstanceSetBuffer("hue", new Float32Array(c.colors), 3, true);
+    mesh.freezeWorldMatrix();
+  }
+}

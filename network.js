@@ -22,8 +22,9 @@ const valid = (p) =>
   typeof p.id === "string" &&
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
-  Math.abs(p.x) < 26 &&
-  Math.abs(p.z) < 102;
+  p.x >= -300 &&
+  p.x <= 440 &&
+  Math.abs(p.z) <= 360;
 export async function connect(current, callbacks) {
   pose = current;
   events = callbacks;
