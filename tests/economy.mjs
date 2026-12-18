@@ -18,13 +18,13 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 // The SQL test connection does not preload the API's safeupdate guard.
 const definition = (await db.query(
   "select prosrc from pg_proc where oid='tcw.perform_action(uuid,text,text,real,real,real,bigint)'::regprocedure"
 )).rows[0].prosrc;
 const writes = definition.match(/update\s+tcw\.skiff\s+set[^;]+/gi);
-assert.equal(writes.length, 3);
+assert.equal(writes.length, 2);
 for (const stmt of writes) assert.match(stmt, /where\s+singleton\s+is\s+true/i);
 await db.exec("set role anon");
 await assert.rejects(
@@ -206,4 +206,17 @@ assert.equal((await play(3,"sleep","home5",-6.5,41)).sleeping,"home5");
 assert.equal((await play(0,"read","home1")).chest.goods.keepsake,"ink pot");
 assert.equal((await play(0,"read","home5")).chest.goods.tool,undefined);
 console.log("Boat capacity, pilot authority, handover, landing, sleeping and storage passed");
+// Simulate an unattended boat, check a fresh guest sees it and can board from shore.
+await db.exec("update tcw.skiff set stamp=0,x=3.3,z=492,yaw=1.2 where singleton is true");
+players.push("1".repeat(64),"2".repeat(64));
+const upstream=(await play(4)).boat;
+assert.deepEqual([upstream.x,upstream.z,upstream.yaw],[3.3,492,1.2]);
+await assert.rejects(play(4,"board"),/closer/);
+const boarded=(await play(4,"board","",11.5,492)).boat;
+assert.deepEqual([boarded.x,boarded.z,boarded.yaw],[3.3,492,1.2]);
+await assert.rejects(play(5,"board","",11.5,492),/closer/);
+await db.exec("update tcw.places set expires=0 where berth is not null; update tcw.skiff set stamp=0 where singleton is true");
+assert.deepEqual((await play(5)).boat,upstream);
+assert.equal((await play(5,"board","",11.5,492)).boat.crew.length,1);
+console.log("Upstream position and heading survive idle time, expiry and reboarding");
 await db.close();

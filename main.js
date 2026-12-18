@@ -387,9 +387,17 @@ function project(p) {
 function pick(x, y) {
   let best = Infinity,
     action;
+  // Use the hull centre for the boarding range, even when tapping the bow.
+  const reachBoat = !world.preview && (
+    Math.hypot(boat.x-pos.x,boat.z-pos.z)<=4.3 ||
+    (!boat.crew.length && Math.abs(pos.z-boat.z)<=5 &&
+      Math.hypot(boat.x-pos.x,boat.z-pos.z)<=11 &&
+      Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8 &&
+      !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half))
+  );
   function test(p, a) {
     let d = B.Vector3.Distance(p, pos);
-    if (d > 4.1) return;
+    if (a.board ? !reachBoat : d > 4.1) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
@@ -413,7 +421,7 @@ function pick(x, y) {
   );
   if (
     exact.hit &&
-    B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 &&
+    (exact.pickedMesh.metadata.board ? reachBoat : B.Vector3.Distance(exact.pickedPoint, pos) < 3.8) &&
     !obstructed(camera.position, exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
@@ -674,6 +682,7 @@ async function run() {
   } catch (e) {
     console.warn("Connection:", e.message);
     world.preview = true;
+    boat.root.setEnabled(false);
     world.state = {
       id: "145bd03a",
       x: 0,
