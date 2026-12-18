@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 6467)
-Total output lines: 798
-
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
@@ -366,7 +363,73 @@ canvas.onpointerdown = (e) => {
   fingers.set(e.pointerId, {
     type: e.pointerType,
     x,
-  …467 tokens truncated…, 0, innerWidth, innerHeight),
+    y,
+    u: x,
+    v: y,
+    walk:
+      e.pointerType !== "mouse" &&
+      x < innerWidth * 0.46 &&
+      ![...fingers.values()].some((f) => f.walk),
+    moved: false,
+  });
+};
+canvas.onpointermove = (e) => {
+  let a = fingers.get(e.pointerId);
+  if (!a) return;
+  let dx = e.clientX - a.x,
+    dy = e.clientY - a.y;
+  if (Math.hypot(dx, dy) > (e.pointerType === "touch" ? 10 : 6)) a.moved = true;
+  if (!a.moved) return;
+  if (a.walk) {
+    stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
+    let ring = $("stick");
+    ring.hidden = false;
+    ring.style.left = a.x + "px";
+    ring.style.top = a.y + "px";
+    ring.firstChild.style.transform =
+      "translate(" + stick.x * 35 + "px," + -stick.z * 35 + "px)";
+  } else {
+    if(boat.mine) lookUntil=performance.now()+1450;
+    yaw += (e.clientX - a.u) * 0.004;
+    pitch = Math.max(
+      -22 * degree,
+      Math.min(42 * degree, pitch + (e.clientY - a.v) * 0.004),
+    );
+  }
+  a.u = e.clientX;
+  a.v = e.clientY;
+};
+function finishPointer(id, tap = false) {
+  const a = fingers.get(id);
+  if (!a) return;
+  fingers.delete(id);
+  if (a.walk) resetStick();
+  if (tap && !a.moved) pick(a.x, a.y);
+}
+function clearTouches() {
+  for (const [id, a] of fingers) if (a.type === "touch") finishPointer(id);
+}
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+  window.addEventListener(
+    event,
+    (e) => finishPointer(e.pointerId, event === "pointerup"),
+    true,
+  );
+// Touch identifiers and pointer IDs are independent in Safari.
+for (const event of ["touchend", "touchcancel"])
+  window.addEventListener(
+    event,
+    (e) => {
+      if (!e.touches.length) clearTouches();
+    },
+    { capture: true, passive: true },
+  );
+function project(p) {
+  return B.Vector3.Project(
+    p,
+    B.Matrix.IdentityReadOnly,
+    scene.getTransformMatrix(),
+    new B.Viewport(0, 0, innerWidth, innerHeight),
   );
 }
 function pick(x, y) {

@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 7532)
-Total output lines: 1138
-
 import {
   V,
   Block,
@@ -521,7 +518,234 @@ export function buildCountry({
         "Bedstead",
         x - a + 0.81,
         y + 0.26,
-     …1532 tokens truncated…= Surface(
+        z + b - 1.38,
+        1.07,
+        0.52,
+        2.34,
+        timber,
+        true,
+      );
+      box(
+        "Wool cover",
+        x - a + 0.81,
+        y + 0.56,
+        z + b - 1.55,
+        1.11,
+        0.17,
+        1.86,
+        madder,
+      );
+      box(
+        "Bolster",
+        x - a + 0.81,
+        y + 0.61,
+        z + b - 0.45,
+        1,
+        0.23,
+        0.41,
+        linen,
+      );
+      box(
+        "Sideboard",
+        x + a - 0.54,
+        y + 0.45,
+        z - 0.52,
+        0.81,
+        0.91,
+        1.94,
+        wood,
+        true,
+      );
+      box("Candle", x + a - 0.6, y + 1.09, z - 0.67, 0.1, 0.37, 0.1, linen);
+      Oval(
+        "Flame",
+        null,
+        V(x + a - 0.6, y + 1.34, z - 0.67),
+        V(0.09, 0.2, 0.09),
+        amber,
+      );
+    }
+  }
+  // Northwest orchard, with a cart shed, a beekeeper's room and straw skeps.
+  hut(-39, 112, 5.3, 6, true, slate);
+  hut(-32, 112, 5, 6, false, slate);
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 4; j++) {
+      const x = -49 + i * 3.93 + j * 0.48,
+        z = 110 + j * 3.97 + i * 0.33;
+      if ((z < 116.6 && x > -43) || nearRoad(x, z, 1.91)) continue;
+      tree(x, z, 3.38 + r() * 1.31, true);
+    }
+  for (let row = 0; row < 2; row++)
+    for (let j = 0; j < 4; j++) {
+      const x = -23.5 + j * 1.43,
+        z = 116 + row * 3.7,
+        y = H(x, z);
+      box("Hive stand", x, y + 0.19, z, 0.81, 0.47, 0.8, wood, true);
+      Form(
+        null,
+        "Straw skep",
+        straw,
+        [0.4, 0.37, 0.37],
+        [0.88, 0.32, 0.32],
+        [1.13, 0.24, 0.24],
+        [1.2, 0.06, 0.06],
+      ).position = V(x, y, z);
+      for (let k = 0; k < 4; k++) {
+        const rr = 0.386 - k * 0.022;
+        Form(
+          null,
+          "Binding",
+          leather,
+          [0.49 + k * 0.15, rr, rr],
+          [0.524 + k * 0.15, rr, rr],
+        ).position = V(x, y, z);
+      }
+      box("Hive entrance", x, y + 0.5, z - 0.37, 0.13, 0.095, 0.08, iron);
+    }
+  for (const z of [110.3, 112, 113.7]) barrel(-40.8, z);
+  seat(-38.5, 114, 180);
+  seat(-25.2, 125.4, 90);
+  for (let j = 0; j < 17; j++) tree(-56 + r() * 3, 97 + j * 2.37, 4 + r() * 3);
+  // Three stepped vine terraces and a common timber screw press.
+  hut(-34, 51, 5.5, 7, true);
+  for (let i = 0; i < 3; i++) {
+    const x = -48.8 - i * 8;
+    for (let j = 0; j < 4; j++) {
+      const a = x - 2.2 + j * 1.35,
+        b = 33 + i * 2 + j * 0.28;
+      for (const [start, end] of [
+        [b, 47],
+        [50.2, b + 24.8],
+      ]) {
+        const n = Math.ceil((end - start) / 1.25),
+          y = H(a, start);
+        for (const z of [start, end, (start + end) / 2])
+          box("Vine stake", a, y + 0.69, z, 0.105, 1.53, 0.105, timber, true);
+        box(
+          "Vine tie",
+          a,
+          y + 0.99,
+          (start + end) / 2,
+          0.06,
+          0.055,
+          end - start,
+          wood,
+        );
+        for (let q = 0; q < n; q++) {
+          const c = start + ((end - start) * (q + 0.5)) / n;
+          box("Stock", a, y + 0.42, c, 0.091, 0.98, 0.091, wood);
+          Oval(
+            "Juniper",
+            null,
+            V(a, y + 1.02 + r() * 0.18, c),
+            V(0.69, 0.76 + r() * 0.43, 1.82),
+            q % 3 ? leaf : sage,
+          );
+          if (q % 2 === 0)
+            Oval(
+              "Juniper",
+              null,
+              V(a + 0.26, y + 0.77, c),
+              V(0.17, 0.31, 0.21),
+              lavender,
+            );
+        }
+      }
+    }
+    for (const z of [36, 44, 53.3]) {
+      const a = -45.5 - 8 * i;
+      box(
+        "Dry stone riser",
+        a,
+        H(a, z) + 0.015,
+        z,
+        0.4,
+        0.73,
+        7.55,
+        stone,
+        true,
+      );
+    }
+  }
+  for (const a of [-35.35, -32.65])
+    box("Press upright", a, 1.32, 52, 0.32, 2.74, 0.39, timber, true);
+  box("Press beam", -34, 2.58, 52, 3.2, 0.42, 0.54, wood);
+  box("Press bed", -34, 0.33, 52, 2.8, 0.66, 1.84, stone, true);
+  Form(
+    null,
+    "Grape basket",
+    wood,
+    [0.64, 0.83, 0.83],
+    [1.45, 0.84, 0.84],
+  ).position = V(-34, 0, 52);
+  for (const h of [0.79, 1.22])
+    Form(
+      null,
+      "Basket hoop",
+      iron,
+      [h, 0.856, 0.856],
+      [h + 0.075, 0.86, 0.86],
+    ).position = V(-34, 0, 52);
+  box("Platen", -34, 1.52, 52, 1.85, 0.16, 1.65, timber);
+  for (let i = 0; i < 13; i++)
+    box(
+      "Wooden screw",
+      -34,
+      1.68 + i * 0.124,
+      52,
+      0.36,
+      0.081,
+      0.36,
+      wood,
+    ).rotation = rot(0, i * 25, 0);
+  box("Lever", -34, 1.9, 51.75, 2.14, 0.12, 0.12, timber);
+  barrel(-36.03, 48.8);
+  barrel(-36.08, 50.02);
+  // Irregular cultivated plots. Batch the grain blades by field rather than by stalk.
+  function field(P, type) {
+    const at = (u, v) => {
+      const [a, b, c, d] = P;
+      const coord = (i) =>
+        (1 - v) * ((1 - u) * a[i] + u * b[i]) + v * ((1 - u) * d[i] + u * c[i]);
+      return V(coord(0), -0.047, coord(1));
+    };
+    const origin = at(0.5, 0.5),
+      rows = [],
+      v = [],
+      t = [];
+    for (let j = 0; j <= 20; j++) rows.push([at(0, j / 20), at(1, j / 20)]);
+    sheet("Furrows", soil, rows, origin);
+    const count = Math.ceil(at(0, 0).subtract(at(1, 0)).length() / 0.57);
+    for (let i = 0; i < count; i++) {
+      const a = at((i + 0.5) / count, 0),
+        b = at((i + 0.5) / count, 1);
+      Beam(
+        "Ploughed ridge",
+        a,
+        b,
+        0.128,
+        type === 0 ? leather : type === 1 ? sage : straw,
+      );
+      if (!type) continue;
+      const length = b.subtract(a).length();
+      for (let j = 0; j < length; j += 0.32) {
+        const p = a.add(b.subtract(a).scale(j / length)).subtract(origin),
+          h = (type === 1 ? 0.26 : 0.77) * (0.69 + r() * 0.52),
+          k = v.length;
+        v.push(
+          p.add(V(-0.117, 0, 0)),
+          p.add(V(0.117, 0, 0)),
+          p.add(V(0.1, h, 0.09)),
+          p.add(V(0, 0, -0.135)),
+          p.add(V(0, 0, 0.135)),
+          p.add(V(-0.06, h, 0.02)),
+        );
+        t.push(k, k + 1, k + 2, k + 3, k + 4, k + 5);
+      }
+    }
+    if (t.length) {
+      const crop = Surface(
         "Meadow",
         type === 1 ? [108, 125, 62] : [205, 161, 76],
         2,
