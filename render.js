@@ -346,6 +346,10 @@ function painted(src) {
       `
  if(coords.z>0. && axis.y>.67 && coords.z<=.32){
  vec4 ink=paint(P.xz);
+ if(ink.a<1. && P.y-rise(P.xz)<.09){
+ float grainValue=texture2D(grain,P.xz*.31).r;
+ result=mix(result,vec3(.58,.52,.46)*grainValue,1.-ink.a);
+ }
  result=mix(result,vec3(.49,.355,.218)*(.85+.36*color.r),smoothstep(.18,.8,ink.g));
  result=mix(result,vec3(.12,.31,.405)+.05*sin(P.z*3.+clock*2.+sin(P.x)),smoothstep(.18,.8,ink.b));
  if(aerial>.5)result*=1.+.24*(rise(P.xz+vec2(1.,1.))-rise(P.xz-vec2(1.,1.)));

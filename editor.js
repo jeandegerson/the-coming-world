@@ -1,3 +1,6 @@
+import { toursPlan, toursPalette, dimensions } from "./tours.js";
+const params = new URLSearchParams(location.search),
+  tours = params.get("editor") === "tours";
 import * as T from "./town.js";
 import { V, solids, sites, bake, renderer, lighting } from "./render.js";
 import { actors, traveler } from "./actors.js";
@@ -12,7 +15,7 @@ document.body.insertAdjacentHTML(
   `<div id="studio">
 <nav><a href="./">Game</a><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save</button><button id="load">Load</button><button id="walk" class="accent">Walk</button></nav>
 <div id="aim">+</div><output id="hint">Opening the valley…</output><div id="mark" hidden></div>
-<section><select id="tool" aria-label="Tool"><option>Move</option><option>Pan</option><option>Place</option><option>Raise</option><option>Lower</option><option>Road</option><option>River</option><option>Erase</option><option>Light</option><option>File</option></select><span id="files" hidden><button id="export">Export</button> <button id="import">Import</button><input hidden type="file" id="source" accept=".json,application/json"></span>
+<section><select id="tool" aria-label="Tool"><option>Move</option><option>Pan</option><option>Place</option><option>Raise</option><option>Lower</option><option>Road</option><option>Cobbles</option><option>River</option><option>Erase</option><option>Light</option><option>File</option></select><span id="files" hidden><button id="export">Export</button> <button id="import">Import</button><input hidden type="file" id="source" accept=".json,application/json"></span>
 <select id="kind" aria-label="Object" hidden></select>
 <label id="brush" hidden>Width <input type="range" id="size" min="2" max="44" value="8"><span id="meters"></span></label>
 <label id="lamp" hidden>Light <input type="range" id="light" min="40" max="205" value="110"></label>
@@ -48,21 +51,24 @@ const shade = renderer(scene, tex);
 T.town(true);
 const count = sites.length;
 T.palette();
+toursPalette();
 bake();
 const walker = traveler("ab01cd34");
 const catalogue = sites.slice(count),
   kind = $("kind"),
   tool = $("tool");
 for (const s of catalogue) kind.add(new Option(s.kind, s.kind));
-const initial = {
-  objects: sites
-    .slice(0, count)
-    .map(({ x, z }, source) => ({ x, z, source, scale: 1, angle: 0 })),
-  strokes: [],
-  light: 1.1,
-};
+const initial = tours
+  ? toursPlan()
+  : {
+      objects: sites
+        .slice(0, count)
+        .map(({ x, z }, source) => ({ x, z, source, scale: 1, angle: 0 })),
+      strokes: [],
+      light: 1.1,
+    };
 for (const s of sites) s.root.setEnabled(false);
-const storage = "tcw.atlas.1",
+const storage = tours ? "tcw.atlas.tours.1" : "tcw.atlas.1",
   past = [],
   future = [],
   roots = new Map(),
@@ -71,16 +77,19 @@ let plan = initial,
   chosen = null,
   cx = 0,
   cz = 26,
-  span = 200,
+  span = tours ? 114 : 200,
   walking = false,
-  yaw = 0,
-  pitch = 0.18,
+  yaw = tours ? -0.08 : 0,
+  pitch = tours ? -0.114 : 0.18,
   position = V(),
   revision = 0,
   secret,
   dirty = false;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   radius = {
+    ...Object.fromEntries(
+      Object.entries(dimensions).map(([k, d]) => [k, Math.max(...d)]),
+    ),
     House: 4.2,
     Fir: 2.6,
     Oak: 3.3,
@@ -91,6 +100,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
     Rock: 1,
   };
 function info(t) {
+  $("hint").hidden = false;
   $("hint").textContent = t;
 }
 function index(x, z) {
@@ -114,6 +124,7 @@ function stamp(s, x, z) {
           244,
         );
       else {
+        pixels[k + 3] = s.type === "Cobbles" ? 0 : 255;
         pixels[k + 1] = s.type === "Road" ? 255 : 0;
         pixels[k + 2] = s.type === "River" ? 255 : 0;
         if (s.type === "Erase") pixels[k] = 128;
@@ -186,9 +197,14 @@ function controls() {
   $("selection").hidden = !chosen || tool.value !== "Move";
   kind.hidden = tool.value !== "Place";
   $("files").hidden = tool.value !== "File";
-  $("brush").hidden = !["Raise", "Lower", "Road", "River", "Erase"].includes(
-    tool.value,
-  );
+  $("brush").hidden = ![
+    "Raise",
+    "Lower",
+    "Road",
+    "Cobbles",
+    "River",
+    "Erase",
+  ].includes(tool.value);
   $("lamp").hidden = tool.value !== "Light";
   $("meters").textContent = $("size").value + " m";
 }
@@ -283,7 +299,7 @@ $("plus").onclick = () => zoom(span * 0.67);
 $("minus").onclick = () => zoom(span * 1.5);
 $("home").onclick = () => {
   center(0, 26);
-  zoom(200);
+  zoom(tours ? 114 : 200);
 };
 $("all").onclick = () => {
   center(70, 0);
@@ -449,12 +465,13 @@ function free(x, z) {
       c = Math.cos(o.angle),
       a = x - o.x,
       b = z - o.z;
-    const [w, d] = {
-      House: [o.source < count ? 3.2 : 2.4, 3.7],
-      Fence: [1.5, 0.12],
-      Bench: [1.25, 0.28],
-      Rock: [0.9, 0.65],
-    }[kind] || [0.26, 0.26];
+    const [w, d] = dimensions[kind] ||
+      {
+        House: [o.source < count ? 3.2 : 2.4, 3.7],
+        Fence: [1.5, 0.12],
+        Bench: [1.25, 0.28],
+        Rock: [0.9, 0.65],
+      }[kind] || [0.26, 0.26];
     if (
       Math.abs(a * c - b * s) < w * o.scale + 0.26 &&
       Math.abs(b * c + a * s) < d * o.scale + 0.26
@@ -486,6 +503,10 @@ $("walk").onclick = () => {
       ? "Drag left to walk · right to look · WASD"
       : "Draft · centred on your last steps",
   );
+  if (tours && walking)
+    setTimeout(() => {
+      if (walking) $("hint").hidden = true;
+    }, 4800);
   joy = [0, 0];
   keys.clear();
   pointers.clear();
@@ -588,7 +609,9 @@ function validate(p) {
       throw Error("Incompatible object");
   for (const s of p.strokes)
     if (
-      !["Raise", "Lower", "Road", "River", "Erase"].includes(s.type) ||
+      !["Raise", "Lower", "Road", "Cobbles", "River", "Erase"].includes(
+        s.type,
+      ) ||
       !Number.isFinite(s.width) ||
       s.width < 2 ||
       s.width > 44 ||
@@ -686,12 +709,30 @@ try {
     secret = local.secret;
   }
   persist();
-  info("Private draft · drag houses or trees · pinch or scroll to zoom");
+  info(
+    tours
+      ? "Vieux Tours · drag a house or tap Walk"
+      : "Private draft · drag houses or trees · pinch or scroll to zoom",
+  );
 } catch {
   info("Local storage unavailable");
 }
 rebuild();
 walker.root.setEnabled(false);
+if (tours && params.has("walk")) {
+  const views = new Map([
+    ["tower", [1, 60, -1.31, -0.38]],
+    ["lane", [-0.4, -12, 0.013, -0.12]],
+    ["court", [-40, 34, -0.36, -0.09]],
+  ]);
+  const [x, z, direction, tilt] = views.get(params.get("walk")) ?? [
+    -5, 25, -0.08, -0.114,
+  ];
+  center(x, z);
+  yaw = direction;
+  pitch = tilt;
+  $("walk").click();
+}
 onresize = () => engine.resize();
 engine.runRenderLoop(() => {
   if (dirty) {

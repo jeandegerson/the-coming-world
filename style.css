@@ -347,3 +347,5 @@ body:has(#screenMode:not([hidden])) #status {
 #studio.walk #aim{display:none}
 #studio #hint{pointer-events:none}
 @media(max-height:450px){#menu .studio-link{margin:3px auto}#menu h1{margin:1vh 0 2vh}}
+#menu .studio-entries{display:flex;justify-content:center;gap:15px;margin:0}
+#menu .studio-entries a{margin-inline:0}
