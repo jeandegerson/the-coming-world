@@ -19,6 +19,13 @@ assert.equal(T.residents.length, 3);
 assert.ok(!T.InRiver(R.V(T.RiverCenter(71), 0, 71)));
 assert.ok(T.InRiver(R.V(T.RiverCenter(78), 0, 78)));
 assert.ok(!T.InRiver(R.V(T.RiverCenter(89.3), 0, 89.3)));
+const distant = { samples: [{ x: 85, z: 0, yaw: 0, t: 0 }], last: performance.now() };
+N.world.peers.set("deaf0022", distant);
+A.actors(0.016, 0, R.V(-60, 0, 0));
+assert.ok(distant.f.root.isEnabled());
+assert.ok(T.people.every(root => root.isEnabled()));
+distant.f.root.dispose();
+N.world.peers.clear();
 const f = A.traveler("deaf0011");
 for (let i = 0; i < 100; i++) {
   A.actors(0.016, i * 1000, R.V());

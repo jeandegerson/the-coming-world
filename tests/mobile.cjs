@@ -114,10 +114,17 @@ const { webkit } = require("playwright");
         path: process.cwd() + "/" + (url.pathname.slice(1) || "index.html"),
       });
     });
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "iPhone Safari" });
+      for (const key of ["fullscreenEnabled", "webkitFullscreenEnabled"])
+        Object.defineProperty(document, key, { value: false });
+    });
     await p.goto("http://localhost:8040/");
     p.setDefaultTimeout(15000);
     await p.waitForSelector("#enter:enabled");
 
+    await p.tap("#screenMode");
+    await p.tap("#screenHelp button");
     await p.tap("#enter");
     await p.tap("#message");
     await p.keyboard.type("hello");
@@ -181,6 +188,10 @@ const { webkit } = require("playwright");
     await p.getByText("Stand", { exact: true }).tap();
     console.log("pickup, sit and stand passed");
     await p.setViewportSize({ width: 760, height: 344 });
+    await p.waitForFunction(() => {
+      const rect = document.querySelector("#view").getBoundingClientRect();
+      return rect.width === 760 && rect.height === 344;
+    });
     await p.tap("#bag");
     await p.locator("#items button").last().tap();
     await p.getByText("Eat", { exact: true }).tap();

@@ -1,0 +1,10 @@
+{
+  "name": "The Coming World",
+  "short_name": "Coming World",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#151921",
+  "theme_color": "#151921"
+}

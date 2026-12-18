@@ -6,6 +6,10 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./world.webmanifest" />
     <title>The Coming World</title>
     <style>
       body {
@@ -89,6 +93,11 @@
         <p id="warning"></p>
       </div>
     </section>
+    <button id="screenMode" hidden>Full screen</button>
+    <dialog id="screenHelp">
+      <p>On iPhone, open this page in Safari and tap Share → Add to Home Screen. Keep Open as Web App on, then tap Add. Launch the game from its icon and turn your phone sideways.</p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
     <small id="release" aria-label="Game version">Checking version…</small>
     <button id="update" hidden></button>
     <aside id="recovery" hidden role="alert">

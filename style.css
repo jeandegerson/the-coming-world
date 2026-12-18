@@ -295,3 +295,30 @@ button svg,
     bottom: max(8px, env(safe-area-inset-bottom));
   }
 }
+
+#view, #hud, #menu {
+  height: 100dvh;
+}
+#screenMode {
+  position: fixed;
+  z-index: 5;
+  top: var(--top);
+  right: max(13px, env(safe-area-inset-right));
+  font-size: 14px;
+}
+body:has(#screenMode:not([hidden])) #status {
+  top: calc(var(--top) + 48px);
+  right: max(13px, env(safe-area-inset-right));
+}
+#screenHelp {
+  background: #251e19;
+  color: inherit;
+  max-width: min(90vw, 390px);
+  line-height: 1.45;
+  border: 1px solid #aa885eaa;
+}
+#screenHelp::backdrop { background: #0008; }
+@media (max-height: 450px) {
+  h1 { font-size: min(8vw, 16vh); margin: 2vh 0 4vh; }
+  #menu div { margin: 0; }
+}

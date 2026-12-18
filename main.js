@@ -47,6 +47,36 @@ function resize() {
 }
 resize();
 addEventListener("resize", resize);
+const page = document.documentElement;
+const modeButton = $("screenMode");
+const installed = matchMedia("(display-mode: standalone)");
+const iphone = /iPhone|iPod/.test(navigator.userAgent);
+function syncMode() {
+  const active = document.fullscreenElement || document.webkitFullscreenElement;
+  modeButton.hidden = !!(navigator.standalone || installed.matches ||
+    (!iphone && !document.fullscreenEnabled && !document.webkitFullscreenEnabled));
+  modeButton.textContent = active ? "Exit full screen" : "Full screen";
+  requestAnimationFrame(resize);
+}
+modeButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+    else if (document.fullscreenEnabled) await page.requestFullscreen();
+    else if (document.webkitFullscreenEnabled) page.webkitRequestFullscreen();
+    else $("screenHelp").showModal();
+  } catch {
+    if (iphone) $("screenHelp").showModal();
+    else modeButton.textContent = "Retry full screen";
+  }
+};
+document.addEventListener("fullscreenchange", syncMode);
+document.addEventListener("webkitfullscreenchange", syncMode);
+document.addEventListener("webkitfullscreenerror", () => {
+  if (iphone) $("screenHelp").showModal();
+});
+installed.addEventListener("change", syncMode);
+syncMode();
 // Keyboard animation should not reallocate the WebGL drawing buffer.
 function fitChat() {
   $("hud").style.setProperty(
@@ -469,7 +499,7 @@ function playFrame() {
 function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
-  actors(dt, now, pos);
+  actors(dt, now);
   walk(dt);
   hold(f, held(), world.state.started, now, true);
   view(dt);

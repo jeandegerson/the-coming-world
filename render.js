@@ -339,5 +339,5 @@ if(coords.w<0.){
  float fresnel=pow(1.-clamp(normalize(eye-p).y,0.,1.),3.);
  result=color*(.32+current*.31+fresnel*.28)+vec3(.14,.19,.22)*streak*current*.45;
 }
-float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.037))*(1.-.92*inNave*nave(eye));
+float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;

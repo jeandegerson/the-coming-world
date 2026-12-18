@@ -60,7 +60,7 @@ function walk({ route, figure: f, role, phase, offset }, clock, dt) {
       f.body.rotation = rot(4 + 4 * gesture, 6 * Math.sin(cycle * 1.1), 0);
   }
 }
-export function actors(dt, now, pos) {
+export function actors(dt, now) {
   let t = now / 1000;
   T.Time.time = t;
   T.Time.deltaTime = dt;
@@ -82,8 +82,7 @@ export function actors(dt, now, pos) {
     T.Animate(f, 0);
     f.head.rotation.y = Math.sin(t * 0.64 + i) * 0.3;
   });
-  for (let root of T.people)
-    root.setEnabled(Vec.DistanceSquared(root.position, pos) < 48 ** 2);
+  // Let the camera frustum and depth buffer determine visibility.
   for (let [id, peer] of world.peers) {
     if (performance.now() - peer.last > 6500) {
       peer.f?.root.dispose();
@@ -92,17 +91,12 @@ export function actors(dt, now, pos) {
     }
     let p = interpolate(peer.samples, now),
       v = V(p.x, 0, p.z);
-    if (Vec.DistanceSquared(v, pos) > 40 ** 2) {
-      peer.f?.root.setEnabled(false);
-      continue;
-    }
     if (!peer.f) {
       peer.f = traveler(id);
       peer.f.root.position = v;
     }
     let f = peer.f,
       r = f.root;
-    r.setEnabled(true);
     let prev = r.position;
     r.position = Vec.Lerp(prev, v, 1 - Math.exp(-dt * 19));
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
