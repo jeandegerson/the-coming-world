@@ -431,3 +431,9 @@ for(let t=1;t<3;t++){
   assert(notes>90&&duration>48&&pieces[t].rest>=9);
   console.log(pieces[t].title,notes,"notes",duration.toFixed(1),"seconds");
 }
+for(const [x,y,z] of [[-.96,1.44,87.31],[-25,.51,80.62],[4,1.85,60],[-113,.32,18.4]]){
+  const lights=R.nearbyLights(R.V(x,y,z));
+  assert(lights[3]>0 && Math.hypot(x-lights[0],y-lights[1],z-lights[2])<.02);
+}
+assert(R.nearbyLights(R.V(113,0,149)).every(v=>v===0));
+console.log("Altar candles, hearth, lantern, kiln and unlit tarn passed");

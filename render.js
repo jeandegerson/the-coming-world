@@ -186,10 +186,41 @@ export function Form(parent, name, m, ...rings) {
   );
 }
 // Static geometry batches by street block, articulated parts by joint.
+// Collect real light sources as the static geometry is baked. A hearth's coals
+// share one pool. Strength controls both reach and brightness.
+const lamps=[];
+function registerLamp(name,p){
+  const power={Flame:.78,Embers:1.65,Coals:1.55,Torch:1.55,Sconce:1.15,
+    "Lantern glass":1.28,"Glazed lamp":1.28,"Amber glass":.91,Lamp:1.1,Pendant:1.2}[name];
+  if(!power)return;
+  const group=lamps.find(l=>l.name===name && Vec.DistanceSquared(l.p,p)<(name==="Embers"?4:.12));
+  if(group){
+    group.p.addInPlace(p.subtract(group.p).scale(1/++group.n));
+    return;
+  }
+  lamps.push({name,p:p.clone(),n:1,power});
+}
+export function nearbyLights(pos,values=new Float32Array(48)){
+  values.fill(0);
+  const nearby=[];
+  for(const l of lamps){
+    l.d=Vec.DistanceSquared(pos,l.p);
+    if(l.d<400)nearby.push(l);
+  }
+  nearby.sort((a,b)=>a.d-b.d);
+  const end=Math.sqrt(nearby[12]?.d??400);
+  for(let i=0;i<12 && i<nearby.length;i++){
+    const {p,power,d}=nearby[i];
+    const fade=smooth(Math.min(1,(end-Math.sqrt(d))/2.5));
+    values.set([p.x,p.y,p.z,power*fade],i*4);
+  }
+  return values;
+}
 export function bake() {
   let groups = new Map();
   for (let o of pending) {
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
+    if(m.Glow && !parent)registerLamp(name,p);
     let key = action
       ? o
       : parent ||
@@ -269,7 +300,7 @@ export function renderer(s) {
     { vertexSource: vertex, fragmentSource: fragment },
     {
       attributes: ["position", "normal", "uv", "uv2", "color"],
-      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
+      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock", "lamps"],
       samplers: ["grain"],
     },
   );
@@ -285,7 +316,9 @@ export function renderer(s) {
   dusk.disableDepthWrite=true;
   dusk.setTexture("grain",grain);
   sky.material=dusk;
+  const lights=new Float32Array(48);
   return (time, pos) =>{
+    mat.setArray4("lamps",nearbyLights(pos,lights));
     dusk.setFloat("clock",time);
     return mat
       .setVector3("eye", scene.activeCamera.position)
@@ -300,7 +333,7 @@ varying vec4 tint,coords;varying vec3 P,N;
 void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);}`;
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
-float poolLight(vec3 d){return exp2(-dot(d,d)*.49);}
+uniform vec4 lamps[12];
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
@@ -344,50 +377,26 @@ if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
   color*=mix(vec3(.76,.87,.71),vec3(1.18,1.12,.91),smoothstep(.29,.89,tuft));
  }
 }
-            vec3 p=P;
-            float side=step(0.,p.x);
-            vec3 lampOffset=vec3(abs(p.x)-3.6,p.y-1.85,fract((p.z-4.58-side*8.)/14.+.5)*14.-7.);
-            float warmth=exp2(-dot(lampOffset,lampOffset)*.59)*smoothstep(0.,3.,p.z)*(1.-smoothstep(46.,51.,p.z));
-            // Continuous local illumination independent of per-object light selection.
-            vec3 room = vec3(-6.4,1.7,6.48);
-            if (p.x>0.) room = p.z<23. ? vec3(6.5,1.7,14.48) : vec3(14.,1.7,31.48);
-            float interior = poolLight((p-room)*vec3(.73,1.,.68));
-            float candles = poolLight(p-vec3(-13.,1.4,17.6));
-            float gateZ = p.z<28. ? .9 : 56.9;
-            float gates = poolLight(p-vec3(3.18,2.06,gateZ));
-            float path = poolLight(p-vec3(4.,1.7,60.))+poolLight(p-vec3(4.,1.7,62.9));
-            float portal = poolLight(vec3(abs(p.x)-1.92,p.y-2.3,p.z-71.43));
-            warmth += interior*.94+candles+gates+path*.67+portal;
-            if(p.x < -8.) warmth+=poolLight(p-vec3(-20.36,1.85,18.54))+.8*poolLight(p-vec3(-11.2,2.11,44.39));
-            float cloister=poolLight(p-vec3(-7.45,1.75,82.4))
-                +.48*poolLight(p-vec3(-14.4,1.7,91.3));
-            float pavement=step(.82,abs(normal.y))*(1.-smoothstep(.02,.28,p.y));
-            vec3 amberSpill=vec3(1.68,.79,.31);
-            float lateral=abs(sin(p.x*8.2+p.z*4.3));
-            float groundGlint=pavement*warmth*smoothstep(.5,.93,lateral)*.14;
-            warmth+=cloister*.96+.53*poolLight(p-vec3(32.9,1.62,91.4));
- if(p.x < -21.){
-   warmth+=1.4*poolLight((p-vec3(-25.,1.,80.8))*vec3(.68,.75,.8))
-   +.65*poolLight((p-vec3(-25.,1.,76.1))*vec3(.6,1.,1.))
-   +.67*poolLight((p-vec3(-25.,1.,86.6))*vec3(.55,1.,1.));
- }
- if(p.x < -28. && p.z>43.){
-  warmth+=.98*poolLight((p-vec3(-34.,2.2,50.))*vec3(.72,.75,.62))
-    +.78*poolLight(p-vec3(-39.,4.4,111.))+.93*poolLight(p-vec3(-30.,3.4,111.3));
- }
- if(p.x>40.) warmth+=poolLight((p-vec3(51.6,2.35,20.5))*vec3(.72,.78,.65))
-  +poolLight(p-vec3(57.9,1.38,76.3))+poolLight(p-vec3(60.,1.38,18.03));
- if(p.z<0.) warmth+=poolLight(p-vec3(-12.,1.38,-1.67))+.85*poolLight(p-vec3(-30.,2.39,-16.3));
- if(p.y>14.) warmth+=poolLight(vec3(abs(p.x-39.)-2.31,p.y-17.16,p.z-129.26));
-            float inNave=nave(p);
-            float altarFlames = poolLight(p-vec3(-.96,1.44,87.31))+poolLight(p-vec3(.96,1.44,87.31));
-            float votive = poolLight(p-vec3(-3.17,1.34,76.12));
-            float flicker=.96+.04*sin(clock*8.8)+.025*sin(clock*14.1);
-            float localFlames=(altarFlames*.71+votive*.88)*flicker;
-            warmth=mix(warmth,localFlames,inNave);
-            groundGlint*=1.-inNave;
-vec3 daylight=vec3(.52,.53,.65)+vec3(.28,.27,.25)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
-vec3 result=color*mix(daylight*mix(1.,.43,inNave)+(warmth+groundGlint)*amberSpill,vec3(1.),glow);
+vec3 p=P;
+float inNave=nave(p);
+float warmth=0.;
+for(int i=0;i<12;i++){
+  vec4 source=lamps[i];
+  if(source.w>0.){
+    vec3 delta=source.xyz-p;
+    float d2=dot(delta,delta);
+    float facing=.46+.54*max(0.,dot(normal,delta)*inversesqrt(d2+.04));
+    float falloff=exp2(-.47*d2/max(.32,source.w));
+    warmth+=source.w*falloff*facing;
+  }
+}
+float flicker=1.+.035*sin(clock*8.8+p.x*.74)+.024*sin(clock*13.7+p.z*.63);
+warmth=1.65*(1.-exp(-warmth*.94))*flicker;
+float groundGlint=.12*abs(normal.y)*smoothstep(.48,.95,abs(sin(p.x*8.2+p.z*4.3)));
+vec3 amberSpill=vec3(1.87,.94,.38)*(1.+groundGlint);
+// Retain blue skylight even on back-facing surfaces in the woods.
+vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
+vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.)*flicker,glow);
 if(coords.w<0.){
  // Two advected, differently scaled ripple fields, broken sky and bank reflections.
  vec2 q=p.xz; float bank=abs(2.*coords.x-1.);
@@ -403,10 +412,11 @@ if(coords.w<0.){
  result+=vec3(.32,.36,.39)*smoothstep(.815,.975,n)*(1.-smoothstep(8.,30.,distance(p,eye)));
  // Shade the water beneath the two crossings.
  float shade=min(abs(q.y-36.6)-1.32,abs(q.y-69.)-1.83);
- result*=mix(.41,1.,smoothstep(-.35,1.25,shade+.28*(n-.5)));
+ result*=vec3(.62,.67,.78)*mix(.49,1.,smoothstep(-.35,1.25,shade+.28*(n-.5)));
 }
+result+=warmth*vec3(.16,.072,.023)*step(coords.w,-.1);
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
-gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;
+gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),1.);}`;
 // A stationary blue hour, with two slowly separating layers of cloud.
 const duskVertex=`precision highp float;
 attribute vec3 position;
@@ -425,7 +435,7 @@ float cloud(vec2 p){return texture2D(grain,p).a;}
 void main(){
   vec3 d=normalize(ray);
   float h=max(0.,d.y);
-  vec3 fog=vec3(.259,.278,.357);
+  vec3 fog=vec3(.178,.198,.276);
   vec3 light=normalize(vec3(-.76,.186,.61));
   float a=max(0.,dot(d,light));
   vec3 color=mix(vec3(.52,.487,.535),vec3(.135,.175,.29),smoothstep(.015,.68,h));
@@ -440,6 +450,6 @@ void main(){
   vec3 shade=mix(vec3(.395,.393,.47),vec3(.215,.244,.327),smoothstep(.55,.78,low));
   shade+=vec3(.22,.123,.082)*pow(a,6.)*(1.-smoothstep(.53,.67,low));
   color=mix(color,shade,smoothstep(.508,.663,low)*.91);
-  color=mix(fog,color,smoothstep(.0,.17,h));
+  color=mix(fog,color*vec3(.71,.73,.81),smoothstep(.0,.17,h));
   gl_FragColor=vec4(color,1.);
 }`;

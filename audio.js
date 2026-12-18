@@ -181,6 +181,7 @@ export const audio = {
         waterFilter.Q.value = 0.42;
         water.connect(waterFilter).connect(river).connect(master);
         water.start();
+        var playsLeft=Math.random()<.5?2:3;
         var track=0, phrase=0, silenceUntil=0, bar = 0,
           next = ctx.currentTime + 0.35,
           playing = -1;
@@ -323,9 +324,13 @@ export const audio = {
             next += 3.77 + (phrase % 3 === 2 ? 0.21 : 0);
           }
           if(playing===0 && ++phrase===(pieces[track].bars?.length??chords.length)){
-            silenceUntil=next+=pieces[track].rest;
             phrase=0;
-            track=(track+1)%pieces.length;
+            if(--playsLeft===0){
+              next+=pieces[track].rest;
+              silenceUntil=next;
+              track=(track+1)%pieces.length;
+              playsLeft=Math.random()<.5?2:3;
+            }
           }
           bar++;
         }, 110);
