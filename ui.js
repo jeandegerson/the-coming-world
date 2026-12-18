@@ -86,7 +86,7 @@ async function act(op, id) {
     const old=world.state;
     await request(op, id);
     const s=world.state;
-    if(op==="board" && boat.mine) note(boat.helm?"You steer · forward, reverse and sideways":"Aboard · passenger");
+    if(op==="board" && boat.mine) note(boat.helm?"← → Turn the bow · ↑ Row · ↓ Reverse":"Aboard · passenger");
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
       note(goods.length ? goods.join(" · ") : "Empty chest");

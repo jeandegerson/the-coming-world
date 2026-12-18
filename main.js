@@ -106,6 +106,7 @@ audio.PaintTownMenu();
 audio.PrepareVillageAudio();
 let f,
   pos = V(0, 0, -2.3),
+  lookUntil = 0,
   yaw = 0,
   pitch = 4 * degree,
   facing = 0,
@@ -120,7 +121,7 @@ const pose = () => ({
   z: boat.mine ? boat.z : pos.z,
   yaw: boat.mine ? boat.yaw : facing,
   sleeping: world.state?.sleeping,
-  aboard: !!boat.mine, helm: boat.helm, drive: boat.drive,
+  aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
   item: held(),
   mount: world.state?.mount,
   cast: !!f?.casting,
@@ -144,7 +145,7 @@ function inventory(s) {
   }
   if(boat.mine || sleeping){
     seat=null;blend=0;
-    if(!wasAboard && boat.mine) {yaw=boat.yaw;pitch=.23;releaseInput();}
+    if(!wasAboard && boat.mine) {lookUntil=0;yaw=boat.yaw;pitch=.23;releaseInput();}
     if(!wasSleeping && sleeping) {yaw=Math.atan2(sleeping.bx-sleeping.x,sleeping.bz-sleeping.z);pitch=.54;releaseInput();}
   }
   if (s.mount && mounted!==s.mount) {
@@ -340,6 +341,7 @@ canvas.onpointermove = (e) => {
     ring.firstChild.style.transform =
       "translate(" + stick.x * 35 + "px," + -stick.z * 35 + "px)";
   } else {
+    if(boat.mine) lookUntil=performance.now()+1450;
     yaw += (e.clientX - a.u) * 0.004;
     pitch = Math.max(
       -22 * degree,
@@ -517,6 +519,12 @@ function walk(dt) {
   f.root.rotation.y = facing;
 }
 function view(dt) {
+  if(boat.mine && performance.now()>lookUntil &&
+      !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
+      (Math.abs(boat.spin)>.01 || Math.abs(boat.drive)>.08 ||
+       Math.abs(Math.sin((boat.yaw-yaw)/2))<.21)) {
+    yaw=turn(yaw,boat.yaw,1-Math.exp(-dt*6));
+  }
   let { x, z } = pos,
     inside =
       homes.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||

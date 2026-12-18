@@ -2,7 +2,7 @@ import { V, Joint, Block, Surface, bake } from "./render.js";
 import * as T from "./town.js";
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-export const boat={x:33,z:19,yaw:0,drive:0,crew:[],stamp:-1};
+export const boat={x:33,z:19,yaw:0,drive:0,spin:0,slip:0,crew:[],stamp:-1};
 export function buildBoat(){
   const root=boat.root=Joint(null,"River skiff",V(33,T.waterLevel(19),19));
   const oak=Surface("Oiled oak",[125,77,47],1);
@@ -33,6 +33,8 @@ export function buildBoat(){
     box("Rowlock",s*.8,.47,0,.11,.18,.11,T.iron);
   }
   for(let k=-1;k<=1;k++)box("Thwart",0,.467,k*1.06,k?1.29:1.52,.096,.28,T.timber);
+  box("Painted bow",0,.61,1.96,.52,.072,.29,T.madder);
+  box("Bow cap",0,.664,2.14,.4,.052,.13,T.grain);
   bake();
   for(const mesh of root.getChildMeshes()){
     mesh.isPickable=true;
@@ -53,34 +55,79 @@ export function syncBoat(state){
     }
     boat.pilot=b.crew[0]?.id;
     boat.goal=b;
-    boat.drive=0;
+    boat.drive=boat.spin=boat.slip=0;
   }
   boat.stamp=b.stamp;
 }
 
-// Follow the river with forward/reverse thrust. The cross-axis trims the
-// lateral offset. Gradually align with the open span of either bridge.
+// Heading belongs to the helmsman. The river limits hull clearance only.
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const follow = (value,target,rate,dt) =>
+  value + (target-value) * -Math.expm1(-rate*dt);
+const axis = n => Math.sign(n)*clamp((Math.abs(n)-.105)/.895,0,1);
+
+function clearance(z,s,c) {
+  const center=T.RiverCenter(z);
+  const margin=T.riverWidth(z)-1.53;
+  let west=center-margin, east=center+margin;
+  // Sample the beam, shoulders and stems against the changing banks.
+  for(const d of [-2.19,-1.3,0,1.3,2.19]){
+    const at=z+c*d;
+    const bank=T.riverWidth(at)-(.81-.62*(d/2.19)**2)-.32;
+    const mid=T.RiverCenter(at)-s*d;
+    west=Math.max(west,mid-bank);
+    east=Math.min(east,mid+bank);
+  }
+  // Leave room for the stone vault, timber piers, mill and jetty piles.
+  for(const bridge of T.crossings){
+    const outer=Math.max(0,Math.abs(z-bridge.z)-bridge.half-3.15);
+    const gap=1.04+.84*outer;
+    west=Math.max(west,center-gap);
+    east=Math.min(east,center+gap);
+  }
+  const dock=33.42-Math.max(0,2.28*Math.abs(s)-1.39)
+    +Math.max(0,Math.abs(z-19)-3.58)*1.16;
+  const wheel=center+margin-1.55*clamp((6-Math.abs(z-93.15))*.5,0,1);
+  return [west,Math.min(east,dock,wheel)];
+}
+
 export function row(x,z,dt){
   const b=boat;
-  const thrust=Math.abs(z)>.09 ? clamp(z,-1,1)*4.2:0;
-  b.drive+=(thrust-b.drive)*(1-Math.exp(-dt*5));
-  if(Math.abs(b.drive)<.015)b.drive=0;
-  const offset=b.x-T.RiverCenter(b.z);
-  const next=clamp(b.z+b.drive*dt,-1554,1518);
-  const cx=T.RiverCenter(next);
-  let limit=T.riverWidth(next)-2.02;
-  for(const bridge of T.crossings)
-    limit=Math.min(limit,.69+Math.max(0,Math.abs(next-bridge.z)-bridge.half-3.4)*.67);
-  let east=limit;
-  if(Math.abs(next-93.15)<5)east-=1.3;
-  // Ease away from the jetty before its piles enter the bow's reach.
-  const dock=33.12+Math.max(0,Math.abs(next-19)-3.8)*.81;
-  east=Math.min(east,dock-cx);
-  const side=Math.abs(x)>.12 ? x*dt*2.65:0;
-  b.x=cx+clamp(offset+side,-limit,east);
-  b.z=next;
-  const heading=Math.atan2(T.RiverCenter(next+1)-T.RiverCenter(next-1),2);
-  b.yaw+=(heading-b.yaw)*Math.min(1,dt*5);
+  const helm=axis(x), power=axis(z);
+  const steering=helm*(.6+.4*Math.abs(helm));
+  // Opposing strokes allow a pivot even at rest. Backing water brakes
+  // faster than coasting. Small substeps keep turns consistent on mobile.
+  const steps=Math.ceil(dt*90);
+  for(let i=0;i<steps;i++){
+    const h=dt/steps;
+    const rate=1.68-.032*b.drive*b.drive;
+    b.spin=follow(b.spin,steering*rate,helm?6.4:10,h);
+    if(Math.abs(b.spin)<.001)b.spin=0;
+    const delta=b.spin*h;
+    b.yaw=wrap(b.yaw+delta);
+    const s=Math.sin(b.yaw), c=Math.cos(b.yaw);
+    const target=power*(power<0?2.15:4.2)*(1-.26*Math.abs(steering));
+    const drag=!power?1.47:power*b.drive<0?3.9:2.1;
+    // Retain momentum across a turn, with more drag across the keel.
+    const forward=b.drive*Math.cos(delta)+b.slip*Math.sin(delta);
+    b.slip=(b.slip*Math.cos(delta)-b.drive*Math.sin(delta))*Math.exp(-5.1*h);
+    b.drive=follow(forward,target,drag,h);
+    if(Math.abs(b.drive)<.008 && !power)b.drive=0;
+    if(Math.abs(b.slip)<.004)b.slip=0;
+    const vx=s*b.drive+c*b.slip, vz=c*b.drive-s*b.slip;
+    const next=clamp(b.z+vz*h,-1554,1518);
+    const [west,east]=clearance(next,s,c);
+    const nx=clamp(b.x+vx*h,west,east);
+    // Absorb the blocked component, leaving the boat free to turn or back off.
+    if(Math.abs(nx-b.x-vx*h)>1e-7 || Math.abs(next-b.z-vz*h)>1e-7){
+      const dx=vx>0?clamp((nx-b.x)/h,0,vx):clamp((nx-b.x)/h,vx,0);
+      const dz=(next-b.z)/h;
+      b.drive=dx*s+dz*c;
+      b.slip=dx*c-dz*s;
+    }
+    b.x=nx;
+    b.z=next;
+  }
 }
 export function afloat(dt,now,peers,local){
   const b=boat;
@@ -91,7 +138,8 @@ export function afloat(dt,now,peers,local){
       const k=1-Math.exp(-dt*15);
       b.x+=(goal.x-b.x)*k;
       b.z+=(goal.z-b.z)*k;
-      b.yaw+=(goal.yaw-b.yaw)*k;
+      b.yaw=wrap(b.yaw+wrap(goal.yaw-b.yaw)*k);
+      b.spin=goal.spin||0;
       b.drive=goal.drive||0;
     }
   }
@@ -99,10 +147,11 @@ export function afloat(dt,now,peers,local){
   const y=T.waterLevel(b.z)+wave;
   b.root.position.set(b.x,y,b.z);
   b.root.rotation.set(.014*Math.cos(t*1.64),b.yaw,.017*Math.sin(t*1.39));
-  const weight=Math.min(1,Math.abs(b.drive)/3);
+  const weight=Math.min(1,Math.abs(b.drive)/3+Math.abs(b.spin)*.6);
+  const stroke=side=>clamp(b.drive/3-side*b.spin*.69,-1,1);
   for(const side of [-1,1]){
     const oar=b[side];
-    oar.rotation.y=side*(1.36*(1-weight)+weight*Math.sin(t*3.7)*.62*Math.sign(b.drive));
+    oar.rotation.y=side*(1.36*(1-weight)+stroke(side)*Math.sin(t*3.7)*.62);
     oar.rotation.z=-side*weight*(.25+.154*Math.cos(t*3.7));
   }
   for(const a of b.crew){
@@ -113,7 +162,8 @@ export function afloat(dt,now,peers,local){
     f.root.rotation.y=b.yaw;
     if(a.sit)T.PoseSeated(f,.392);
     if(a===b.crew[0]){
-      f.leftArm.rotation.x=f.rightArm.rotation.x=-.9+weight*.32*Math.sin(t*3.7);
+      f.leftArm.rotation.x=-.9+stroke(-1)*.32*Math.sin(t*3.7);
+      f.rightArm.rotation.x=-.9+stroke(1)*.32*Math.sin(t*3.7);
       f.body.rotation.x=.08+weight*.12*Math.sin(t*3.7);
     }
   }

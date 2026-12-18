@@ -79,7 +79,8 @@ export async function connect(current, callbacks) {
       if (!["rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
-      if(!Number.isFinite(p.drive)) p.drive=0;
+      if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
+      if(!Number.isFinite(p.spin) || Math.abs(p.spin)>2) p.spin=0;
       peer.samples.push(p);
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();

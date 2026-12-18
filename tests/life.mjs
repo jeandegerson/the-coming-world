@@ -42,22 +42,79 @@ R.bake();
 const peers=new Map(crew.map(p=>[p.id,{f:actors[p.slot]}]));
 const ashore=land(p=>T.canExplore(p)&&!hits(p));
 assert(ashore && ashore[0]>=35.1);
+function reset(z=50,yaw=0){
+  Object.assign(boat,{x:T.RiverCenter(z),z,yaw,drive:0,slip:0,spin:0});
+}
+function steer(x,z,seconds,fps=60){
+  for(let i=0;i<Math.round(seconds*fps);i++)row(x,z,1/fps);
+}
+const angle=d=>Math.atan2(Math.sin(d),Math.cos(d));
 for(const sign of [1,-1]){
- Object.assign(boat,{x:33,z:19,yaw:0,drive:0});
- for(let i=0;i<7800;i++){
-   const before=boat.z;
-   row(Math.sin(i*.017),sign,.05);
-   assert(Math.abs(boat.z-before)<.22);
-   const {x,z,yaw}=boat;
-   const center=T.RiverCenter(z);
-   assert(T.channelDepth(x,z)>.65,JSON.stringify([x,z]));
-   if(Math.abs(z-19)<3.3)assert(x<33.55);
-   for(const b of T.crossings)if(Math.abs(z-b.z)<b.half+3)assert(Math.abs(x-center)<1);
-   if(i%10===0) {
-    afloat(.05,i*50,peers,actors[0]);
-    for(const f of actors)assert(Math.abs(f.root.position.y-T.waterLevel(z))<.21);
-   }
- }
- assert.equal(boat.z,sign>0?1518:-1554);
+  reset();
+  steer(sign,0,1);
+  assert(Math.abs(boat.yaw-sign*1.42)<.04);
+  assert.equal(boat.x,T.RiverCenter(50));
+  assert.equal(boat.z,50);
+  steer(0,0,1);
+  const heading=boat.yaw;
+  steer(0,1,.8);
+  assert((boat.x-T.RiverCenter(50))*sign>1.6);
+  assert(Math.abs(angle(boat.yaw-heading))<.001);
+  const max=boat.drive;
+  steer(0,0,.25);
+  assert(boat.drive>0 && boat.drive<max);
+  steer(0,-1,1);
+  assert(boat.drive<0);
+  reset();
+  steer(sign,0,1.95);
+  steer(0,1,1);
+  assert(boat.z<48,"Full turn must reverse travel direction");
+}
+reset();
+steer(.04,.05,5);
+assert.equal(boat.spin,0);
+assert.equal(boat.drive,0);
+const runs=[20,30,60,120].map(fps=>{
+  reset();
+  steer(.55,.84,1.8,fps);
+  steer(0,0,.5,fps);
+  return [boat.x,boat.z,boat.yaw];
+});
+for(const result of runs)result.forEach((n,i)=>assert(Math.abs(n-runs[0][i])<.035));
+reset(50,Math.PI/2);
+steer(0,1,4);
+assert(boat.drive<.08);
+const bank=boat.x;
+steer(0,-1,1);
+assert(boat.x<bank-1);
+reset(50,Math.PI-.03);
+boat.helm=false;
+peers.get("0").afloat={x:boat.x,z:boat.z,yaw:-Math.PI+.03};
+afloat(.04,1000,peers,actors[0]);
+assert(Math.abs(boat.yaw)>3.10,"Passenger took the long way around the angle seam");
+boat.helm=true;
+console.log("Pivots, coasting, reversal, bank recovery, passenger turns and 20–120 fps steering passed");
+// A test helmsman steers toward a point ahead. No automatic course in the game.
+for(const sign of [1,-1]){
+  reset(19,sign===1?0:Math.PI);
+  boat.x=33;
+  for(let i=0;i<12000;i++){
+    const before=boat.z;
+    const target=Math.atan2(T.RiverCenter(before+sign*4)-boat.x,sign*4);
+    const err=angle(target-boat.yaw);
+    row(Math.sign(err)*Math.min(1,.108+Math.abs(err)*2.7),1,.05);
+    assert(Math.abs(boat.z-before)<.22);
+    const {x,z,yaw}=boat;
+    assert(Math.abs(yaw)<=Math.PI);
+    assert(T.channelDepth(x,z)>.65,JSON.stringify([x,z]));
+    if(Math.abs(z-19)<3.3)assert(x<33.55);
+    for(const b of T.crossings)if(Math.abs(z-b.z)<b.half+3)assert(Math.abs(x-T.RiverCenter(z))<1.15);
+    if(i%10===0) {
+      afloat(.05,i*50,peers,actors[0]);
+      for(const f of actors)assert(Math.abs(f.root.position.y-T.waterLevel(z))<.21);
+    }
+    if(z===(sign>0?1518:-1554))break;
+  }
+  assert.equal(boat.z,sign>0?1518:-1554);
 }
 console.log("Jetty, seated and standing passengers, both spans and 3 km river course passed");
