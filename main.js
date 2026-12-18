@@ -3,7 +3,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { V, solids, bake, sheltered, renderer, degree, targets } from "./render.js";
+import { V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request } from "./network.js";
 import {
   actors,
@@ -549,7 +549,8 @@ function walk(dt) {
       let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(
         (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
       );
-      audio.VillageFootstep(
+      if(mounted)audio.cue("hoof");
+      else audio.VillageFootstep(
         (pos.y > 0 && pos.x < -20 && pos.x > -22.3 && pos.z < 25) ||
           ground?.name === "Floorboard"
           ? 2
@@ -628,17 +629,17 @@ function view(dt) {
   camera.position = pivot.add(back.scale(boom));
   camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw, 0);
   f.root.setEnabled(!!sleeping || boom > (seat ? 0.44 : 1.1));
+  const dry=sheltered(x,pos.y+.5,z);
+  const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
+  audio.surroundings(pos,dry,flow,acousticSources,
+    boat.mine ? Math.abs(boat.drive)/3+Math.abs(boat.spin)*.6 : 0,Math.sin(world.now()*.0037));
   audio.VillageSoundscape(
     Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
       ? 1
       : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
         ? 2
         : 0,
-    Math.max(
-      0,
-      1 - Math.max(0, Math.abs(x - T.RiverCenter(z)) - T.riverWidth(z) + 1) / 7,
-    ),
-    sheltered(x,pos.y+.5,z),
+    flow,dry,
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;

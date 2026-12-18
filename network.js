@@ -96,7 +96,7 @@ export async function connect(current, callbacks) {
         (!peer.spoke || performance.now() - peer.spoke > 1200)
       ) {
         peer.spoke = performance.now();
-        events.speech(p.id, p.text.slice(0, 160));
+        events.speech(p.id, p.text.slice(0, 160),Math.hypot(a.x-b.x,a.z-b.z));
       }
     })
     .on("broadcast", { event: "changed" }, () => {
@@ -175,7 +175,7 @@ export function request(op, target) {
     return Promise.resolve();
   }
   queue = queue
-    .then(() => rpc(op, target))
+    .then(async () => {await rpc(op, target);return true;})
     .catch(async (e) => {
       events.note(e.message?.slice(0, 72) || "Connection interrupted");
       if (op !== "read") await rpc("read").catch(() => {});

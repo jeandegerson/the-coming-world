@@ -23,3 +23,28 @@ assert.equal(starts[0][1],starts[3][1]);
 console.log(repeats,"plays of each piece with silence between pieces passed");
 for(const dry of [false,true,true,false]) audio.VillageSoundscape(0,0,dry);
 assert.deepEqual(targets.filter(([,d])=>d===.035||d===.42),[[.007,.42],[0,.035],[.007,.42]]);
+// Exercise voice timing and the limit on simultaneous chat without speakers.
+const stops=[];
+const voiceNode=()=>{
+  const n=node();
+  for(const p of [n.gain,n.frequency])Object.assign(p,{
+    linearRampToValueAtTime(v,t){assert(Number.isFinite(v+t));},
+    cancelScheduledValues(){}
+  });
+  n.stop=t=>stops.push(t);
+  return n;
+};
+const scene={master:{},context:{state:"running",currentTime:0,createGain:voiceNode,
+  createBiquadFilter:voiceNode,createOscillator:voiceNode}};
+audio.chat("a"," ",0,scene);
+audio.chat("b","hi",9,scene);
+assert.equal(stops.length,0);
+for(const len of [2,20,60])audio.chat(len,"x".repeat(len),1,scene);
+assert(stops[0]<.4 && stops[1]>1 && stops[1]<2 && stops[2]>3);
+audio.chat(160,"x".repeat(160),0,scene);
+assert.equal(scene.speakers.size,3);
+assert(!scene.speakers.has(2) && stops.at(-1)>8 && stops.at(-1)<9);
+audio.chat(160,"hi",0,scene);
+assert.equal(scene.speakers.size,3);
+assert(stops.at(-1)<.4);
+console.log("Chat duration, range, replacement and overlap limits passed");

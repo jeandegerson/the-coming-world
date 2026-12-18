@@ -238,7 +238,13 @@ function drizzle(scene){
     mesh.updateVerticesData("position",data,false);
   };
 }
-const lamps=[];
+const lamps=[],forestCells=new Set();
+export function acousticSources(pos){
+  let heat=0;
+  for(const l of lamps)if(l.name==="Embers" || l.name==="Coals")
+    heat=Math.max(heat,1-Vec.Distance(pos,l.p)/5);
+  return {heat,trees:forestCells.has(roofKey(pos.x,pos.z))};
+}
 function registerLamp(name,p){
   const power={Flame:.78,Embers:1.65,Coals:1.55,Torch:1.55,Sconce:1.15,
     "Lantern glass":1.28,"Glazed lamp":1.28,"Amber glass":.91,Lamp:1.1,Pendant:1.2}[name];
@@ -276,6 +282,7 @@ export function bake() {
   let groups = new Map();
   for (let o of pending) {
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
+    if(name==="Forest trunk")forestCells.add(roofKey(p.x,p.z));
     if(!parent)addRoof(name,p,s,o.rotation);
     if(m.Glow && !parent)registerLamp(name,p);
     let key = action
@@ -360,7 +367,7 @@ export function bake() {
 }
 export function renderer(s) {
   scene = s;
-  roofs.clear();
+  roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=null;
   mat = new B.ShaderMaterial(
     "Town dusk",

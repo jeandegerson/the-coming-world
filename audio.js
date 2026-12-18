@@ -55,9 +55,87 @@ export function pianoBar(track,index,play){
   return length;
 }
 const Module = {};
+// Filtered grains of the existing noise buffer. Each tuple gives frequency,
+// peak gain, duration, delay, resonance and optional final frequency.
+const cues={
+  cloth:[[740,.026,.29],[1270,.017,.19,.11]],
+  bag:[[620,.033,.21],[1830,.023,.095,.12]],
+  wood:[[184,.086,.15,0,4],[510,.029,.08,.016]],
+  open:[[1540,.044,.06],[345,.051,.49,.045,11,545]],
+  close:[[450,.045,.34,0,9,259],[165,.097,.18,.27,3],[1180,.042,.07,.31]],
+  coins:[[2950,.071,.15,0,32],[3840,.061,.21,.07,38]],
+  saddle:[[280,.066,.29,0,6,400],[1640,.024,.21,.12]],
+  hoof:[[210,.104,.104,0,3],[800,.034,.073,.021]],
+  cast:[[1450,.027,.34,0,1,480],[2060,.043,.125,.39],[730,.038,.13,.44]],
+  splash:[[570,.049,.26,0,1,1280],[1960,.026,.19,.07],[890,.026,.18,.23]],
+  oar:[[275,.037,.24,0,5,370],[610,.034,.53,.13,1,1430],[1740,.017,.32,.34]],
+  leaves:[[1250,.011,1.56,0,.7,750],[2050,.006,1.1,.42]],
+  embers:[[1120,.032,.071],[2670,.021,.052,.095],[460,.021,.31]],
+  drip:[[1710,.051,.105,0,17,2450],[880,.037,.14,.045,10]],
+};
+const actions={buy:"coins",rod:"coins",hold:"bag",pickup:"bag",stow:"bag",drop:"wood",
+  sleep:"cloth",wake:"cloth",sitboat:"wood",standboat:"wood",board:"wood",leave:"splash",
+  mount:"saddle",dismount:"saddle",lead:"saddle",release:"saddle",uncast:"splash",
+  fish:"splash",cross:"oar",read:"open"};
 export const audio = {
+  chat(id,text,distance=0,scene=Module.villageAudio){
+    if(!scene || scene.context.state!=="running" || !(distance>=0 && distance<9))return;
+    const length=Array.from(text.slice(0,160).trim().replace(/\s+/g," ")).length;
+    if(!length)return;
+    let voice=0;
+    for(const c of String(id))voice=(31*voice+c.charCodeAt(0))%92;
+    const active=scene.speakers??=new Map();
+    const old=active.get(id) || (active.size>=3 && active.values().next().value);
+    if(old)old.fade();
+    const line=this.murmur(voice,distance,0,scene,length);
+    active.set(id,line);
+    line.done=()=>{if(active.get(id)===line)active.delete(id);};
+  },
+  cue(name,level=1,scene=Module.villageAudio){
+    if(!scene || scene.context.state!=="running" || level<=0)return;
+    const profile=cues[actions[name]||name];
+    if(!profile)return;
+    const ctx=scene.context,t=ctx.currentTime;
+    const last=scene.lastCue??=new Map();
+    if(t-(last.get(name)??-1)<.105)return;
+    last.set(name,t);
+    if(!["leaves","embers","drip","oar"].includes(name))level*=1.85;
+    const pitch=.92+.16*Math.random();
+    for(const [hz,peak,len,delay=0,q=1,end] of profile){
+      const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),at=t+delay;
+      src.buffer=scene.noise;
+      f.type="bandpass";
+      f.Q.value=q;
+      f.frequency.setValueAtTime(hz*pitch,at);
+      if(end)f.frequency.exponentialRampToValueAtTime(end*pitch,at+len);
+      g.gain.setValueAtTime(.00001,at);
+      g.gain.linearRampToValueAtTime(peak*level,at+(len>1 ? .45 : Math.min(.07,len*.14)));
+      g.gain.exponentialRampToValueAtTime(.00001,at+len);
+      src.connect(f).connect(g).connect(scene.master);
+      src.start(at,Math.random()*(2.95-len),len+.01);
+    }
+  },
+  surroundings(pos,dry,flow,local,rowing,phase){
+    const scene=Module.villageAudio;
+    if(!scene || scene.context.state!=="running")return;
+    const t=scene.context.currentTime;
+    if(rowing>.1 && phase>0 && scene.phase<=0)this.cue("oar",Math.min(1,rowing));
+    scene.phase=phase;
+    if(t<(scene.nextDetail??2))return;
+    const {heat,trees}=local(pos);
+    scene.nextDetail=t+5+Math.random()*10;
+    if(scene.speakers?.size)return;
+    if(heat>.08){
+      this.cue("embers",heat);
+      scene.nextDetail=t+1.6+Math.random()*4;
+    }else if(!dry){
+      if(flow>.35 && Math.random()<.55)this.cue("drip",flow);
+      else if(trees)this.cue("leaves");
+    }
+  },
+
   // Soft voiced fragments. Sweep two vowel resonances without phonemes or words.
-  murmur(voice, distance, delay=0, scene=Module.villageAudio){
+  murmur(voice, distance, delay=0, scene=Module.villageAudio,length=0){
     if(!scene || scene.context.state!=="running" || distance>=9) return;
     const ctx=scene.context, start=ctx.currentTime+.025+delay;
     const source=ctx.createOscillator(), envelope=ctx.createGain();
@@ -73,11 +151,20 @@ export const audio = {
       return f;
     });
     envelope.connect(scene.master);
-    const gain=.14*(1-distance/9)**2;
+    const gain=(length ? .12 : .14)*(1-distance/9)**2;
     let t=start;
     envelope.gain.setValueAtTime(0,t);
-    for(let i=0,n=3+Math.floor(Math.random()*4);i<n;i++){
-      const span=.105+Math.random()*.141;
+    const n=length?Math.ceil((.19+length*.046)/.17):3+Math.floor(Math.random()*4);
+    const beat=(.19+length*.046)/n;
+    source.frequency.setValueAtTime(base,start);
+    const offset=j=>j===0 || j===n ? 0 : .017*Math.sin(j*2.1+voice);
+    for(let i=0;i<n;i++){
+      if(length && i && i%8===0){
+        envelope.gain.linearRampToValueAtTime(0,t+.03);
+        t+=.16;
+        envelope.gain.setValueAtTime(0,t);
+      }
+      const span=length ? beat+offset(i+1)-offset(i) : .105+Math.random()*.141;
       source.frequency.linearRampToValueAtTime(base*(.94+.2*Math.random()-.1*i/n),t+.055);
       filters[0].frequency.linearRampToValueAtTime(245+Math.random()*290,t+.064);
       filters[1].frequency.linearRampToValueAtTime(790+Math.random()*530,t+.075);
@@ -87,7 +174,15 @@ export const audio = {
     }
     source.start(start);
     source.stop(t+.025);
-    source.onended=()=>{source.disconnect();filters.forEach(f=>f.disconnect());envelope.disconnect();};
+    const line={fade(){
+      const now=ctx.currentTime;
+      envelope.gain.cancelScheduledValues(now);
+      envelope.gain.setTargetAtTime(0,now,.009);
+      source.stop(now+.045);
+      line.done?.();
+    }};
+    source.onended=()=>{source.disconnect();filters.forEach(f=>f.disconnect());envelope.disconnect();line.done?.();};
+    return line;
   },
   PrepareVillageAudio: function () {
     if (Module["villageAudioPrepared"]) return;

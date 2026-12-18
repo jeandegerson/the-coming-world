@@ -1,3 +1,4 @@
+import {audio} from "./audio.js";
 import {homes} from "./life.js";
 import {boat} from "./skiff.js";
 import { activity } from "./outdoors.js";
@@ -84,8 +85,12 @@ async function act(op, id) {
   $("actions").textContent = "Updating…";
   try {
     const old=world.state;
-    await request(op, id);
+    const ok=await request(op, id);
     const s=world.state;
+    if(ok && (op==="read" ? !!s.chest :
+      op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
+      op==="fish" ? s.bag.length>old.bag.length :
+      s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if((op==="buy" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
     if(op==="board" && boat.mine) note(boat.helm?"← → Turn the bow · ↑ Row · ↓ Reverse":"Aboard · passenger");
     if(op==="read" && s.chest) {
@@ -197,6 +202,7 @@ export function draw() {
     button(bar, "Sit down", () => {
       choice = null;
       sit(a);
+      if(currentSeat())audio.cue("wood",.65);
       draw();
     });
   if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
@@ -228,6 +234,7 @@ export function draw() {
   if (currentSeat() && !a)
     button(bar, "Stand", () => {
       stand();
+      audio.cue("cloth");
       draw();
     });
 }
@@ -270,7 +277,8 @@ function bag() {
   }
 }
 export const bubbles = new Map();
-export function speech(id, text) {
+export function speech(id, text, distance=0) {
+  audio.chat(id,text,distance);
   let line = document.createElement("div"),
     el = document.createElement("div");
   line.textContent = (id===world.state.id?"You · ":"")+text;
@@ -339,6 +347,7 @@ export function ui(opts) {
   ({ sit, stand, currentSeat } = opts);
   $("bag").innerHTML = icon("bag");
   $("bag").onclick = () => {
+    audio.cue("bag",.7);
     $("message").blur();
     lastBag = null;
     $("items").hidden = !$("items").hidden;
