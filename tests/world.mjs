@@ -8,6 +8,8 @@ const T = await import("../town.js"),
 let scene = new B.Scene(new B.NullEngine());
 R.renderer(scene);
 T.town();
+const O = await import('../outdoors.js');
+O.stable();
 R.bake();
 // Follow each bend of the west loop at less than one walking step.
 const passage = [
@@ -186,7 +188,7 @@ assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
 assert.equal(T.seats.length, 22);
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
-assert.equal(T.merchants.length, 4);
+assert.equal(T.merchants.length, 5);
 assert.equal(T.residents.length, 3);
 assert.ok(!T.InRiver(R.V(T.RiverCenter(36.6), 0, 36.6)));
 assert.ok(T.InRiver(R.V(T.RiverCenter(78), 0, 78)));
@@ -301,6 +303,56 @@ for (const sku of ["cheese", "apples", "bread", "ale"]) {
 }
 audio.VillageMouthSound = original;
 console.log("food and drink motion, contact, sound timing and release passed");
+// The horses must fit through the open side of each stall and out to market.
+assert.equal(O.horses.length,3);
+for(const h of O.horses) {
+  const z=h.root.position.z;
+  for(let x=14;x>10;x-=.1) checkRide(x,z);
+  for(let t=z;t<32;t+=.1) checkRide(10,t);
+}
+function checkRide(x,z) {
+  const hit=R.solids.find(({p,h})=>Math.abs(p.x-x)<h.x+.5 &&
+    Math.abs(p.z-z)<h.z+.5 && p.y+h.y>.24 && p.y-h.y<2.72);
+  assert(!hit,JSON.stringify([x,z,hit?.name]));
+}
+const camera=new B.FreeCamera("Selection",R.V(),scene);
+for(const [x,z,eye,expected] of [
+  [14,15.4,R.V(11.4,1.8,15.4),{horse:"Ash"}],
+  [46.4,18.5,R.V(44,1.74,19),{fisher:true}]
+]) {
+  camera.position=eye;
+  camera.setTarget(R.V(x,1.16,z));
+  scene.render();
+  const hit=scene.pick(256,128,m=>m.isPickable && !!m.metadata);
+  assert.deepEqual(hit.pickedMesh?.metadata,expected);
+}
+const rider=A.traveler("8ab8392");
+for(let i=0;i<65;i++){
+  rider.root.position=R.V(14-i*.06,0,15.4);
+  rider.root.rotation.y=-Math.PI/2;
+  T.Animate(rider,1);
+  A.hold(rider,null,null,i*16,false);
+  O.ride({mount:"Ash"},new Map(),rider,.016,i*16);
+  assert(rider.body.position.y>1.5);
+  assert(O.horses[1].root.position.equals(rider.root.position));
+}
+for(const sku of ["fish","rod"]) {
+  rider.root.position=R.V(36,0,19);
+  rider.casting=true;
+  T.Time.deltaTime=.02;
+  for(let i=0;i<65;i++){
+    T.Animate(rider,0);
+    A.hold(rider,{sku,id:sku,remaining:1},null,i*20,false);
+  }
+  scene.render();
+  assert(!rider.failedAction);
+  if(sku==="rod"){
+    const cork=rider.prop.float.getAbsolutePosition();
+    assert(Math.abs(cork.y-T.waterLevel(19))<.06);
+    assert(T.channelDepth(cork.x,cork.z)>0);
+  }
+}
+console.log("Stable access, picking, riding, fishing rod and trout passed");
 scene.dispose();
 
 // Web Audio exposes Q as a read-only AudioParam. Only Q.value is writable.

@@ -102,11 +102,12 @@ export function actors(dt, now) {
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
     T.Animate(f, clamp(Vec.Distance(prev, r.position) / dt / 2.25));
     if (p.seat) T.PoseSeated(f, p.seat);
+    f.casting = !!p.cast;
     hold(f, p.item, p.started, now, false);
   }
 }
 export function portion(item, started, now) {
-  return item.sku === "gold"
+  return ["fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -116,7 +117,28 @@ export function portion(item, started, now) {
 export function prop(item, parent, p, fraction) {
   let root = Joint(parent, item.sku, p),
     sku = item.sku;
-  if (sku === "ale") {
+  if (sku === "rod") {
+    Form(root,"Hazel",T.grain,[-.23,.018,.018],[.28,.016,.016],[2.45,.006,.006]);
+    Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
+    for (const y of [.18,1.15,2.39])
+      Form(root,"Binding",T.iron,[y,.018,.018],[y+.034,.018,.018]);
+    if (!parent) root.rotation.x=Math.PI/2;
+    else {
+      root.line=Joint(root,"Fishing line",V(0,2.45,0));
+      Block("Thread",V(0,.5,0),V(.007,1,.007),T.linen,false,root.line);
+      root.float=Joint(root,"Float",V());
+      Oval("Cork",root.float,V(),V(.084,.13,.084),T.madder);
+      root.line.setEnabled(false);
+      root.float.setEnabled(false);
+    }
+  } else if (sku === "fish") {
+    Oval("Trout",root,V(),V(.094,.164,.38),T.sage);
+    Oval("Belly",root,V(0,-.034,.01),V(.088,.107,.31),T.linen);
+    for (const side of [-1,1]) {
+      Oval("Tail",root,V(0,side*.04,-.205),V(.034,.072,.137),T.madder).rotation.x=side*.52;
+      Oval("Eye",root,V(.033*side,.019,.127),V(.019,.021,.021),T.iron);
+    }
+  } else if (sku === "ale") {
     Form(
       root,
       "Tankard",
@@ -249,6 +271,32 @@ function animateItem(f, item, start, now, local) {
       );
       f.head.rotation.x = f.lastNod * weight;
     }
+    return;
+  }
+  if (item.sku==="rod" || item.sku==="fish") {
+    const rod=item.sku==="rod", cast=rod && f.casting;
+    f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
+    const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;
+    const palm=V(.28,.16+.12*k,.27+.11*k);
+    const inverse=Q.Inverse(reachPalm(f,palm));
+    const prop=f.prop;
+    prop.position=V(0,-.308,0);
+    prop.rotationQuaternion=inverse.multiply(Q.FromEulerVector(V(angle,0,0)));
+    if (rod) {
+      prop.line.setEnabled(k>.98);
+      prop.float.setEnabled(k>.98);
+      if (k>.98) {
+        // Express the water surface and rod tip in the hand's coordinate system.
+        const p=f.root.position;
+        const y=T.waterLevel(p.z)-p.y-f.body.position.y-palm.y+.03*Math.sin(now*.004);
+        const cork=rotate(V(0,y,3.88),Q.FromEulerVector(V(-angle,0,0)));
+        prop.float.position=cork;
+        const line=cork.subtract(prop.line.position);
+        prop.line.scaling.y=line.length();
+        prop.line.rotationQuaternion=Q.FromUnitVectorsToRef(Vec.Up(),line.normalize(),new Q());
+      }
+    }
+    f.release=0;
     return;
   }
   const drink = item.sku === "ale";

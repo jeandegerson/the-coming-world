@@ -17,6 +17,7 @@ await db.exec(
 await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
+await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -128,4 +129,35 @@ for (const [x, z] of [
 }
 await assert.rejects(act(1, "save", "", 0, 39, 142), /Invalid position/);
 console.log("Valley saves and travel speed guard passed");
+await db.exec("reset role; update tcw.players set stamp=0,gold=20,hand=null,started=null,rev=0");
+const horse=await act(1,"mount","Ash",0,12,15.4);
+assert.equal(horse.mount,"Ash");
+assert.equal(horse.horses.find(h=>h.name==="Ash").rider,horse.id);
+await assert.rejects(act(2,"mount","Ash",0,12,15.4),/unavailable/);
+await assert.rejects(act(2,"mount","Bay",0,0,0),/Move closer/);
+await db.exec("reset role; update tcw.players set stamp=stamp-1000");
+await act(1,"save","",1,9,15.4);
+assert.equal((await act(1,"dismount","",1,9,15.4)).mount,null);
+assert.equal((await act(2,"mount","Ash",0,9,15.4)).mount,"Ash");
+await db.exec("reset role;update tcw.horses set until_ms=0; update tcw.players set stamp=0");
+assert.equal((await act(2)).mount,null);
+await assert.rejects(act(1,"rod","",2,0,1),/Move closer/);
+const shop=await act(1,"rod","",2,45.6,17);
+const rod=shop.bag.find(i=>i.sku==="rod").id;
+assert.equal(shop.bag.find(i=>i.sku==="gold").count,15);
+await assert.rejects(act(1,"cast","",3,45.6,17),/Equip/);
+await act(1,"hold",rod,3,45.6,17);
+await assert.rejects(act(1,"cast","",4,45.6,17),/closer/);
+await assert.rejects(act(1,"start",rod,4,45.6,17),/Inedible/);
+await db.exec("reset role;update tcw.players set stamp=0");
+const cast=await act(1,"cast","",4,36,19);
+assert(cast.bite>=cast.now+12000);
+await assert.rejects(act(1,"fish","",5,36,19),/Cast again/);
+await db.exec("reset role;update tcw.players set bite=bite-30000");
+const caught=await act(1,"fish","",5,36,19);
+assert.equal(caught.bag.filter(i=>i.sku==="fish").length,1);
+await assert.rejects(act(1,"fish","",5,36,19),/Refresh inventory/);
+assert.equal((await act(1,"save","",6,36.5,19)).bite,null);
+assert.equal((await act(1)).bag.filter(i=>i.sku==="fish").length,1);
+console.log("Riding, exclusive mounts, expiry, rod purchase, fishing and persistence passed");
 await db.close();

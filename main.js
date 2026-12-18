@@ -1,6 +1,7 @@
+import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
 import { V, solids, bake, renderer, degree, targets } from "./render.js";
-import { world, connect, publish } from "./network.js";
+import { world, connect, publish, request } from "./network.js";
 import {
   actors,
   traveler,
@@ -116,11 +117,21 @@ const pose = () => ({
   z: pos.z,
   yaw: facing,
   item: held(),
+  mount: world.state?.mount,
+  cast: !!f?.casting,
   started: world.state?.started,
   seat: seat?.height || 0,
 });
 const drops = new Map();
+let mounted=null, landing=null, reeling=false;
 function inventory(s) {
+  if (s.mount && mounted!==s.mount) {
+    pos=V(s.x,T.floorHeight(s.x,s.z),s.z);
+    yaw=facing=s.yaw;
+    seat=null;
+    blend=0;
+  }
+  mounted=s.mount;
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
   for (let [id, root] of drops)
     if (!s.floor.some((i) => i.id === id)) {
@@ -155,7 +166,7 @@ const bounds = T.canExplore;
 function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
-function free(p, walking = false) {
+function free(p, walking = false, riding = mounted) {
   p.y = T.floorHeight(p.x, p.z);
   if (walking && Math.abs(p.y - pos.y) > 0.18) return false;
   return (
@@ -163,15 +174,35 @@ function free(p, walking = false) {
     !(grid.get(key(p.x, p.z)) || []).some(
       (b) =>
         b.p.y + b.h.y > p.y + 0.24 &&
-        b.p.y - b.h.y < p.y + 1.68 &&
-        hits(p, b, 0.257),
+        b.p.y - b.h.y < p.y + (riding ? 2.72 : 1.68) &&
+        hits(p,b,riding ? .5 : .257),
     ) &&
+    !horses.some(h=>h.name!==mounted &&
+      B.Vector3.DistanceSquared(p,h.root.position)<(riding ? 1.25 : .49)) &&
     !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
     ![...world.peers.values()].some(
       (q) => q.f && B.Vector3.DistanceSquared(p, q.f.root.position) < 0.27,
     )
   );
 }
+activity.landing=()=>{
+  for(let i=0;i<16;i++) {
+    const a=facing+Math.PI/2+(i%2)*Math.PI+Math.floor(i/2)*Math.PI/8;
+    const p=pos.add(V(Math.sin(a),0,Math.cos(a)).scale(1.02));
+    if(free(p,false,false) && Math.abs(p.y-pos.y)<.48 &&
+        free(B.Vector3.Lerp(pos,p,.5),false,false)) {
+      landing=p;
+      return true;
+    }
+  }
+  return false;
+};
+activity.stepDown=(ok)=>{
+  if(!ok) { landing=null; return; }
+  pos=landing;
+  landing=null;
+  request("save");
+};
 function stand() {
   if (!seat) return;
   if (startSeat && free(startSeat)) pos = startSeat;
@@ -244,7 +275,7 @@ canvas.onpointerdown = (e) => {
     $("message").blur();
     return;
   }
-  if (!$("items").hidden) {
+  if (!$("items").hidden || (landing && mounted)) {
     choose(null);
     return;
   }
@@ -343,6 +374,7 @@ function pick(x, y) {
     best = r;
     action = a;
   }
+  nearby(test);
   for (let o of targets) if (o.mesh.isEnabled()) test(o.position, o.action);
   for (let o of drops.values()) test(o.position, o.metadata);
   let exact = scene.pick(
@@ -387,11 +419,11 @@ function walk(dt) {
       stick.z +
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
-  if (!$("items").hidden) {
+  if (!$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   let len = Math.hypot(x, z),
-    step = (2.25 * dt) / Math.max(1, len),
+    step = ((mounted ? 5.15 : 2.25) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if (len > 0.09 && seat) stand();
@@ -432,6 +464,21 @@ function walk(dt) {
     }
     T.Animate(f, Math.min(1, delta / dt / 2.25));
   }
+  const state=world.state;
+  const near=held()?.sku==="rod" && pos.z<=1600 &&
+    Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8 &&
+    pos.y-T.waterLevel(pos.z)<1.3 &&
+    !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half);
+  if (activity.near!==near) {
+    activity.near=near;
+    draw();
+  }
+  f.casting=!!state.bite && near && len<=.09 && !seat && !reeling;
+  if (state.bite && !f.casting && !reeling && world.online) {
+    reeling=true;
+    request("uncast").finally(()=>setTimeout(()=>reeling=false,800));
+  }
+  if(f.casting) facing=pos.x<T.RiverCenter(pos.z)?Math.PI/2:-Math.PI/2;
   facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   f.root.position = pos;
   f.root.rotation.y = facing;
@@ -453,13 +500,13 @@ function view(dt) {
     Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
   let r = smooth(room);
   camera.fov = (62 + 16 * r) * degree;
-  let pivot = pos.add(V(0, 1.46 + 0.1 * r - 0.36 * blend, 0)),
+  let pivot = pos.add(V(0, (mounted ? 2.17 : 1.46) + 0.1 * r - 0.36 * blend, 0)),
     back = V(
       -Math.sin(yaw) * Math.cos(pitch),
       Math.sin(pitch),
       -Math.cos(yaw) * Math.cos(pitch),
     );
-  let desired = seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
+  let desired = mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
@@ -491,7 +538,7 @@ function view(dt) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
     b.hidden = true;
     if (!root) continue;
-    let p = project(root.position.add(V(0, 1.87, 0)));
+    let p = project(root.position.add(V(0, (id===world.state.id ? mounted : world.peers.get(id)?.f?.riding) ? 2.76 : 1.87, 0)));
     if (p.z > 0 && p.z < 1) {
       b.hidden = false;
       b.style.top = p.y + "px";
@@ -554,6 +601,7 @@ function frame() {
   actors(dt, now);
   walk(dt);
   hold(f, held(), world.state.started, now, true);
+  ride(world.state,world.peers,f,dt,now);
   view(dt);
   shade((now % 3600000) / 1000, pos);
   publish(performance.now());
@@ -561,6 +609,7 @@ function frame() {
 }
 async function run() {
   T.town();
+  stable();
   bake();
   index();
   $("enter").textContent = "Connecting…";

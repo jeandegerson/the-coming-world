@@ -1,7 +1,10 @@
+import { activity } from "./outdoors.js";
 import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
 const icons = {
+  rod: '<path fill="none" stroke="#ddaf69" stroke-width="4" d="M6 58Q26 8 52 6"/><path fill="none" stroke="#ede2ba" stroke-width="2" d="M52 6V50q-5 13-10 2"/><ellipse cx="52" cy="36" rx="5" ry="8" fill="#be5634"/>',
+  fish: '<path fill="#86a08a" d="M4 16L20 26Q43 6 61 31Q44 57 20 38L4 48Z"/><path fill="#e6d3a3" d="M20 36Q41 42 60 31Q45 54 20 36"/><circle cx="48" cy="28" r="3" fill="#282222"/>',
   bag: '<path fill="#88512b" d="M23 19 16 7Q30 1 47 7L40 19Q71 54 38 58H23Q-5 52 23 19"/><path fill="#be8549" d="M24 21Q-2 55 31 54L35 22Z"/><path stroke="#edb967" stroke-width="4" d="M19 17H44"/><circle cx="32" cy="39" r="9" fill="#80522a" stroke="#dfac57"/><path fill="#ebbf74" d="M32 32 36 39 32 46 28 39Z"/>',
   gold: '<g fill="#e1aa49" stroke="#966329" stroke-width="3"><ellipse cx="24" cy="44" rx="20" ry="9"/><ellipse cx="24" cy="38" rx="20" ry="9"/><ellipse cx="24" cy="32" rx="20" ry="9"/><circle cx="40" cy="29" r="17"/><circle cx="40" cy="29" r="13"/></g><path fill="#fff0a2" d="M40 17 44 28 50 29 44 31 40 41 36 31 30 29 36 28Z"/>',
   bread:
@@ -47,7 +50,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ale: "Ale",
+        rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -78,7 +81,13 @@ async function act(op, id) {
   $("actions").replaceChildren();
   $("actions").textContent = "Updating…";
   try {
+    const old=world.state;
     await request(op, id);
+    const s=world.state;
+    if(op==="rod" && s.bag.length>old.bag.length) note("Fishing rod added to your bag");
+    if(op==="fish" && s.bag.length>old.bag.length) note("River trout caught and stored");
+    if(op==="fish" && s.bite===old.bite) await request("uncast");
+    if(op==="dismount") activity.stepDown(!s.mount);
   } finally {
     busy = false;
     draw();
@@ -106,14 +115,29 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, i?.id, s.started, !!currentSeat()]);
+  const key = JSON.stringify([a, i?.id, s.started, s.mount, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
   }
   lastBar = key;
   bar.replaceChildren();
-  if (a?.sku)
+  if (s.mount) {
+    button(bar,"Dismount",()=> {
+      if (activity.landing()) act("dismount");
+      else note("Find open ground to dismount");
+    });
+    return;
+  }
+  if(a?.horse)
+    button(bar,"Mount "+a.horse,()=>{
+      if(i) return note("Stow your item first");
+      stand();
+      act("mount",a.horse);
+    });
+  else if(a?.fisher)
+    button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
+  else if (a?.sku)
     button(
       bar,
       a.floor
@@ -129,7 +153,10 @@ export function draw() {
     });
   if (a) button(bar, "Cancel", () => choose(null));
   else if (i) {
-    if (i.sku !== "gold") {
+    if (i.sku==="rod") {
+      if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
+      else if(activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
+    } else if (!["gold","fish"].includes(i.sku)) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
       text.id = "timer";
@@ -175,6 +202,7 @@ function counter() {
 function bag() {
   let panel = $("items");
   const key = JSON.stringify([
+    world.state.mount,
     world.state.hand,
     world.state.bag,
     world.state.started,
@@ -185,6 +213,7 @@ function bag() {
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
+    b.disabled=!!world.state.mount;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),
@@ -303,6 +332,8 @@ export function ui(opts) {
   };
   setInterval(() => {
     counter();
+    if (world.state?.bite && !busy && !document.hidden && world.now()>world.state.bite+250)
+      act(world.now()>world.state.bite+60000 ? "uncast":"fish");
     if (
       world.state?.started &&
       !busy &&

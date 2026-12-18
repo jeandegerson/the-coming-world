@@ -76,7 +76,7 @@ export async function connect(current, callbacks) {
         world.peers.set(p.id, peer);
       }
       if (peer.samples.at(-1)?.t >= p.t) return;
-      if (!["gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
+      if (!["rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       peer.samples.push(p);
@@ -163,7 +163,7 @@ async function rpc(op, target = "") {
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if (["drop", "buy", "pickup"].includes(op)) send("changed", {});
+    if (["mount","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 export function request(op, target) {
@@ -182,7 +182,7 @@ export function request(op, target) {
 function checkpoint() {
   let p = pose();
   if (
-    !lastSave ||
+    p.mount || !lastSave ||
     Math.hypot(p.x - lastSave.x, p.z - lastSave.z) > 0.05 ||
     Math.abs(p.yaw - lastSave.yaw) > 0.05
   )
@@ -197,7 +197,7 @@ export function publish(t) {
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
       p.yaw !== lastPose.yaw ||
-      p.seat !== lastPose.seat;
+      p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount;
   if (
     t - lastSend >
     (moving ? 82 : atRest && t - atRest < -1050 ? 100 : 1500)

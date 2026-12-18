@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 const html = readFileSync("index.html", "utf8");
@@ -16,6 +17,7 @@ const files = JSON.parse(
 );
 assert(files.includes("main"));
 for (let name of files) {
+  execFileSync(process.execPath, ["--check", name + ".js"]);
   const source = readFileSync(name + ".js", "utf8");
   for (let [, dep] of source.matchAll(/from\s*["']\.\/(.*?)\.js["']/g))
     assert(files.includes(dep), dep + " missing from release map");

@@ -1957,6 +1957,7 @@ export function CreateFigure(label, wool, identity = 0) {
     );
     if (s < 0) {
       f.leftArm = arm;
+      f.leftElbow = elbow;
       f.leftLeg = hip;
       f.leftKnee = knee;
     } else {
@@ -2112,6 +2113,7 @@ export function Animate(f, amount) {
   f.rightLeg.rotation = rot(-a * 25 - 24 * liftR, 0, 0);
   f.leftKnee.rotation = rot(47 * liftL, 0, 0);
   f.rightKnee.rotation = rot(47 * liftR, 0, 0);
+  if (f.riding) { f.leftElbow.rotation = rot(-16,0,0); f.riding=false; }
   f.leftArm.rotation = rot(-a * 21 + 4, 0, -6);
   f.rightArm.rotation = rot(a * 21 + 4, 0, 6);
   f.cape.rotation = rot(7 * f.stride + 3 * b, 3 * a, -2 * swing);

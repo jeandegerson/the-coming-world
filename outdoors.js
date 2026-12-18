@@ -1,0 +1,144 @@
+import { V, rot, Surface, Block, Joint, Oval, Form, bake } from "./render.js";
+import * as T from "./town.js";
+
+export const horses = [], activity = { near: false };
+let fisherman;
+function selectable(root, action) {
+  root.action = action;
+  for (const mesh of root.getChildMeshes()) {
+    mesh.isPickable = true;
+    mesh.metadata = action;
+  }
+}
+
+export function stable() {
+  const straw = Surface("Oat straw", [163,129,73], 2);
+  Block("Bedding", V(14,.013,15.4), V(5.6,.026,10.8), straw);
+  Block("Rear wall", V(16.9,1.65,15.4), V(.19,3.3,11), T.timber,true);
+  for (let i=0;i<4;i++) {
+    const z = 10 + 3.6*i;
+    for (const x of [11.3,16.8]) {
+      Block("Post", V(x,1.73,z),V(.22,3.46,.22),T.timber,true);
+      Block("Footing", V(x,.22,z),V(.34,.44,.34),T.stone,true);
+    }
+    for (const y of [.47,1,3.33])
+      Block("Rail",V(14,y,z),V(5.6,.16,.14),T.timber,true);
+    if (i===3) break;
+    Block("Hay rack",V(16.45,.48,z+1.8),V(.64,.96,2.2),T.timber,true);
+    Oval("Hay",null,V(16.45,.98,z+1.8),V(.62,.42,2.1),straw);
+    Block("Lintel",V(11.3,3.29,z+1.8),V(.21,.29,3.6),T.timber,true);
+  }
+  for (const side of [-1,1]) {
+    Block("Stable roof",V(14+side*1.61,4,15.4),V(3.6,.17,11.8),T.roof).rotation.z=-side*.394;
+    Block("Eaves",V(14+side*3.2,3.28,15.4),V(.18,.22,11.8),T.timber);
+  }
+  Block("Ridge",V(14,4.67,15.4),V(.24,.18,11.8),T.timber);
+  const ink=Surface("Mane",[37,27,25],-1);
+  for (const [name,color,cloth,z] of [
+    ["Sorrel",[147,77,44],T.sage,11.8],
+    ["Ash",[174,164,146],T.madder,15.4],
+    ["Bay",[90,51,35],T.spruce,19],
+  ]) horses.push(horse(name, Surface(name,color,-1), ink, cloth,z));
+
+  fisherman=T.CreateFigure("Fisherman",Surface("Indigo",[48,77,89],2),9);
+  fisherman.root.position=V(46.4,0,18.5);
+  fisherman.root.rotation.y=-1.25;
+  T.people.push(fisherman.root);
+  T.merchants.push(fisherman);
+  for(let i=0;i<3;i++)
+    Block("Cane poles",V(47.15+i*.12,1.18,18.5),V(.036,2.37,.036),T.grain).rotation.z=(i-1)*.07;
+  Block("Rod stand",V(47.27,.27,18.5),V(.56,.54,.46),T.timber,true);
+  bake();
+  selectable(fisherman.root,{fisher:true});
+  for (const h of horses) selectable(h.root,{horse:h.name});
+}
+
+function horse(name,coat,ink,cloth,z) {
+  const root=Joint(null,name,V(14,0,z)), body=Joint(root,"Barrel",V());
+  root.rotation.y=-Math.PI/2;
+  Oval("Rib cage",body,V(0,1.13,0),V(.69,.74,1.65),coat);
+  Oval("Chest",body,V(0,1.17,.48),V(.61,.77,.67),coat);
+  Oval("Croup",body,V(0,1.19,-.52),V(.69,.72,.72),coat);
+  const neck=Joint(body,"Neck",V(0,1.22,.48));
+  Form(neck,"Crest",coat,[0,.25,.32],[.48,.17,.235,.18],[.79,.115,.135,.32]);
+  Form(neck,"Mane",ink,[.18,.07,.11,-.19],[.56,.077,.105,.03],[.84,.05,.09,.24]);
+  const head=Joint(neck,"Poll",V(0,.76,.35));
+  head.rotation.x=-.68;
+  Form(head,"Face",coat,[-.46,.104,.11],[-.22,.119,.13],[.01,.153,.19],[.14,.095,.11]);
+  Oval("Muzzle",head,V(0,-.44,.012),V(.227,.185,.233),ink);
+  Oval("Blaze",head,V(0,-.125,.145),V(name==="Bay"?.029:.068,.43,.052),T.linen).rotation.x=.22;
+  Oval("Noseband",head,V(0,-.34,0),V(.24,.056,.265),T.leather);
+  const tail=Joint(body,"Dock",V(0,1.4,-.8));
+  Form(tail,"Tail",ink,[-1,.035,.041,-.25],[-.69,.091,.085,-.21],[-.22,.079,.095,-.13],[0,.057,.061]);
+  Oval("Saddle cloth",body,V(0,1.36,-.06),V(.75,.33,.81),cloth);
+  Oval("Saddle",body,V(0,1.49,-.02),V(.55,.16,.58),T.leather);
+  const reins=Joint(body,"Reins",V());
+  const legs=[];
+  for(const side of [-1,1]) {
+    Block("Rein",V(side*.203,1.807,.793),V(.018,.018,.735),T.leather,false,reins).rotation=rot(16,-side*9,0);
+    Oval("Ear",head,V(side*.093,.18,-.046),V(.068,.24,.09),coat).rotation.z=-side*.2;
+    Oval("Eye",head,V(side*.134,-.027,.079),V(.05,.051,.045),ink);
+    Block("Bridle",V(side*.126,-.13,0),V(.026,.46,.031),T.leather,false,head);
+    Block("Blanket",V(side*.306,1.25,-.06),V(.047,.39,.7),cloth,false,body);
+    Block("Trim",V(side*.306,1.06,-.06),V(.05,.033,.7),T.grain,false,body);
+    for(const end of [-1,1]) {
+      const thigh=Joint(body,"Upper leg",V(.19*side,1.11,end*.51));
+      const shin=Joint(thigh,"Lower leg",V(0,-.51,0));
+      Form(thigh,"Muscle",coat,[-.54,.068,.072],[-.35,.092,.107],[-.1,.125,end<0?.204:.156],[.18,.096,.14]);
+      Form(shin,"Cannon",ink,[-.46,.055,.062],[-.32,.044,.046],[-.05,.066,.071],[.045,.058,.059]);
+      if(side*end>0) Form(shin,"Sock",T.linen,[-.46,.057,.064],[-.28,.05,.052]);
+      Form(shin,"Hoof",ink,[-.59,.083,.104,.036],[-.46,.061,.064]);
+      legs.push({thigh,shin,end,side});
+    }
+  }
+  return {root,name,body,head,reins,tail,neck,legs,phase:0,pace:0};
+}
+export function nearby(test) {
+  for (const root of [fisherman.root,...horses.map(h=>h.root)])
+    test(root.position.add(V(0,1.15,0)),root.action);
+}
+export function ride(state,peers,local,dt,now) {
+  for(const h of horses) {
+    const m=state.horses?.find(v=>v.name===h.name);
+    const rider=state.mount===h.name ? local : peers.get(m?.rider)?.f;
+    const r=h.root, t=now/1000+h.legs[0].end+(m?.z||0)*.02;
+    if (rider) {
+      const p=rider.root.position;
+      const speed=Math.hypot(p.x-r.position.x,p.z-r.position.z)/dt;
+      h.pace+=(Math.min(speed/3,1)-h.pace)*Math.min(1,dt*12);
+      h.phase+=Math.min(1,speed*dt*2.68);
+      r.position=p.clone();
+      r.rotation.y=rider.root.rotation.y;
+    } else {
+      h.pace=0;
+      if(m) {
+        r.position.set(m.x,T.floorHeight(m.x,m.z),m.z);
+        r.rotation.y=m.yaw;
+      }
+    }
+    const bob=-.043*Math.sin(h.phase)**2*h.pace;
+    h.body.position.y=bob;
+    h.neck.rotation.x=.07*Math.sin(t*1.47)+.06*Math.sin(h.phase*2)*h.pace;
+    h.tail.rotation.z=.14*Math.sin(t*2.1)+.08*Math.sin(t*4);
+    h.tail.rotation.x=.3*h.pace;
+    for(const {thigh,shin,end,side} of h.legs) {
+      // Diagonal pairs trot together. Fold the carpus and hock in opposite directions.
+      const phase=h.phase+(side===end?0:Math.PI);
+      const flex=end*.89*Math.max(0,Math.cos(phase))*h.pace;
+      thigh.rotation.x=-.49*Math.sin(phase)*h.pace-flex*.5;
+      shin.rotation.x=flex;
+    }
+    h.reins.setEnabled(!!rider);
+    if(!rider) continue;
+    T.PoseSeated(rider,1.52+bob);
+    rider.leftLeg.rotation=rot(-37,0,-57);
+    rider.rightLeg.rotation=rot(-37,0,57);
+    rider.leftKnee.rotation=rot(51,0,53);
+    rider.rightKnee.rotation=rot(51,0,-53);
+    rider.leftArm.rotation=rot(-40,0,-8);
+    rider.rightArm.rotation=rot(-40,0,8);
+    rider.riding=true;
+    rider.leftElbow.rotation=rot(-44,0,0);
+    rider.rightElbow.rotation=rot(-44,0,0);
+  }
+}
