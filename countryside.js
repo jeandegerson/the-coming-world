@@ -1025,11 +1025,8 @@ export function buildCountry({
     tree(x, z, 4 + r() * 5);
   }
   for (const [x, z, yaw] of [
-    [-26, 41, 0],
-    [-36, 45, 90],
     [42, 35, 90],
     [53, 71, 0],
-    [-24, -6, 0],
   ]) {
     if (nearRoad(x, z, 0.78)) continue;
     const y = H(x, z);

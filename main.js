@@ -3,7 +3,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { V, solids, bake, renderer, degree, targets } from "./render.js";
+import { V, solids, bake, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request } from "./network.js";
 import {
   actors,
@@ -638,6 +638,7 @@ function view(dt) {
       0,
       1 - Math.max(0, Math.abs(x - T.RiverCenter(z)) - T.riverWidth(z) + 1) / 7,
     ),
+    sheltered(x,pos.y+.5,z),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;

@@ -370,7 +370,6 @@ function Room(x, z, side, kind) {
   Chair(x - 0.77, z + 0.57, 0);
   Chair(x + 0.77, z + 0.57, 0);
   Taper(x + 0.78, 0.79, z + 1.3, 0.26);
-  Lantern(x, 1.89, z + 0.48);
   if (books) {
     for (let j = 0; j < 4; j++) {
       let y = 0.48 + j * 0.405;
@@ -919,7 +918,7 @@ function Church() {
           iron,
         );
     }
-    Lantern(s * 1.92, 2.46, 71.43);
+    if(s===1) Lantern(s * 1.92, 2.46, 71.43);
     Piece("Brocade edge", s * 0.84, 0.03, 80.5, 0.04, 0.012, 14.77, grain);
     let slope = Piece("Nave roof", s * 2.67, 9.54, 81, 6.25, 0.29, 19.2, roof);
     slope.rotation = rot(0, 0, -s * 30.5);
@@ -1098,11 +1097,8 @@ function WoodAndMarket() {
       trail,
     ).rotation = look(d);
   }
-  for (let j = 0; j < 2; j++) {
-    let z = 60 + j * 2.9;
-    Piece("Trail post", 4, 0.82, z, 0.16, 1.74, 0.16, timber, true);
-    Lantern(4, 1.85, z);
-  }
+  Piece("Trail post", 4, 0.82, 60, 0.16, 1.74, 0.16, timber, true);
+  Lantern(4, 1.85, 60);
   RegisterSeat(Table(12.6, 82, 2.6, 0.49, 0.49), V(12.6, 0, 82), 180, 0.49);
 
   for (let patch = 0; patch < 6; patch++) {
@@ -1352,6 +1348,7 @@ function buildBridge(b) {
         stonework ? stone : oak,
         true,
       );
+      if(d>0 || edge>z)continue;
       Piece("Lamp", cx + d, 1.4, edge, 0.22, 0.37, 0.22, amber);
       Pyramid("Lamp cap", cx + d, 1.59, edge, 0.42, 0.21, iron);
     }
@@ -1635,7 +1632,6 @@ function House(x, z, side, variant) {
   for(let j=0;j<7;j++) Piece("Baluster",x+side*(-1.07+j*.53),2.61,z-1.42,.06,.83,.06,timber);
   Piece("Wool runner",x,2.226,z+.7,1.46,.018,2.42,variant%2?sage:madder);
   Piece("Window seat",x+side*1.88,2.42,z+.62,.52,.44,1.61,timber,true);
-  Lantern(x-side*.81,3.95,z+1.84);
   let over = width / 2 + 0.35;
   let rise = 2.2;
   for (let s = -1; s <= 1; s += 2) {
@@ -1727,8 +1723,8 @@ function House(x, z, side, variant) {
   );
   let inn = variant == 2 && side == -1;
   Window(face, 2.9, z, side, 0.68, 0.82);
-  Window(face, 1.35, z + 1.09, side, inn ? 1.36 : 0.74, 0.89);
-  Lantern(face + side * 0.47, 2, z - 1.91);
+  Window(face, 1.35, z + 1.09, side, inn ? 1.36 : 0.74, 0.89, shop);
+  if(shop) Lantern(face + side * 0.47, 2, z - 1.91);
   if (inn) {
     Beam(
       "Inn sign bracket",
@@ -1746,10 +1742,10 @@ function House(x, z, side, variant) {
   }
 }
 
-function Window(x, y, z, side, w, h) {
+function Window(x, y, z, side, w, h, lit=false) {
   Block("Window recess", V(x, y, z), V(0.16, h + 0.22, w + 0.24), timber);
   x += side * 0.119;
-  Block("Lit glass", V(x, y, z), V(0.045, h, w), amber);
+  Block("Lit glass", V(x, y, z), V(0.045, h, w), lit ? amber : iron);
   x += side * 0.051;
   Block("Mullion", V(x, y, z), V(0.05, h, 0.065), timber);
   for (let bar = -1; bar <= 1; bar += 2)
@@ -1790,7 +1786,7 @@ function Gate(x, z) {
       Math.atan2(2.05 * Math.cos(a), -3.32 * Math.sin(a)) * (1 / degree),
     );
   }
-  Lantern(x + 3.18, 2.2, z + 0.9);
+  if(z===0) Lantern(x + 3.18, 2.2, z + 0.9);
 }
 
 function Lantern(x, y, z) {
@@ -2326,7 +2322,6 @@ function BackCourts() {
     );
   for (const z of [17.9, 21.2]) Window(-22.08, 3.55, z, 1, 0.71, 0.91);
   door(-22.09, 19.6, 1);
-  Lantern(-20.36, 1.85, 18.54);
   // Outside stair to the upper household door.
   for (let i = 0; i < 13; i++)
     Piece(
@@ -2473,7 +2468,6 @@ function BackCourts() {
   for (let z of [33, 40, 47]) Window(-8.79, 2.99, z, -1, 0.8, 1.04);
   Window(-8.8, 1.25, 42.05, -1, .71, .91);
   Cask(-11.33, 47.9);
-  Lantern(-11.2, 2.11, 44.39);
   Beam("Line", V(-16.63, 3.14, 45.9), V(-17.99, 3.02, 45.9), 0.027, leather);
   for (let i = 0; i < 3; i++)
     Piece(

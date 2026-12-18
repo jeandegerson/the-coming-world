@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {audio} from '../audio.js';
 let tick,unlock,ctx,events=[];
-const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(v,t){assert(v>0&&Number.isFinite(t))},setTargetAtTime(){}});
+const targets=[];
+const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(v,t){assert(v>0&&Number.isFinite(t))},setTargetAtTime(v,t,d){targets.push([v,d])}});
 const node=()=>({gain:param(),frequency:param(),delayTime:param(),detune:param(),Q:param(),connect(n){return n},start(t){if(t!==undefined) events.push([t,this.frequency.value])},stop(){}});
 globalThis.window={AudioContext:class{constructor(){ctx=this;this.state='running';this.sampleRate=44100;this.currentTime=0;this.createDelay=this.createGain=this.createBiquadFilter=this.createBufferSource=this.createOscillator=node}createBuffer(){return {getChannelData:()=>new Float32Array(10)}}resume(){return Promise.resolve()}}};
 globalThis.document={addEventListener(k,f){if(k==='pointerup') unlock=f}};
@@ -20,3 +21,5 @@ for(let i=0;i<3;i++){
 }
 assert.equal(starts[0][1],starts[3][1]);
 console.log(repeats,"plays of each piece with silence between pieces passed");
+for(const dry of [false,true,true,false]) audio.VillageSoundscape(0,0,dry);
+assert.deepEqual(targets.filter(([,d])=>d===.035||d===.42),[[.007,.42],[0,.035],[.007,.42]]);

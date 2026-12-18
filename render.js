@@ -188,6 +188,56 @@ export function Form(parent, name, m, ...rings) {
 // Static geometry batches by street block, articulated parts by joint.
 // Collect real light sources as the static geometry is baked. A hearth's coals
 // share one pool. Strength controls both reach and brightness.
+// Index actual roof projections once, including open galleries and market stalls.
+const roofs=new Map();
+const roofKey=(x,z)=>Math.floor(x/5)*65536+Math.floor(z/5);
+function addRoof(name,p,s,rotation){
+  if(!/roof|ceiling|Gallery eaves|Range slate|Mill shingles|Striped awning|Covered walk|Church passage lintel/i.test(name))return;
+  const half=(a,r)=>(a*Math.abs(Math.cos(r))+s.y*Math.abs(Math.sin(r)))/2+.045;
+  const w=half(s.x,rotation.z),d=half(s.z,rotation.x);
+  const roof={x:p.x,z:p.z,w,d,top:p.y+s.y/2+Math.abs(Math.sin(rotation.z))*s.x/2+Math.abs(Math.sin(rotation.x))*s.z/2};
+  for(let i=Math.floor((p.x-w)/5);i<=Math.floor((p.x+w)/5);i++)
+    for(let j=Math.floor((p.z-d)/5);j<=Math.floor((p.z+d)/5);j++){
+      const k=i*65536+j;
+      if(!roofs.has(k))roofs.set(k,[]);
+      roofs.get(k).push(roof);
+    }
+}
+export function sheltered(x,y,z){
+  const cell=roofs.get(roofKey(x,z));
+  if(cell)for(const r of cell)
+    if(y<r.top && Math.abs(x-r.x)<=r.w && Math.abs(z-r.z)<=r.d)return true;
+  return false;
+}
+// One depth-tested line batch. Wrap around the view in world space so that
+// walking or turning never drags the rain across the landscape.
+function drizzle(scene){
+  const random=new Random(784),rand=()=>random.NextDouble();
+  const drops=Array.from({length:560},()=>[rand()*18,rand()*10,rand()*18,3+rand()*1.6,.056+rand()*.068]);
+  const mesh=B.MeshBuilder.CreateLineSystem("Fine rain",{
+    lines:drops.map(()=>[V(),V()]),updatable:true,useVertexAlpha:true
+  },scene);
+  mesh.isPickable=false;
+  mesh.alwaysSelectAsActiveMesh=true;
+  mesh.color=new B.Color3(.69,.74,.82);
+  mesh.alpha=.135;
+  const data=new Float32Array(drops.length*6);
+  const wrap=(a,c,n)=>a+n*Math.round((c-a)/n);
+  return (time,pos,eye)=>{
+    const dry=sheltered(pos.x,pos.y+.5,pos.z)||sheltered(eye.x,eye.y,eye.z);
+    mesh.setEnabled(!dry);
+    if(dry)return;
+    let i=0;
+    for(const drop of drops){
+      const x=wrap(drop[0],eye.x,18),z=wrap(drop[2],eye.z,18);
+      const y=wrap(drop[1]-time*drop[3],eye.y,10);
+      const skip=sheltered(x,y,z)||(x-eye.x)**2+(z-eye.z)**2<.85;
+      data[i++]=x;data[i++]=y;data[i++]=z;
+      data[i++]=x;data[i++]=skip?y:y+drop[4];data[i++]=z;
+    }
+    mesh.updateVerticesData("position",data,false);
+  };
+}
 const lamps=[];
 function registerLamp(name,p){
   const power={Flame:.78,Embers:1.65,Coals:1.55,Torch:1.55,Sconce:1.15,
@@ -226,6 +276,7 @@ export function bake() {
   let groups = new Map();
   for (let o of pending) {
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
+    if(!parent)addRoof(name,p,s,o.rotation);
     if(m.Glow && !parent)registerLamp(name,p);
     let key = action
       ? o
@@ -309,6 +360,7 @@ export function bake() {
 }
 export function renderer(s) {
   scene = s;
+  roofs.clear();
   lamps.length=0;lightMap=null;
   mat = new B.ShaderMaterial(
     "Town dusk",
@@ -332,7 +384,9 @@ export function renderer(s) {
   dusk.backFaceCulling=false;
   dusk.disableDepthWrite=true;
   sky.material=dusk;
+  const rain=drizzle(scene);
   return (time, pos) =>{
+    rain(time,pos,scene.activeCamera.position);
     return mat
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)

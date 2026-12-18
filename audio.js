@@ -120,6 +120,13 @@ export const audio = {
         air.gain.value = 0.059;
         wind.connect(soft).connect(air).connect(master);
         wind.start();
+        // Reuse the ambient noise through a soft, broad rain band.
+        const rain=ctx.createGain(), veil=ctx.createBiquadFilter();
+        veil.type="bandpass";
+        veil.frequency.value=1850;
+        veil.Q.value=.65;
+        rain.gain.value=0;
+        wind.connect(veil).connect(rain).connect(master);
         var sway = ctx.createOscillator();
         var swayAmount = ctx.createGain();
         sway.frequency.value = 0.21;
@@ -225,6 +232,7 @@ export const audio = {
           music: music,
           inn: inn,
           church: church,
+          rain,
           river: river,
           mode: 0,
           flow: 0,
@@ -348,10 +356,14 @@ export const audio = {
     document.addEventListener("pointerup", unlock, true);
     document.addEventListener("keydown", unlock, true);
   },
-  VillageSoundscape: function (place, flow) {
+  VillageSoundscape: function (place, flow, dry=false) {
     var scene = Module["villageAudio"];
     if (!scene || scene.context.state !== "running") return;
     var now = scene.context.currentTime;
+    if(scene.dry!==dry){
+      scene.dry=dry;
+      scene.rain.gain.setTargetAtTime(dry?0:.007,now,dry ? .035 : .42);
+    }
     if (scene.mode !== place) {
       scene.mode = place;
       scene.music.gain.setTargetAtTime(place === 0 ? 0.54 : 0, now, 0.65);

@@ -372,6 +372,29 @@ for(const sku of ["fish","rod"]) {
   }
 }
 console.log("Stable access, picking, riding, fishing rod and trout passed");
+for(const {x,z} of T.lofts){
+  assert(R.sheltered(x,.5,z) && R.sheltered(x,3,z));
+}
+for(const point of [[0,1,81],[-6.1,1,82.4],[-7.85,1,82],[-28,1,83],[14,1,15],[6.6,1,26.3],[39,16,143],[57,1,-104]])
+  assert(R.sheltered(...point),"missing roof "+point);
+assert(!R.sheltered(-14,1,82));
+assert(!R.sheltered(0,1,31));
+const rain=scene.getMeshByName("Fine rain");
+camera.position.copyFromFloats(0,2,81);
+shadeWorld(1,R.V(0,0,81));
+assert(!rain.isEnabled());
+camera.position.copyFromFloats(0,2,31);
+shadeWorld(2,R.V(0,0,31));
+assert(rain.isEnabled());
+const drops=rain.getVerticesData("position");
+let falling=0;
+for(let i=0;i<drops.length;i+=6){
+  if(drops[i+4]===drops[i+1])continue;
+  falling++;
+  assert(!R.sheltered(drops[i],drops[i+1],drops[i+2]));
+}
+assert(falling>100);
+console.log("Rain, lofts, galleries, market shelter and open courtyard passed");
 const fixedMap=shadeWorld(0,R.V(4,0,60))._textures.lightMap;
 assert(fixedMap);
 const initialPools=R.lightPixels();
