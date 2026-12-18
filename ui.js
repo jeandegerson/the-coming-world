@@ -1,3 +1,5 @@
+import {homes} from "./life.js";
+import {boat} from "./skiff.js";
 import { activity } from "./outdoors.js";
 import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
@@ -84,6 +86,11 @@ async function act(op, id) {
     const old=world.state;
     await request(op, id);
     const s=world.state;
+    if(op==="board" && boat.mine) note(boat.helm?"You steer · forward, reverse and sideways":"Aboard · passenger");
+    if(op==="read" && s.chest) {
+      const goods=Object.values(s.chest.goods);
+      note(goods.length ? goods.join(" · ") : "Empty chest");
+    }
     if(op==="rod" && s.bag.length>old.bag.length) note("Fishing rod added to your bag");
     if(op==="fish" && s.bag.length>old.bag.length) note("River trout caught and stored");
     if(op==="fish" && s.bite===old.bite) await request("uncast");
@@ -115,13 +122,29 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, i?.id, s.started, s.mount, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, i?.id, s.started, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
   }
   lastBar = key;
   bar.replaceChildren();
+  if(s.sleeping){
+    button(bar,"Wake up",()=>act("wake"));
+    return;
+  }
+  if(boat.mine){
+    const title=document.createElement("small");
+    title.textContent=boat.helm?"Steering · "+boat.crew.length+"/3 aboard":"Passenger";
+    bar.append(title);
+    button(bar,boat.mine.sit?"Stand":"Sit",()=>act(boat.mine.sit?"standboat":"sitboat"));
+    button(bar,"Leave boat",()=>{
+      const shore=activity.shore();
+      if(!shore) return note("Move alongside the bank or jetty");
+      act("leave",JSON.stringify(shore));
+    });
+    return;
+  }
   if (s.mount) {
     button(bar,"Dismount",()=> {
       if (activity.landing()) act("dismount");
@@ -129,13 +152,29 @@ export function draw() {
     });
     return;
   }
-  if(a?.horse)
+  const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
+  if(home){
+    const description=document.createElement("small");
+    description.textContent=home.owner
+      ? home.owner.name+" · "+home.owner.job+(a.person!=null?" · "+home.worker.action:"")
+      : "Available house";
+    bar.append(description);
+  }
+  const enter=(op,id)=>{
+    if(i) return note("Stow your item first");
+    stand();
+    act(op,id);
+  };
+  if(a?.board) button(bar,"Board boat",()=>enter("board"));
+  else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
+  else if(a?.chest!=null) button(bar,"Look in chest",()=>act("read",home.id));
+  else if(a?.horse)
     button(bar,"Mount "+a.horse,()=>{
       if(i) return note("Stow your item first");
       stand();
       act("mount",a.horse);
     });
-  else if(a?.fisher)
+  else if(a?.fisher && (!home || home.worker.action==="At work" || home.worker.action==="Making rounds"))
     button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
   else if (a?.sku)
     button(
@@ -145,13 +184,13 @@ export function draw() {
         : "Buy " + a.label + " (" + a.price + " gold coins)",
       () => act(a.floor ? "pickup" : "buy", a.id),
     );
-  else if (a)
+  else if (a && !home)
     button(bar, "Sit down", () => {
       choice = null;
       sit(a);
       draw();
     });
-  if (a) button(bar, "Cancel", () => choose(null));
+  if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
   else if (i) {
     if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
@@ -202,7 +241,7 @@ function counter() {
 function bag() {
   let panel = $("items");
   const key = JSON.stringify([
-    world.state.mount,
+    world.state.mount, world.state.sleeping, !!boat.mine,
     world.state.hand,
     world.state.bag,
     world.state.started,
@@ -213,7 +252,7 @@ function bag() {
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.mount;
+    b.disabled=!!world.state.mount || !!world.state.sleeping || !!boat.mine;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),

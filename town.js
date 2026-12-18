@@ -14,7 +14,7 @@ import {
   degree,
   rot,
 } from "./render.js";
-export const residents = [],
+export const homes = [], residents = [],
   prayingFigures = [],
   people = [],
   stock = [],
@@ -318,6 +318,25 @@ function Room(x, z, side, kind) {
       1.27,
       linen,
     );
+  if (kind===null) {
+    const id=homes.length, cloth=[sage,madder,grain,spruce,leather][id%5];
+    const bx=x-side*1.45, bz=z+1.15;
+    homes.push({x,z,side,bx,bz,cx:x+side*1.45,cz:z+1.86});
+    Piece("Bedstead",bx,.235,bz,1.12,.47,2.34,timber,true);
+    Piece("Tick",bx,.51,bz,1.08,.15,2.29,linen);
+    Piece("Quilt",bx,.615,bz-.19,1.11,.1,1.84,cloth);
+    for(const dz of [-.88,-.79,.56]) Piece("Quilt binding",bx,.67,bz+dz,1.12,.018,.033,linen);
+    Piece("Pillow",bx,.66,bz+.84,.87,.17,.44,linen);
+    Piece("Headboard",bx,.48,bz+1.17,1.14,.97,.09,timber);
+    const tx=x-side*.19;
+    Table(tx,z+1.88,.99,.91,.75);
+    Taper(tx,.75,z+2.16,.25);
+    Oval("Dish",null,V(tx,.79,z+1.72),V(.29,.069,.29),id%2?iron:leather);
+    Piece("Dresser",x-side*1.73,.47,z-1.89,.65,.94,1.11,timber,true);
+    for(let i=0;i<2+id%3;i++) Piece("Folded linen",x-side*1.73,.99+.098*i,z-1.93,.47,.09,.66,i%2?cloth:linen);
+    Piece("Hanging",x+.15,1.35,z+2.58,.93,1.07,.045,cloth);
+    return;
+  }
   Table(x, z + 1.35, 2.16, 0.81, 0.79);
   RegisterSeat(
     Table(x, z + 2.13, 1.96, 0.34, 0.43),
@@ -1559,19 +1578,8 @@ function House(x, z, side, variant) {
   let width = 4.7,
     length = 5.7;
   let face = x + side * (width / 2 + 0.077);
-  let accessible =
-    (variant == 0 && side == 1) ||
-    (variant == 2 && side == -1) ||
-    (variant == 7 && x > 12);
-  if (accessible) Room(x, z, side, variant);
-  else
-    Block(
-      "Stone ground floor",
-      V(x, 1.1, z),
-      V(width, 2.2, length),
-      stone,
-      true,
-    );
+  const shop = (variant===0 && side===1) || (variant===2 && side===-1) || (variant===7 && x>12);
+  Room(x,z,side,shop ? variant : null);
   Block(
     "Plaster upper floor",
     V(x, (height + 2.2) / 2, z),
@@ -1654,35 +1662,24 @@ function House(x, z, side, variant) {
     0.2,
     timber,
   );
-  if (!accessible)
-    Block("Oak door", V(face, 1.04, z - 0.67), V(0.18, 2.08, 1.03), timber);
   for (let s = -1; s <= 1; s += 2)
     Block(
       "Door jamb",
-      V(face + side * 0.08, 1.04, z - 0.67 + s * (accessible ? 0.86 : 0.55)),
+      V(face + side * 0.08, 1.04, z - 0.67 + s * 0.86),
       V(0.18, 2.12, 0.12),
       stone,
     );
   Block(
     "Door lintel",
     V(face + side * 0.08, 2.08, z - 0.67),
-    V(0.18, 0.18, accessible ? 1.84 : 1.25),
+    V(0.18, 0.18, 1.84),
     stone,
-    accessible,
+    true,
   );
-  if (!accessible)
-    for (let j = 0; j < 2; j++)
-      Block(
-        "Iron hinge",
-        V(face + side * 0.111, 0.55 + j * 0.88, z - 0.95),
-        V(0.035, 0.065, 0.36),
-        iron,
-      );
   let inn = variant == 2 && side == -1;
   Window(face, 2.9, z, side, 0.68, 0.82);
   Window(face, 1.35, z + 1.09, side, inn ? 1.36 : 0.74, 0.89);
-  if (variant % 2 == 0 || inn || accessible)
-    Lantern(face + side * 0.47, 2.0, z - (accessible ? 1.91 : 1.42));
+  Lantern(face + side * 0.47, 2, z - 1.91);
   if (inn) {
     Beam(
       "Inn sign bracket",
@@ -2233,8 +2230,8 @@ function BackCourts() {
     }
   }
   // A court framed by two gables, with a covered domestic gallery.
-  House(-24.5, 14, 1, 10);
-  House(-24.5, 25, 1, 11);
+  House(-24.5, 14, -1, 10);
+  House(-24.5, 25, -1, 11);
   floor(-19.63, 19.53, 5.26, 9.2);
   floor(-18.97, 26.55, 2.64, 5.03, -0.017);
   wall(-17.69, 15.07, 2.86, 0.32, 1.36);
@@ -2425,7 +2422,7 @@ function BackCourts() {
   House(-20.41, 46.44, 1, 12);
   wall(-22.68, 50.3, 11.75, 0.34, 1.88);
   for (let z of [33, 40, 47]) Window(-8.79, 2.99, z, -1, 0.8, 1.04);
-  door(-8.8, 42.05, -1);
+  Window(-8.8, 1.25, 42.05, -1, .71, .91);
   Cask(-11.33, 47.9);
   Lantern(-11.2, 2.11, 44.39);
   Beam("Line", V(-16.63, 3.14, 45.9), V(-17.99, 3.02, 45.9), 0.027, leather);

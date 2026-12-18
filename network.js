@@ -79,6 +79,7 @@ export async function connect(current, callbacks) {
       if (!["rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
+      if(!Number.isFinite(p.drive)) p.drive=0;
       peer.samples.push(p);
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();
@@ -118,7 +119,7 @@ export async function connect(current, callbacks) {
     });
   setInterval(() => {
     if (world.online && !document.hidden) request("read");
-  }, 45000);
+  }, 30000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) checkpoint();
     else request("read");
@@ -163,7 +164,7 @@ async function rpc(op, target = "") {
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if (["mount","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
+    if (["board","leave","sitboat","standboat","sleep","wake","mount","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 export function request(op, target) {
@@ -182,7 +183,7 @@ export function request(op, target) {
 function checkpoint() {
   let p = pose();
   if (
-    p.mount || !lastSave ||
+    p.aboard || p.sleeping || p.mount || !lastSave ||
     Math.hypot(p.x - lastSave.x, p.z - lastSave.z) > 0.05 ||
     Math.abs(p.yaw - lastSave.yaw) > 0.05
   )
@@ -197,7 +198,7 @@ export function publish(t) {
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
       p.yaw !== lastPose.yaw ||
-      p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount;
+      p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount;
   if (
     t - lastSend >
     (moving ? 82 : atRest && t - atRest < -1050 ? 100 : 1500)
@@ -207,7 +208,7 @@ export function publish(t) {
     lastSend = t;
     if (moving) atRest = t + 1250;
   }
-  if (t - saved > 18000 || (atRest && t > atRest)) {
+  if (t - saved > (p.helm && moving ? 2500 : p.aboard ? 9000 : 18000) || (atRest && t > atRest)) {
     checkpoint();
     saved = t;
     atRest = 0;

@@ -1,3 +1,6 @@
+import {household,homes,populate,lieDown} from "./life.js";
+import {trips} from "./routes.js";
+import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
 import { V, solids, bake, renderer, degree, targets } from "./render.js";
@@ -113,9 +116,11 @@ let f,
   startSeat,
   dist = 0;
 const pose = () => ({
-  x: pos.x,
-  z: pos.z,
-  yaw: facing,
+  x: boat.mine ? boat.x : pos.x,
+  z: boat.mine ? boat.z : pos.z,
+  yaw: boat.mine ? boat.yaw : facing,
+  sleeping: world.state?.sleeping,
+  aboard: !!boat.mine, helm: boat.helm, drive: boat.drive,
   item: held(),
   mount: world.state?.mount,
   cast: !!f?.casting,
@@ -124,7 +129,24 @@ const pose = () => ({
 });
 const drops = new Map();
 let mounted=null, landing=null, reeling=false;
+let sleeping=null;
+activity.shore=()=>land(p=>free(p));
 function inventory(s) {
+  const wasAboard=boat.mine, wasSleeping=sleeping;
+  syncBoat(s);
+  sleeping=homes.find(h=>h.id===s.sleeping);
+  if((wasAboard && !boat.mine) || (wasSleeping && !sleeping)){
+    pos=V(s.x,T.floorHeight(s.x,s.z),s.z);
+    yaw=facing=s.yaw;
+    pitch=4*degree;
+    releaseInput();
+    choose(null);
+  }
+  if(boat.mine || sleeping){
+    seat=null;blend=0;
+    if(!wasAboard && boat.mine) {yaw=boat.yaw;pitch=.23;releaseInput();}
+    if(!wasSleeping && sleeping) {yaw=Math.atan2(sleeping.bx-sleeping.x,sleeping.bz-sleeping.z);pitch=.54;releaseInput();}
+  }
   if (s.mount && mounted!==s.mount) {
     pos=V(s.x,T.floorHeight(s.x,s.z),s.z);
     yaw=facing=s.yaw;
@@ -375,6 +397,11 @@ function pick(x, y) {
     action = a;
   }
   nearby(test);
+  for(const h of homes) if(h.worker){
+    const r=h.worker.f.root;
+    test(r.position.add(V(0,h.worker.asleep?.85:1.14,0)),r.action);
+  }
+  test(boat.root.position.add(V(0,.34,0)),{board:true});
   for (let o of targets) if (o.mesh.isEnabled()) test(o.position, o.action);
   for (let o of drops.values()) test(o.position, o.metadata);
   let exact = scene.pick(
@@ -421,6 +448,12 @@ function walk(dt) {
       (keys.KeyS || keys.ArrowDown || 0);
   if (!$("items").hidden || (landing && mounted)) {
     x = z = 0;
+  }
+  if(boat.mine || sleeping) {
+    if(boat.helm) row(x,z,dt);
+    T.Animate(f,0);
+    f.casting=false;
+    return;
   }
   let len = Math.hypot(x, z),
     step = ((mounted ? 5.15 : 2.25) * dt) / Math.max(1, len),
@@ -486,6 +519,7 @@ function walk(dt) {
 function view(dt) {
   let { x, z } = pos,
     inside =
+      homes.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
       (pos.y > 0.2 && x < -20 && x > -22.3 && z >= 10 && z < 25) ||
       (x < -22 && x > -34.6 && z > 72 && z < 94) ||
       [
@@ -506,11 +540,14 @@ function view(dt) {
       Math.sin(pitch),
       -Math.cos(yaw) * Math.cos(pitch),
     );
-  let desired = mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
+  if(sleeping) pivot=pos.add(V(0,.89,0));
+  const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
+  if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
+  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
-      p.y < T.floorHeight(p.x, p.z) + 0.15 ||
+      p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15 ||
       grid
         .get(key(p.x, p.z))
         ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
@@ -521,8 +558,8 @@ function view(dt) {
   }
   boom = Math.min(desired, boom + dt * 6);
   camera.position = pivot.add(back.scale(boom));
-  camera.rotation = V(pitch - (1.6 * degree * boom) / 4.48, yaw, 0);
-  f.root.setEnabled(boom > (seat ? 0.44 : 1.1));
+  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw, 0);
+  f.root.setEnabled(!!sleeping || boom > (seat ? 0.44 : 1.1));
   audio.VillageSoundscape(
     Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
       ? 1
@@ -602,6 +639,9 @@ function frame() {
   walk(dt);
   hold(f, held(), world.state.started, now, true);
   ride(world.state,world.peers,f,dt,now);
+  afloat(dt,now,world.peers,f);
+  if(sleeping) lieDown(f,sleeping,now/1000);
+  if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   view(dt);
   shade((now % 3600000) / 1000, pos);
   publish(performance.now());
@@ -610,6 +650,9 @@ function frame() {
 async function run() {
   T.town();
   stable();
+  household();
+  populate(trips);
+  buildBoat();
   bake();
   index();
   $("enter").textContent = "Connecting…";
@@ -639,8 +682,9 @@ async function run() {
   let s = world.state;
   f = traveler(s.id);
   pos = V(s.x, 0, s.z);
-  yaw = facing = s.yaw;
-  if (!free(pos))
+  facing=s.yaw;
+  if(!sleeping && !boat.mine) yaw=s.yaw;
+  if (!boat.mine && !sleeping && !free(pos))
     // A saved location may now be underwater or inside a new bridge pier.
     for (let i = 0; i < 420; i++) {
       let p = pos.add(
@@ -651,7 +695,7 @@ async function run() {
         break;
       }
     }
-  if (!free(pos)) pos = V(0, 0, -2.3);
+  if (!boat.mine && !sleeping && !free(pos)) pos = V(0, 0, -2.3);
   frame();
   await scene.whenReadyAsync();
   frame();

@@ -1,3 +1,4 @@
+import {homes,lieDown,routines} from "./life.js";
 import { V, rot, Joint, Surface, bake, Block, Form, Oval } from "./render.js";
 import * as T from "./town.js";
 import { world, interpolate } from "./network.js";
@@ -18,70 +19,12 @@ export function traveler(id) {
   bake();
   return f;
 }
-function walk({ route, figure: f, role, phase, offset }, clock, dt) {
-  let monk = offset != null,
-    cycle = (clock + (role === 2 ? 27 : 0)) % 96,
-    back = cycle >= 54,
-    visit = cycle >= 36 && cycle < 54,
-    talk = visit && role < 2 && cycle >= 40 && cycle < 49;
-  let len = 0;
-  for (let i = 1; i < route.length; i++)
-    len += Vec.Distance(route[i - 1], route[i]);
-  let d = monk
-    ? (clock * 0.73 + offset) % len
-    : len * (back ? 1 - smooth((cycle - 54) / 36) : smooth(cycle / 36));
-  let i = 1;
-  while (i < route.length - 1 && d > Vec.Distance(route[i - 1], route[i])) {
-    d -= Vec.Distance(route[i - 1], route[i]);
-    i++;
-  }
-  let a = route[i - 1],
-    b = route[i],
-    p = Vec.Lerp(a, b, d / Vec.Distance(a, b)),
-    dir = b.subtract(a).scale(back && !monk ? -1 : 1);
-  if (!monk && visit)
-    dir = (
-      talk
-        ? T.residents[1 - role].route.at(-1)
-        : role < 2
-          ? V(7, 0, 30)
-          : V(-4, 0, 20)
-    ).subtract(p);
-  let r = f.root,
-    speed = Vec.Distance(p, r.position) / dt;
-  r.position = p;
-  r.rotation.y = turn(r.rotation.y, Math.atan2(dir.x, dir.z), dt * 6);
-  T.Animate(f, clamp(speed / 1.45));
-  if (!monk && visit) {
-    let gesture = Math.max(0, Math.sin(cycle * 2.1 + phase * 10)) ** 2;
-    if (talk && Math.floor((cycle - 40) / 2.5) % 2 === role)
-      f.rightArm.rotation = rot(-8 - 30 * gesture, -7, 10 + 9 * gesture);
-    if (!talk)
-      f.body.rotation = rot(4 + 4 * gesture, 6 * Math.sin(cycle * 1.1), 0);
-  }
-}
 export function actors(dt, now) {
   let t = now / 1000;
   T.Time.time = t;
   T.Time.deltaTime = dt;
   T.millWheel.rotation.x = ((t % 18) * Math.PI) / 9;
-  for (let r of [...T.residents, ...T.monks]) walk(r, t, dt);
-  T.prayingFigures.forEach((f, i) => {
-    let breath = Math.sin(t * 1.68 + i * 0.82),
-      c = (t + i * 3.1) % 18,
-      bow = smooth((c - 11) / 2.1) * (1 - smooth((c - 14.6) / 2.15));
-    f.body.position = V(0, 0.856 + 0.007 * breath - 0.09 * bow, 0.016 * bow);
-    f.body.rotation = rot(9 + 22 * bow + 1.2 * breath, 0, 0.75 * breath);
-    f.leftArm.rotation = rot(-39 - 8 * bow + 1.8 * breath, 0, -16);
-    f.rightArm.rotation = rot(-39 - 8 * bow + 1.8 * breath, 0, 16);
-    f.leftLeg.rotation = f.rightLeg.rotation = rot(-12 * bow, 0, 0);
-    f.leftKnee.rotation = f.rightKnee.rotation = rot(24 * bow, 0, 0);
-    f.cape.rotation = rot(-3.5 * bow + 1.4 * breath, 0, 0);
-  });
-  T.merchants.forEach((f, i) => {
-    T.Animate(f, 0);
-    f.head.rotation.y = Math.sin(t * 0.64 + i) * 0.3;
-  });
+  routines(dt,now);
   // Let the camera frustum and depth buffer determine visibility.
   for (let [id, peer] of world.peers) {
     if (performance.now() - peer.last > 6500) {
@@ -100,8 +43,11 @@ export function actors(dt, now) {
     let prev = r.position;
     r.position = Vec.Lerp(prev, v, 1 - Math.exp(-dt * 19));
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
-    T.Animate(f, clamp(Vec.Distance(prev, r.position) / dt / 2.25));
+    T.Animate(f, p.aboard ? 0 : clamp(Vec.Distance(prev, r.position) / dt / 2.25));
     if (p.seat) T.PoseSeated(f, p.seat);
+    peer.afloat=p.aboard?p:null;
+    const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
+    if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
     hold(f, p.item, p.started, now, false);
   }

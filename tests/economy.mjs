@@ -18,6 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
+for(const file of ["life","homes"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -160,4 +161,40 @@ await assert.rejects(act(1,"fish","",5,36,19),/Refresh inventory/);
 assert.equal((await act(1,"save","",6,36.5,19)).bite,null);
 assert.equal((await act(1)).bag.filter(i=>i.sku==="fish").length,1);
 console.log("Riding, exclusive mounts, expiry, rod purchase, fishing and persistence passed");
+await db.exec("reset role;reset test.id");
+// Separate guests use the same public RPC as the mobile client.
+await db.exec("create or replace function auth.uid() returns uuid language sql as $$select null::uuid$$");
+const players=["c","d","e","f"].map(k=>k.repeat(64));
+async function play(n,op="read",target="",x=35.55,z=19) {
+  const query=async(action,rev)=> (await db.query(
+    "select public.tcw_play($1,$2,$3,$4,0,$5,$6) as s",
+    [action,target,x,z,rev,players[n]])).rows[0].s;
+  const state=await query("read",null);
+  return op==="read"?state:query(op,state.rev);
+}
+await assert.rejects(play(0,"board","",1,2),/closer/);
+for(let n=0;n<3;n++)assert.equal((await play(n,"board")).boat.crew.length,n+1);
+await assert.rejects(play(3,"board"),/full/);
+const helm=await play(0,"sitboat","",33,19);
+assert(helm.boat.crew[0].sit);
+assert.equal((await play(2,"save","",5,99)).boat.x,33);
+await assert.rejects(play(0,"save","",2,19),/out of reach/);
+await db.exec("update tcw.skiff set stamp=0");
+assert.equal((await play(0,"save","",26,36.6)).boat.z,36.6);
+assert.equal((await play(1)).boat.z,36.6);
+await assert.rejects(play(0,"leave","[25,37]",26,36.6),/alongside/);
+await db.exec("update tcw.skiff set stamp=0");
+await play(0,"leave","[35.55,19]",33,19);
+assert.equal((await play(1)).boat.crew[0].id,(await play(1)).id);
+assert.equal((await play(1,"standboat","",33,19)).boat.crew.length,2);
+await db.exec("update tcw.places set expires=0; update tcw.players set stamp=0");
+assert.equal((await play(1)).boat.crew.length,0);
+assert.equal((await play(0,"sleep","home5",-6.5,41)).sleeping,"home5");
+await assert.rejects(play(3,"sleep","home5",-6.5,41),/occupied/);
+await assert.rejects(play(0,"board"),/Wake up/);
+assert.equal((await play(0,"wake")).sleeping,null);
+assert.equal((await play(3,"sleep","home5",-6.5,41)).sleeping,"home5");
+assert.equal((await play(0,"read","home1")).chest.goods.keepsake,"ink pot");
+assert.equal((await play(0,"read","home5")).chest.goods.tool,undefined);
+console.log("Boat capacity, pilot authority, handover, landing, sleeping and storage passed");
 await db.close();

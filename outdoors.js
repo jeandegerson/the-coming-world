@@ -47,7 +47,7 @@ export function stable() {
   T.merchants.push(fisherman);
   for(let i=0;i<3;i++)
     Block("Cane poles",V(47.15+i*.12,1.18,18.5),V(.036,2.37,.036),T.grain).rotation.z=(i-1)*.07;
-  Block("Rod stand",V(47.27,.27,18.5),V(.56,.54,.46),T.timber,true);
+  Block("Rod stand",V(47.27,.27,18.5),V(.56,.54,.46),T.timber,true).action={fisher:true};
   bake();
   selectable(fisherman.root,{fisher:true});
   for (const h of horses) selectable(h.root,{horse:h.name});
