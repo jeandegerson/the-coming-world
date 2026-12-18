@@ -128,13 +128,14 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, activity.inTower, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
   }
   lastBar = key;
   bar.replaceChildren();
+  if(activity.bell)button(bar,"Ring bell",()=>activity.ring());
   if(s.sleeping){
     button(bar,"Wake up",()=>act("wake"));
     return;

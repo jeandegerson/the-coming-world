@@ -78,6 +78,27 @@ const actions={buy:"coins",rod:"coins",hold:"bag",pickup:"bag",stow:"bag",drop:"
   mount:"saddle",dismount:"saddle",lead:"saddle",release:"saddle",uncast:"splash",
   fish:"splash",cross:"oar",read:"open"};
 export const audio = {
+  bell(side,distance,scene=Module.villageAudio){
+    if(!scene || scene.context.state!=="running" || !(distance<165))return;
+    const ctx=scene.context,t=ctx.currentTime+.19;
+    const pitch=side===1?293.66:349.23;
+    const level=.082*(1-distance/165)**2/(1+distance/43);
+    // Hum, prime, minor third, quint, nominal and softly beating upper modes.
+    for(const [ratio,weight,tail] of [[.5,.46,9],[1,1,7],[1.003,.22,6],
+        [1.19,.43,5.3],[1.5,.24,4],[2.01,.58,3.3],[2.69,.21,1.6],[3.92,.13,.55]]){
+      const source=ctx.createOscillator(),gain=ctx.createGain();
+      source.frequency.value=pitch*ratio;
+      const peak=level*weight/(1+distance*ratio*.012);
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(peak,t+.009);
+      gain.gain.exponentialRampToValueAtTime(peak*.001,t+tail);
+      gain.gain.linearRampToValueAtTime(0,t+tail+.04);
+      source.connect(gain).connect(scene.master);
+      source.start(t);
+      source.stop(t+tail+.05);
+    }
+  },
+
   chat(id,text,distance=0,scene=Module.villageAudio){
     if(!scene || scene.context.state!=="running" || !(distance>=0 && distance<9))return;
     const length=Array.from(text.slice(0,160).trim().replace(/\s+/g," ")).length;

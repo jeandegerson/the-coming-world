@@ -853,13 +853,39 @@ export function towerBase(x,z){
 export function onLanding(x,z){
   return Math.abs(x)>=4.3 && Math.abs(x)<=5.08 && z>=70.36 && z<=71.55;
 }
+// Resolve the turn nearest the last foot height. Never steer or move X/Z.
+// Like house stairs, a continuous walking surface follows the visible treads.
+export function towerFloor(x,z,previous){
+  const u=Math.abs(x),dx=3.94-u,dz=71.1-z;
+  if(previous>bellHeight-.35){
+    if(onLanding(x,z) || (u>=3.94 && u<=4.31 && z>=70.36 && z<=70.64))return bellHeight;
+    if(u>3.94)return null;
+  }
+  if(previous<.2 && dz<=0 && u>=2.90 && u<=3.49 && (dz<-.38 || u>=3.13))return 0;
+  const r=Math.hypot(dx,dz);
+  if(r<.45 || r>.81)return null;
+  const phase=Math.atan2(dz,dx);
+  const angle=phase+2*Math.PI*Math.round((previous*arc/bellHeight-phase)/(2*Math.PI));
+  if(angle<0 || angle>arc)return null;
+  return angle*bellHeight/arc;
+}
+export const bells=new Map();
+export function animateBells(now){
+  for(const b of bells.values()){
+    if(b.start==null)continue;
+    const t=(now-b.start)/1000;
+    b.frame.rotation.z=.21*Math.sin(t*5.8)*Math.exp(-t*.84);
+    b.rope.position.y=13.27-.19*Math.sin(Math.PI*Math.min(1,t/.54));
+    if(t>6){b.frame.rotation.z=0;b.start=null;}
+  }
+}
 function bellTower(s){
   const block=(name,x,y,z,w,h,d,m=stone,solid=true)=>Piece(name,s*x,y,z,w,h,d,m,solid);
   // The portal is cut only on the nave side. Its reveal stays clear of the aisle pier.
-  block("Tower jamb",2.5575,1.24,72,.165,2.48,.58);
-  block("Tower jamb",4.5675,1.24,72,1.615,2.48,.58);
-  block("Tower lintel",3.2,2.77,72,1.12,.58,.58);
-  block("Tower backing",4.04,8.98,72.17,3.13,11.84,.28);
+  block("Tower jamb",2.5575,1.24,72.2,.165,2.48,.18);
+  block("Tower jamb",4.5675,1.24,72.2,1.615,2.48,.18);
+  block("Tower lintel",3.2,2.77,72.2,1.12,.58,.18);
+  block("Tower backing",4.04,8.98,72.23,3.13,11.84,.16);
   block("Inner tower wall",2.5575,7.45,71.1,.165,14.9,2.42);
   block("Outer tower wall",5.49,6.15,71.1,.23,12.3,2.42);
   for(const z of [70.16,72.04]) block("Belfry pier",5.49,13.6,z,.23,2.6,.54);
@@ -870,16 +896,16 @@ function bellTower(s){
   let bottom=0;
   for(let j=0;j<3;j++){
     const y=4.23+j*4.55, low=y-.85;
-    block("Tower face",4.04,(bottom+low)/2,70,3.13,low-bottom,.22);
+    block("Tower face",4.04,(bottom+low)/2,69.98,3.13,low-bottom,.18);
     for(const a of [-1,1]){
-      block("Lancet jamb",4.04+a*1.09,y,70,.95,1.7,.22);
+      block("Lancet jamb",4.04+a*1.09,y,69.98,.95,1.7,.18);
       const x=4.04+a*.41;
       for(let k=0;k<4;k++){
         const w=.012+.016*k;
         for(const b of [-1,1])block("Lancet head",x+b*(.205-w),y+.675+k*.05,70,2*w,.05,.22,stone,false);
       }
     }
-    block("Lancet mullion",4.04,y,70,.41,1.7,.22);
+    block("Lancet mullion",4.04,y,69.98,.41,1.7,.18);
     bottom=y+.85;
     const band=5.6+j*4.55;
     for(const a of [-1,1]){
@@ -887,7 +913,7 @@ function bellTower(s){
       block("String return",4.04+a*1.575,band,71.1,.24,.22,2.21,stone,false);
     }
   }
-  block("Tower crown",4.04,(14.9+bottom)/2,70,3.13,14.9-bottom,.22);
+  block("Tower crown",4.04,(14.9+bottom)/2,69.98,3.13,14.9-bottom,.18);
   const post=Form(null,"Stone newel",stone,[0,.155,.155],[12.7,.155,.155]);
   post.position=V(s*3.94,0,71.1);
   const count=65, rise=bellHeight/count;
@@ -926,15 +952,19 @@ function bellTower(s){
   const bronze=Surface("Old bell metal",[151,115,64],1);
   const x=3.61;
   block("Bell yoke",x,14.47,71.1,.29,.24,2.15,timber,false);
-  block("Crown staple",x,14.26,71.1,.15,.29,.15,iron,false);
+  const frame=Joint(null,"Bell axle",V(s*x,14.39,71.1));
+  Block("Crown staple",V(0,-.13,0),V(.15,.29,.15),iron,false,frame);
   const scale=s>0?1:.83;
-  const bell=Form(null,"Cast bronze bell",bronze,
+  const bell=Form(frame,"Cast bronze bell",bronze,
     ...[[0,.54],[.06,.55],[.14,.46],[.26,.38],[.6,.29],[.71,.24],[.78,.1]]
     .map(([y,r])=>[y*scale,r*scale,r*scale]));
-  bell.position=V(s*x,14.22-.78*scale,71.1);
-  block("Clapper shaft",x,13.44,71.1,.05,.35,.05,iron,false);
-  Oval("Bell clapper",null,V(s*x,13.27,71.1),V(.17,.21,.17),iron);
-  block("Bell rope",2.83,13.27,71.43,.034,2.32,.034,grain,false);
+  bell.position=V(0,-.17-.78*scale,0);
+  Block("Clapper shaft",V(0,-.95,0),V(.05,.35,.05),iron,false,frame);
+  Oval("Bell clapper",frame,V(0,-1.12,0),V(.17,.21,.17),iron);
+  const rope=Joint(null,"Bell pull",V(s*4.2,13.27,71.44));
+  Block("Bell rope",V(),V(.034,2.32,.034),grain,false,rope);
+  Oval("Rope knot",rope,V(0,-.98,0),V(.097,.18,.097),grain);
+  bells.set(s,{frame,rope});
 }
 function Church() {
   let coloredGlass = Surface("Dark stained glass", [65, 52, 62, 255], 2);

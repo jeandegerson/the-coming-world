@@ -45,6 +45,26 @@ for(const side of [-1,1]){
   const a={x:side*3.2,z:71.1,stair:{y:3},yaw:0,t:0};
   const b={...a,stair:{y:3.1},t:100};
   assert(Math.abs(N.interpolate([a,b],230).stairY-3.05)<.001);
+  // Two distinct lines up and down, resolving turns from the preceding height.
+  for(const r of [.53,.74]){
+    let last=0;
+    for(let j=0;j<=1040;j++){
+      const u=1-Math.abs(j-520)/520,a=6.5*Math.PI*u;
+      const x=side*(3.94-r*Math.cos(a)),z=71.1-r*Math.sin(a);
+      const y=T.towerFloor(x,z,last);
+      assert(y!==null && Math.abs(y-T.bellHeight*u)<1e-6);
+      assert(!R.solids.some(b=>Math.abs(x-b.p.x)<b.h.x+.257 &&
+        Math.abs(z-b.p.z)<b.h.z+.257 && b.p.y+b.h.y>y+.24 && b.p.y-b.h.y<y+1.68));
+      last=y;
+    }
+  }
+  assert.equal(T.towerFloor(side*3.94,71.1,5),null);
+  const bell=T.bells.get(side);
+  bell.start=100;
+  T.animateBells(310);
+  assert(Math.abs(bell.frame.rotation.z)>.1 && bell.rope.position.y<13.2);
+  T.animateBells(6400);
+  assert.equal(bell.frame.rotation.z,0);
   console.log("Tower",side,"minimum centreline headroom",headroom);
 }
 // Follow each bend of the west loop at less than one walking step.

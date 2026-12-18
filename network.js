@@ -85,6 +85,13 @@ export async function connect(current, callbacks) {
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();
     })
+    .on("broadcast",{event:"bell"},({payload:p})=>{
+      const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
+      if(!last || ![-1,1].includes(p.side) || performance.now()-peer.last>4000 ||
+         !(last.stair?.y>=11.8 && last.stair.y<=11.85) ||
+         !(last.x*p.side>=4.29 && last.x*p.side<=5.09 && last.z>=70.35 && last.z<=71.56))return;
+      events.bell(p.side);
+    })
     .on("broadcast", { event: "say" }, ({ payload: p }) => {
       let peer = world.peers.get(p?.id),
         a = peer?.samples.at(-1),
@@ -129,6 +136,12 @@ export async function connect(current, callbacks) {
 }
 function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
+}
+export function sendBell(side){
+  if(!world.online)return;
+  const id=world.state.id;
+  send("move",{...pose(),id,t:world.now()});
+  send("bell",{id,side});
 }
 export async function say(text) {
   if (!world.online) return false;

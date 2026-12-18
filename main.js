@@ -4,7 +4,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
 import { V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request } from "./network.js";
+import { world, connect, publish, request, sendBell } from "./network.js";
 import {
   actors,
   traveler,
@@ -229,8 +229,12 @@ function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
 function free(p, walking = false, riding = mounted) {
-  if(T.towerBase(p.x,p.z))return false;
-  p.y = T.indoorHeight(p.x,p.z,walking?pos.y:p.y);
+  if(T.towerBase(p.x,p.z)){
+    if(!walking || riding || activity.leading)return false;
+    const y=T.towerFloor(p.x,p.z,pos.y);
+    if(y===null)return false;
+    p.y=y;
+  }else p.y = T.indoorHeight(p.x,p.z,walking?pos.y:p.y);
   if(walking && activity.leading){
     const q=horses.find(h=>h.name===activity.leading).root.position;
     if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
@@ -502,63 +506,43 @@ function obstructed(from, to, a) {
   }
   return false;
 }
-// In the narrow stair keep the player on the tread centreline. Rotate the
-// view by the bend alone, preserving free look and allowing a full reversal.
 let stair=null;
-function setStair(value){
-  if(!value)pitch=Math.max(-22*degree,Math.min(42*degree,pitch));
-  stair=value;
-  activity.inTower=!!value;
+function updateTower(){
+  const inside=T.towerBase(pos.x,pos.z);
+  const landing=inside && pos.y===T.bellHeight && T.onLanding(pos.x,pos.z);
+  const side=Math.sign(pos.x);
+  if(inside===!!stair && landing===!!stair?.landing)return;
+  stair=inside?{side,landing}:null;
+  if(!inside)pitch=Math.max(-22*degree,Math.min(42*degree,pitch));
+  activity.inTower=inside;
+  activity.bell=landing?side:0;
   choose(null);
-}
-function followStair(dx,dz,dt){
-  const {side,q}=stair;
-  if(stair.landing){
-    const u=(pos.x+dx)*side,z=pos.z+dz;
-    if(u<4.3 && z<70.64 && dx*side<0){
-      stair.landing=false;
-      stair.q=T.stairEnd;
-      pos=T.stairPoint(side,stair.q).p;
-    }else{
-      pos=V(side*Math.max(4.3,Math.min(5.08,u)),T.bellHeight,Math.max(70.36,Math.min(71.55,z)));
-    }
-    facing=turn(facing,Math.atan2(dx,dz),dt*13);
-    return;
-  }
-  const from=T.stairPoint(side,q);
-  const advance=dx*Math.sin(from.yaw)+dz*Math.cos(from.yaw);
-  const next=Math.max(0,Math.min(T.stairEnd,q+advance*.48));
-  const to=T.stairPoint(side,next);
-  if(next===0){
-    const exit=V(side*3.2,0,72.42);
-    if(!free(exit))return;
-    pos=exit;
-    setStair(null);
-    return;
-  }
-  yaw+=to.yaw-from.yaw;
-  facing=turn(facing,to.yaw+(advance<0?Math.PI:0),dt*13);
-  stair.q=next;
-  pos=to.p;
-  if(next===T.stairEnd)stair.landing=true;
 }
 function restoreTower(s){
   if(!T.towerBase(s.x,s.z) || sleeping || boat.mine)return;
-  const side=Math.sign(s.x);
   let saved;
   try{saved=JSON.parse(localStorage.getItem("tcw.stair."+s.id));}catch{}
-  if(!mounted && !s.leading && saved && saved.side===side && Number.isFinite(saved.q) && saved.q>=0 && saved.q<=T.stairEnd){
-    const point=T.stairPoint(side,saved.q);
-    const deck=saved.landing && saved.q===T.stairEnd && T.onLanding(s.x,s.z);
-    if(Math.hypot(saved.x-s.x,saved.z-s.z)<.002 && (deck || Math.hypot(point.p.x-s.x,point.p.z-s.z)<.002)){
-      pos=deck?V(s.x,T.bellHeight,s.z):point.p;
-      setStair({side,q:saved.q,landing:!!deck});
+  if(!mounted && !s.leading && Number.isFinite(saved?.y) && Math.hypot(saved.x-s.x,saved.z-s.z)<.002){
+    const y=T.towerFloor(s.x,s.z,saved.y);
+    if(y!==null && Math.abs(y-saved.y)<.01){
+      pos=V(s.x,y,s.z);
+      updateTower();
       return;
     }
   }
-  // An X/Z-only save from another device cannot identify the spiral turn.
-  pos=V(side*3.2,0,72.86);
+  pos=V(Math.sign(s.x)*3.2,0,72.86);
 }
+function strike(side){
+  const bell=T.bells.get(side),now=performance.now();
+  if(!bell || (bell.start!=null && now-bell.start<2600))return false;
+  bell.start=now;
+  audio.bell(side,B.Vector3.Distance(pos,bell.frame.position));
+  return true;
+}
+activity.ring=()=>{
+  if(!stair?.landing || !T.onLanding(pos.x,pos.z))return;
+  if(strike(stair.side))sendBell(stair.side);
+};
 function walk(dt) {
   let x =
       stick.x +
@@ -593,19 +577,13 @@ function walk(dt) {
       if (!keys.moving) choose(null);
       keys.moving = true;
       const dx=(x*c+z*s)*step, dz=(z*c-x*s)*step;
-      if(stair)followStair(dx,dz,dt);
-      else{
-        let p=pos.add(V(dx,0,0));
-        if(free(p,true))pos=p;
-        p=pos.add(V(0,0,dz));
-        if(!mounted && !activity.leading && dz<0 && pos.z>=72.38 && p.z<72.38 &&
-           Math.abs(Math.abs(pos.x)-3.2)<.298){
-          const side=Math.sign(pos.x),q=72.38-p.z;
-          setStair({side,q});
-          pos=T.stairPoint(side,q).p;
-        }else if(free(p,true))pos=p;
-        facing=turn(facing,Math.atan2(dx,dz),dt*13);
-      }
+      // Same camera-relative walking and axis sliding everywhere.
+      let p=pos.add(V(dx,0,0));
+      if(free(p,true))pos=p;
+      p=pos.add(V(0,0,dz));
+      if(free(p,true))pos=p;
+      facing=turn(facing,Math.atan2(dx,dz),dt*13);
+      updateTower();
     }
     if (len <= 0.09) keys.moving = false;
     let delta = B.Vector3.Distance(pos, before);
@@ -679,7 +657,6 @@ function view(dt) {
   const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
   if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
   let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
-  if(stair)desired=0;
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (
@@ -694,14 +671,7 @@ function view(dt) {
   }
   boom = Math.min(desired, boom + dt * 6);
   camera.position = pivot.add(back.scale(boom));
-  // Look slightly into the bend instead of straight at the outer wall.
-  let lead=0;
-  if(stair && !stair.landing){
-    const {side,q}=stair;
-    const direction=Math.cos(yaw-T.stairPoint(side,q).yaw);
-    lead=-side*.42*direction*Math.min(1,q/1.3,(T.stairEnd-q)/1.3);
-  }
-  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw+lead, 0);
+  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw, 0);
   f.root.setEnabled(!!sleeping || boom > (seat ? 0.44 : 1.1));
   const dry=sheltered(x,pos.y+.5,z);
   const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
@@ -780,6 +750,7 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
+  T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
   voices();
   const ferry=world.state.ferry;
@@ -820,6 +791,7 @@ async function run() {
       inventory,
       note,
       speech,
+      bell: strike,
       status: (s) => ($("status").textContent = s),
     });
   } catch (e) {
