@@ -1,5 +1,38 @@
 const Module = {};
 export const audio = {
+  // Soft voiced fragments. Sweep two vowel resonances without phonemes or words.
+  murmur(voice, distance, delay=0, scene=Module.villageAudio){
+    if(!scene || scene.context.state!=="running" || distance>=9) return;
+    const ctx=scene.context, start=ctx.currentTime+.025+delay;
+    const source=ctx.createOscillator(), envelope=ctx.createGain();
+    source.type="sawtooth";
+    const base=102+(voice*37%92);
+    const filters=[420,1120].map((hz,i)=>{
+      const f=ctx.createBiquadFilter();
+      f.type="bandpass";
+      f.Q.value=i?5:3;
+      f.frequency.value=hz;
+      source.connect(f);
+      f.connect(envelope);
+      return f;
+    });
+    envelope.connect(scene.master);
+    const gain=.14*(1-distance/9)**2;
+    let t=start;
+    envelope.gain.setValueAtTime(0,t);
+    for(let i=0,n=3+Math.floor(Math.random()*4);i<n;i++){
+      const span=.105+Math.random()*.141;
+      source.frequency.linearRampToValueAtTime(base*(.94+.2*Math.random()-.1*i/n),t+.055);
+      filters[0].frequency.linearRampToValueAtTime(245+Math.random()*290,t+.064);
+      filters[1].frequency.linearRampToValueAtTime(790+Math.random()*530,t+.075);
+      envelope.gain.linearRampToValueAtTime(gain*(.47+.53*Math.random()),t+span*.43);
+      t+=span;
+      envelope.gain.linearRampToValueAtTime(i===n-1?0:gain*.16,t);
+    }
+    source.start(start);
+    source.stop(t+.025);
+    source.onended=()=>{source.disconnect();filters.forEach(f=>f.disconnect());envelope.disconnect();};
+  },
   PrepareVillageAudio: function () {
     if (Module["villageAudioPrepared"]) return;
     Module["villageAudioPrepared"] = true;

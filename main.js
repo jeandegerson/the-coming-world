@@ -1,4 +1,4 @@
-import {household,homes,populate,lieDown} from "./life.js";
+import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
@@ -124,6 +124,8 @@ const pose = () => ({
   aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
   item: held(),
   mount: world.state?.mount,
+  loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
+  leading:world.state?.leading,leadPos:activity.leadPos?.(),
   cast: !!f?.casting,
   started: world.state?.started,
   seat: seat?.height || 0,
@@ -131,6 +133,30 @@ const pose = () => ({
 const drops = new Map();
 let mounted=null, landing=null, reeling=false;
 let sleeping=null;
+let listenAfter=0;
+function voices(sale=false){
+  const now=performance.now();
+  if(!sale && now<listenAfter) return;
+  listenAfter=now+1300;
+  const nearby=folk.filter(w=>!w.asleep && Math.abs(w.f.root.position.y-pos.y)<1.8 &&
+    B.Vector3.DistanceSquared(w.f.root.position,pos)<(sale?25:81));
+  if(sale){
+    const w=nearby.find(w=>w.onSite && [0,2,3,4,17].includes(w.i));
+    if(w) audio.murmur(w.i,B.Vector3.Distance(w.f.root.position,pos));
+    return;
+  }
+  for(const w of nearby){
+    if(!w.quiet || Math.random()>.19) continue;
+    const other=nearby.find(v=>v!==w && v.onSite && !v.moving && v.action!=="At prayer" &&
+      B.Vector3.DistanceSquared(v.f.root.position,w.f.root.position)<10.56);
+    if(!other) continue;
+    audio.murmur(w.i,B.Vector3.Distance(w.f.root.position,pos));
+    audio.murmur(other.i,B.Vector3.Distance(other.f.root.position,pos),1.28+Math.random()*.5);
+    listenAfter=now+12000+Math.random()*18000;
+    break;
+  }
+}
+activity.sale=()=>voices(true);
 activity.shore=()=>land(p=>free(p));
 function inventory(s) {
   const wasAboard=boat.mine, wasSleeping=sleeping;
@@ -154,6 +180,12 @@ function inventory(s) {
     seat=null;
     blend=0;
   }
+  if(s.leading && world.state && activity.leading!==s.leading){
+    const h=horses.find(h=>h.name===s.leading),m=s.horses.find(h=>h.name===s.leading);
+    h.root.position.set(m.x,T.floorHeight(m.x,m.z),m.z);
+    h.root.rotation.y=m.yaw;
+  }
+  activity.leading=s.leading;
   mounted=s.mount;
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
   for (let [id, root] of drops)
@@ -165,7 +197,7 @@ function inventory(s) {
     if (!drops.has(i.id) && !T.InRiver(i)) {
       let p = V(
           i.x,
-          T.floorHeight(i.x, i.z) + (i.sku === "gold" ? 0.025 : 0.087),
+          T.indoorHeight(i.x,i.z,i.loft?2.2:0) + (i.sku === "gold" ? 0.025 : 0.087),
           i.z,
         ),
         o = prop(i, null, p, portion(i, null, world.now()));
@@ -190,7 +222,11 @@ function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
 function free(p, walking = false, riding = mounted) {
-  p.y = T.floorHeight(p.x, p.z);
+  p.y = T.indoorHeight(p.x,p.z,walking?pos.y:p.y);
+  if(walking && activity.leading){
+    const q=horses.find(h=>h.name===activity.leading).root.position;
+    if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
+  }
   if (walking && Math.abs(p.y - pos.y) > 0.18) return false;
   return (
     bounds(p) &&
@@ -200,7 +236,7 @@ function free(p, walking = false, riding = mounted) {
         b.p.y - b.h.y < p.y + (riding ? 2.72 : 1.68) &&
         hits(p,b,riding ? .5 : .257),
     ) &&
-    !horses.some(h=>h.name!==mounted &&
+    !horses.some(h=>h.name!==mounted && h.name!==activity.leading &&
       B.Vector3.DistanceSquared(p,h.root.position)<(riding ? 1.25 : .49)) &&
     !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
     ![...world.peers.values()].some(
@@ -208,6 +244,14 @@ function free(p, walking = false, riding = mounted) {
     )
   );
 }
+activity.leadPos=()=>{
+  if(!activity.leading) return;
+  const r=horses.find(h=>h.name===activity.leading).root;
+  return [r.position.x,r.position.z,Math.atan2(Math.sin(r.rotation.y),Math.cos(r.rotation.y))];
+};
+activity.clearTrail=(p,y)=>bounds(p) && Math.abs(p.y-y)<.2 &&
+  !(grid.get(key(p.x,p.z))||[]).some(b=>b.p.y+b.h.y>p.y+.24 && b.p.y-b.h.y<p.y+2.5 && hits(p,b,.42)) &&
+  !horses.some(h=>h.name!==activity.leading && B.Vector3.DistanceSquared(p,h.root.position)<1.15);
 activity.landing=()=>{
   for(let i=0;i<16;i++) {
     const a=facing+Math.PI/2+(i%2)*Math.PI+Math.floor(i/2)*Math.PI/8;
@@ -397,7 +441,7 @@ function pick(x, y) {
   );
   function test(p, a) {
     let d = B.Vector3.Distance(p, pos);
-    if (a.board ? !reachBoat : d > 4.1) return;
+    if (a.board ? !reachBoat : d > 4.1 || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
@@ -421,7 +465,7 @@ function pick(x, y) {
   );
   if (
     exact.hit &&
-    (exact.pickedMesh.metadata.board ? reachBoat : B.Vector3.Distance(exact.pickedPoint, pos) < 3.8) &&
+    (exact.pickedMesh.metadata.board ? reachBoat : B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 && Math.abs(exact.pickedPoint.y-pos.y)<1.95) &&
     !obstructed(camera.position, exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
@@ -438,7 +482,7 @@ function obstructed(from, to, a) {
         ?.some(
           (b) =>
             b.seat !== a &&
-            b.h.y > 0.72 &&
+            (b.h.y > 0.72 || b.name==="Loft floor" || b.name==="Upper landing") &&
             Math.abs(p.y - b.p.y) < b.h.y &&
             hits(p, b, 0),
         )
@@ -535,6 +579,7 @@ function view(dt) {
   }
   let { x, z } = pos,
     inside =
+      T.lofts.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
       homes.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
       (pos.y > 0.2 && x < -20 && x > -22.3 && z >= 10 && z < 25) ||
       (x < -22 && x > -34.6 && z > 72 && z < 94) ||
@@ -652,6 +697,7 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
+  voices();
   walk(dt);
   hold(f, held(), world.state.started, now, true);
   ride(world.state,world.peers,f,dt,now);
@@ -698,7 +744,7 @@ async function run() {
   }
   let s = world.state;
   f = traveler(s.id);
-  pos = V(s.x, 0, s.z);
+  pos = V(s.x, s.loft?2.2:0, s.z);
   facing=s.yaw;
   if(!sleeping && !boat.mine) yaw=s.yaw;
   if (!boat.mine && !sleeping && !free(pos))

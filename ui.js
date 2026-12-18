@@ -86,6 +86,7 @@ async function act(op, id) {
     const old=world.state;
     await request(op, id);
     const s=world.state;
+    if((op==="buy" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
     if(op==="board" && boat.mine) note(boat.helm?"← → Turn the bow · ↑ Row · ↓ Reverse":"Aboard · passenger");
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
@@ -122,7 +123,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, i?.id, s.started, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -145,6 +146,10 @@ export function draw() {
     });
     return;
   }
+  if(s.leading){
+    button(bar,"Release horse",()=>act("release"));
+    return;
+  }
   if (s.mount) {
     button(bar,"Dismount",()=> {
       if (activity.landing()) act("dismount");
@@ -153,11 +158,9 @@ export function draw() {
     return;
   }
   const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
-  if(home){
+  if(home && a.person==null && a.house!=null){
     const description=document.createElement("small");
-    description.textContent=home.owner
-      ? home.owner.name+" · "+home.owner.job+(a.person!=null?" · "+home.worker.action:"")
-      : "Available house";
+    description.textContent=home.owner?"Occupied house":"Available house";
     bar.append(description);
   }
   const enter=(op,id)=>{
@@ -168,12 +171,10 @@ export function draw() {
   if(a?.board) button(bar,"Board boat",()=>enter("board"));
   else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
   else if(a?.chest!=null) button(bar,"Look in chest",()=>act("read",home.id));
-  else if(a?.horse)
-    button(bar,"Mount "+a.horse,()=>{
-      if(i) return note("Stow your item first");
-      stand();
-      act("mount",a.horse);
-    });
+  else if(a?.horse){
+    button(bar,"Mount",()=>enter("mount",a.horse));
+    button(bar,"Lead horse",()=>enter("lead",a.horse));
+  }
   else if(a?.fisher && (!home || home.worker.onSite))
     button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
   else if (a?.sku)
@@ -241,7 +242,7 @@ function counter() {
 function bag() {
   let panel = $("items");
   const key = JSON.stringify([
-    world.state.mount, world.state.sleeping, !!boat.mine,
+    world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
     world.state.hand,
     world.state.bag,
     world.state.started,
@@ -252,7 +253,7 @@ function bag() {
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.mount || !!world.state.sleeping || !!boat.mine;
+    b.disabled=!!world.state.leading || !!world.state.mount || !!world.state.sleeping || !!boat.mine;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),
@@ -264,10 +265,7 @@ export const bubbles = new Map();
 export function speech(id, text) {
   let line = document.createElement("div"),
     el = document.createElement("div");
-  line.textContent =
-    (id === world.state.id ? "You" : "Traveller " + id.slice(0, 4)) +
-    " · " +
-    text;
+  line.textContent = (id===world.state.id?"You · ":"")+text;
   $("lines").append(line);
   if ($("lines").children.length > 3) $("lines").firstChild.remove();
   el.className = "bubble";

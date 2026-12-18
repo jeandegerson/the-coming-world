@@ -243,7 +243,7 @@ export function routines(dt,now) {
         if(d<.5 || d>=best || Math.abs(p.y-q.y)>.5) continue;
         best=d;
         angle=Math.atan2(p.x-q.x,p.z-q.z);
-        w.action=(other.quiet?"Keeping company with ":"Watching ")+other.name;
+        w.action=(other.quiet?"Keeping company":"Watching");
       }
     }
     const delta=angle-root.rotation.y;

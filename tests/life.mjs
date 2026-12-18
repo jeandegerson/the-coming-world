@@ -23,6 +23,24 @@ for(const [id,paths] of Object.entries(trips)){
  }
 }
 const actions=L.folk.map(()=>new Set());
+assert.equal(T.lofts.length,18);
+for(const {x,z,side} of T.lofts){
+  let p={x:x+side*3.1,y:0,z:z-.67};
+  function walkTo(u,v){
+    const a=x+side*u,b=z+v;
+    for(let j=Math.ceil(Math.hypot(a-p.x,b-p.z)/.08);j>0;j--){
+      const nx=p.x+(a-p.x)/j,nz=p.z+(b-p.z)/j;
+      const q={x:nx,y:T.indoorHeight(nx,nz,p.y),z:nz};
+      assert(!hits(q) && Math.abs(q.y-p.y)<.18 && T.canExplore(q),JSON.stringify(q));
+      p=q;
+    }
+  }
+  walkTo(1.64,-.67);walkTo(1.64,-2);walkTo(-1.62,-2);
+  walkTo(-1.62,-.54);walkTo(0,0);assert.equal(p.y,2.2);
+  walkTo(-1.62,-.54);walkTo(-1.62,-2);walkTo(1.64,-2);
+  walkTo(1.64,-.67);walkTo(3.1,-.67);assert.equal(p.y,0);
+}
+console.log("All 18 entrances, stairways and upper rooms accessible in both directions");
 T.Time.deltaTime=.04;
 for(let n=0;n<6000;n++){
   L.routines(.04,n*1000);

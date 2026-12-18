@@ -124,17 +124,6 @@ export function town() {
   House(14, 31, -1, 7);
   House(-14, 13, 1, 8);
   House(-14, 25, 1, 9);
-  for (let i = 0; i < 5; i++) {
-    let z = 10 + i * 8.6;
-    let side = i % 2 == 0 ? -1 : 1;
-    for (let j = 0; j < 2; j++)
-      Block(
-        "Stone doorstep",
-        V(side * (3.99 - j * 0.18), 0.04 + j * 0.07, z),
-        V(0.44, 0.1 + j * 0.13, 1.3),
-        stone,
-      );
-  }
   let innBench = Block(
     "Inn bench seat",
     V(3.86, 0.48, 8.65),
@@ -270,28 +259,6 @@ function Room(x, z, side, kind) {
   Piece("Short pier", front, 1.1, z - 2.175, 0.23, 2.2, 1.35, stone, true);
   Piece("Long pier", front, 1.1, z + 1.505, 0.23, 2.2, 2.69, stone, true);
   Piece("Threshold", front, 0.005, z - 0.67, 1.26, 0.07, 1.66, stone, true);
-  Piece(
-    "Open plank door",
-    front - side * 0.84,
-    1,
-    z - 1.48,
-    1.5,
-    2,
-    0.09,
-    timber,
-    true,
-  );
-  for (let j = 0; j < 2; j++)
-    Piece(
-      "Strap",
-      front - side * 0.8,
-      0.44 + j * 1.15,
-      z - 1.42,
-      1.38,
-      0.07,
-      0.03,
-      iron,
-    );
   for (let j = 0; j < 15; j++)
     Piece(
       "Floorboard",
@@ -304,8 +271,8 @@ function Room(x, z, side, kind) {
       timber,
       true,
     );
-  for (let j = 0; j < 4; j++)
-    Piece("Joist", x, 2.15, z - 2.25 + j * 1.5, 4.5, 0.15, 0.16, timber);
+  for (let j = 0; j < 3; j++)
+    Piece("Joist", x, 2.15, z - .75 + j * 1.5, 4.5, 0.15, 0.16, timber);
   Piece("Rug", x, 0.012, z - 0.46, 1.97, 0.018, 1.28, madder);
   for (let s = -1; s <= 1; s += 2)
     Piece(
@@ -332,8 +299,8 @@ function Room(x, z, side, kind) {
     Table(tx,z+1.88,.99,.91,.75);
     Taper(tx,.75,z+2.16,.25);
     Oval("Dish",null,V(tx,.79,z+1.72),V(.29,.069,.29),id%2?iron:leather);
-    Piece("Dresser",x-side*1.73,.47,z-1.89,.65,.94,1.11,timber,true);
-    for(let i=0;i<2+id%3;i++) Piece("Folded linen",x-side*1.73,.99+.098*i,z-1.93,.47,.09,.66,i%2?cloth:linen);
+    Piece("Dresser",x-side*1.73,2.67,z+1.89,.65,.94,1.11,timber,true);
+    for(let i=0;i<2+id%3;i++) Piece("Folded linen",x-side*1.73,3.19+.098*i,z+1.93,.47,.09,.66,i%2?cloth:linen);
     Piece("Hanging",x+.15,1.35,z+2.58,.93,1.07,.045,cloth);
     return;
   }
@@ -443,7 +410,7 @@ function Room(x, z, side, kind) {
         SaleObject(mug, "ale", "Ale", 3, i);
       }
     }
-    Cask(back + side * 0.64, z - 2);
+
     Cask(back + side * 0.64, z + 2);
   }
 
@@ -459,9 +426,9 @@ function Room(x, z, side, kind) {
 function StreetDetails() {
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 5; i++) {
-      let z = 8.6 + i * 8.2;
-      let x = side * (4.13 + (i % 2) * 0.13);
-      if ((side > 0 && z > 24 && z < 38) || (side < 0 && z > 17 && z < 23))
+      let z = (side>0?7:6) + i * 7 + 1.3;
+      let x = side * 3.81;
+      if ((side > 0 && (i===0 || i===3 || i===4)) || (side < 0 && z > 17 && z < 23))
         continue;
       Piece("Oak planter", x, 0.42, z, 0.35, 0.3, 1.04, timber);
       Piece("Dark soil", x, 0.57, z, 0.3, 0.031, 0.93, earth);
@@ -484,7 +451,7 @@ function StreetDetails() {
           );
       }
       if (i % 2 == 0) {
-        let fenceZ = z + 1.44;
+        let fenceZ = z + 1.37;
         for (let j = -1; j <= 1; j++)
           Piece(
             "Split oak post",
@@ -1573,20 +1540,43 @@ function MillWalk() {
   Block("Wheel axle", V(0, 0, 0), V(0.78, 0.16, 0.16), iron, false, millWheel);
 }
 
+export const lofts=[];
+// The same X/Z can be downstairs or upstairs. Only the stair strip joins them.
+export function indoorHeight(x,z,previous=0){
+  for(const h of lofts){
+    const u=(x-h.x)*h.side,v=z-h.z;
+    if(Math.abs(u)>2.35 || Math.abs(v)>2.75) continue;
+    if(v< -1.42) return 2.2*clamp((1.32-u)/2.62);
+    return previous>1.99?2.2:0;
+  }
+  return floorHeight(x,z);
+}
 function House(x, z, side, variant) {
-  let height = 3.7 + (variant % 3) * 0.42;
+  let height = 4.34 + (variant % 3) * 0.42;
   let width = 4.7,
     length = 5.7;
   let face = x + side * (width / 2 + 0.077);
   const shop = (variant===0 && side===1) || (variant===2 && side===-1) || (variant===7 && x>12);
   Room(x,z,side,shop ? variant : null);
-  Block(
-    "Plaster upper floor",
-    V(x, (height + 2.2) / 2, z),
-    V(width + 0.15, height - 2.2, length + 0.15),
-    plaster,
-    true,
-  );
+  lofts.push({x,z,side});
+  for(const sign of [-1,1]){
+    Piece("Upper plaster",x+sign*2.32,(height+2.2)/2,z,.19,height-2.2,5.82,plaster,true);
+    Piece("Upper gable",x,(height+2.2)/2,z+sign*2.76,4.59,height-2.2,.19,plaster,true);
+  }
+  Piece("Loft floor",x,2.14,z+.65,4.5,.12,4.14,timber,true);
+  for(let j=0;j<11;j++)
+    Piece("Loft plank",x,2.207,z-1.23+j*.37,4.46,.014,.362,j%3?timber:leather);
+  Piece("Upper landing",x-side*1.77,2.14,z-2.03,.94,.12,1.23,timber,true);
+  for(let j=0;j<13;j++){
+    const u=1.32-(j+.5)*2.62/13,y=(j+1)*2.2/13;
+    Piece("Oak stair",x+side*u,y-.09,z-2.04,.204,.18,1.22,timber);
+  }
+  Beam("Stair string",V(x+side*1.32,.03,z-1.46),V(x-side*1.3,2.23,z-1.46),.09,timber);
+  Piece("Gallery rail",x+side*.54,3.01,z-1.42,3.28,.085,.09,timber,true);
+  for(let j=0;j<7;j++) Piece("Baluster",x+side*(-1.07+j*.53),2.61,z-1.42,.06,.83,.06,timber);
+  Piece("Wool runner",x,2.226,z+.7,1.46,.018,2.42,variant%2?sage:madder);
+  Piece("Window seat",x+side*1.88,2.42,z+.62,.52,.44,1.61,timber,true);
+  Lantern(x-side*.81,3.95,z+1.84);
   let over = width / 2 + 0.35;
   let rise = 2.2;
   for (let s = -1; s <= 1; s += 2) {

@@ -18,7 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 const {rhythm}=await import("../rhythm.js");
 const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
  from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);
@@ -145,6 +145,14 @@ for (const [x, z] of [
 }
 await assert.rejects(act(1, "save", "", 0, 39, 142), /Invalid position/);
 console.log("Valley saves and travel speed guard passed");
+await db.exec("reset role;update tcw.players set stamp=0,gold=20,hand=null,started=null,rev=0");
+await act(1,"save","loft",0,6.5,7);
+assert((await act(1)).loft);
+await act(1,"hold","gold",0,6.5,7);
+const upstairs=await act(1,"drop","loft:gold",1,6.5,7);
+assert(upstairs.floor.some(i=>i.loft && i.sku==="gold"));
+await act(1,"save","",2,6.5,7);
+assert(!(await act(1)).loft);
 await db.exec("reset role; update tcw.players set stamp=0,gold=20,hand=null,started=null,rev=0");
 const horse=await act(1,"mount","Ash",0,12,15.4);
 assert.equal(horse.mount,"Ash");
@@ -157,6 +165,18 @@ assert.equal((await act(1,"dismount","",1,9,15.4)).mount,null);
 assert.equal((await act(2,"mount","Ash",0,9,15.4)).mount,"Ash");
 await db.exec("reset role;update tcw.horses set until_ms=0; update tcw.players set stamp=0");
 assert.equal((await act(2)).mount,null);
+assert.equal((await act(2)).horses.find(h=>h.name==="Ash").x,9);
+const lead=await act(2,"lead","Ash",1,8,15.4);
+assert.equal(lead.leading,"Ash");
+assert.equal(lead.mount,null);
+assert.equal(lead.x,8);
+await assert.rejects(act(1,"mount","Ash",2,9,15.4),/unavailable/);
+await db.exec("reset role;update tcw.players set stamp=0");
+await act(2,"save","[6,15.4,-1.57]",2,4,15.4);
+await assert.rejects(act(2,"release","[50,15.4,0]",2,4,15.4),/close/);
+assert.equal((await act(2,"release","[6,15.4,-1.57]",2,4,15.4)).leading,null);
+assert.equal((await act(1)).horses.find(h=>h.name==="Ash").x,6);
+await db.exec("reset role;update tcw.players set stamp=0");
 await assert.rejects(act(1,"rod","",2,0,1),/Move closer/);
 const shop=await act(1,"rod","",2,45.6,17);
 const rod=shop.bag.find(i=>i.sku==="rod").id;

@@ -149,7 +149,8 @@ async function rpc(op, target = "") {
   let { data, error } = await db
     .rpc("tcw_play", {
       op,
-      target,
+      target: (op==="save" || op==="release") && a.leadPos ? JSON.stringify(a.leadPos) :
+        op==="save" && a.loft ? "loft" : op==="drop" && a.loft ? "loft:"+target : target,
       px: a.x,
       pz: a.z,
       heading: a.yaw,
@@ -165,7 +166,7 @@ async function rpc(op, target = "") {
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if (["board","leave","sitboat","standboat","sleep","wake","mount","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
+    if (["board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 export function request(op, target) {
@@ -184,7 +185,7 @@ export function request(op, target) {
 function checkpoint() {
   let p = pose();
   if (
-    p.aboard || p.sleeping || p.mount || !lastSave ||
+    p.aboard || p.sleeping || p.leading || p.mount || !lastSave || p.loft !== lastSave.loft ||
     Math.hypot(p.x - lastSave.x, p.z - lastSave.z) > 0.05 ||
     Math.abs(p.yaw - lastSave.yaw) > 0.05
   )
@@ -199,7 +200,7 @@ export function publish(t) {
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
       p.yaw !== lastPose.yaw ||
-      p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount;
+      p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >
     (moving ? 82 : atRest && t - atRest < -1050 ? 100 : 1500)
@@ -209,7 +210,7 @@ export function publish(t) {
     lastSend = t;
     if (moving) atRest = t + 1250;
   }
-  if (t - saved > (p.helm && moving ? 2500 : p.aboard ? 9000 : 18000) || (atRest && t > atRest)) {
+  if (t - saved > ((p.helm || p.leading || p.mount) && moving ? 2500 : p.aboard ? 9000 : 18000) || (atRest && t > atRest)) {
     checkpoint();
     saved = t;
     atRest = 0;

@@ -91,7 +91,10 @@ function horse(name,coat,ink,cloth,z) {
       legs.push({thigh,shin,end,side});
     }
   }
-  return {root,name,body,head,reins,tail,neck,legs,phase:0,pace:0};
+  const line=Joint(root,"Lead",V());
+  Block("Leather lead",V(),V(.019,1,.019),T.leather,false,line);
+  line.setEnabled(false);
+  return {line,root,name,body,head,reins,tail,neck,legs,phase:0,pace:0};
 }
 export function nearby(test) {
   for (const root of [fisherman.root,...horses.map(h=>h.root)])
@@ -100,9 +103,42 @@ export function nearby(test) {
 export function ride(state,peers,local,dt,now) {
   for(const h of horses) {
     const m=state.horses?.find(v=>v.name===h.name);
-    const rider=state.mount===h.name ? local : peers.get(m?.rider)?.f;
+    const peer=peers.get(m?.rider);
+    const leader=state.leading===h.name?local:m?.led?peer?.f:null;
+    const rider=m?.led?null:state.mount===h.name ? local : peer?.f;
     const r=h.root, t=now/1000+h.legs[0].end+(m?.z||0)*.02;
-    if (rider) {
+    h.line.setEnabled(!!leader);
+    if(leader){
+      const p=leader.root.position,q=r.position,old=q.clone();
+      const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);
+      const sample=peer?.samples?.at(-1)?.leadPos;
+      if(leader!==local){
+        const [x,z,yaw]=Array.isArray(sample)&&sample.length===3&&sample.every(Number.isFinite)&&Math.hypot(sample[0]-p.x,sample[1]-p.z)<5?sample:[m.x,m.z,m.yaw];
+        q.copyFrom(BABYLON.Vector3.Lerp(q,V(x,T.floorHeight(x,z),z),Math.min(1,dt*13)));
+        r.rotation.y=yaw;
+      }else{
+        const k=Math.min(Math.max(0,d-1.84),dt*3.3)/Math.max(.001,d);
+        if(k>0) for(const [x,z] of [[dx,dz],[dx,0],[0,dz]]){
+          if(!x&&!z) continue;
+          const a=q.x+x*k,b=q.z+z*k,v=V(a,T.floorHeight(a,b),b);
+          if(activity.clearTrail(v,q.y)){q.copyFrom(v);break;}
+        }
+        const delta=Math.atan2(dx,dz)-r.rotation.y;
+        r.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*6);
+      }
+      const step=BABYLON.Vector3.Distance(old,q);
+      h.phase+=step*2.8;
+      h.pace+=(Math.min(1,step/dt/3)-h.pace)*Math.min(1,dt*12);
+      leader.rightArm.rotation=rot(-28,0,14);
+      const a=V(0,1.65,1.03);
+      r.computeWorldMatrix(true);
+      const hand=p.add(V(.31*Math.cos(leader.root.rotation.y),.96,-.31*Math.sin(leader.root.rotation.y)));
+      const end=BABYLON.Vector3.TransformCoordinates(hand,BABYLON.Matrix.Invert(r.getWorldMatrix()));
+      const v=end.subtract(a);
+      h.line.position=a.add(end).scale(.5);
+      h.line.scaling.y=v.length();
+      h.line.rotationQuaternion=BABYLON.Quaternion.FromUnitVectorsToRef(V(0,1,0),v.normalize(),new BABYLON.Quaternion());
+    }else if (rider) {
       const p=rider.root.position;
       const speed=Math.hypot(p.x-r.position.x,p.z-r.position.z)/dt;
       h.pace+=(Math.min(speed/3,1)-h.pace)*Math.min(1,dt*12);
