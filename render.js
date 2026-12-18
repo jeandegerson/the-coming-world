@@ -200,23 +200,29 @@ function registerLamp(name,p){
   }
   lamps.push({name,p:p.clone(),n:1,power});
 }
-export function nearbyLights(pos,values=new Float32Array(48)){
-  values.fill(0);
-  const nearby=[];
-  for(const l of lamps){
-    l.d=Vec.DistanceSquared(pos,l.p);
-    if(l.d<400)nearby.push(l);
+// One RGBA light map. Channels represent four heights above the local ground.
+// Border texels stay black so distant terrain samples darkness when clamped.
+let lightMap;
+export function lightPixels(){
+  const pixels=new Uint8Array(512*512*4);
+  for(const {p,power} of lamps){
+    const u=(p.x+160)*1.6-.5,v=(p.z+128)*1.6-.5;
+    const base=p.y>12?15:p.z>102&&p.x<0?2.1:0;
+    for(let j=Math.floor(v)-10;j<=v+10;j++)for(let i=Math.floor(u)-10;i<=u+10;i++){
+      if(i<1||i>510||j<1||j>510)continue;
+      const r=((i-u)**2+(j-v)**2)/2.56;
+      for(let k=0;k<4;k++){
+        const d2=r+(base+k*1.5-p.y)**2;
+        const energy=power*2**(-.47*d2/power);
+        const n=(j*512+i)*4+k;
+        pixels[n]=Math.round(255-(255-pixels[n])*Math.exp(-.82*energy));
+      }
+    }
   }
-  nearby.sort((a,b)=>a.d-b.d);
-  const end=Math.sqrt(nearby[12]?.d??400);
-  for(let i=0;i<12 && i<nearby.length;i++){
-    const {p,power,d}=nearby[i];
-    const fade=smooth(Math.min(1,(end-Math.sqrt(d))/2.5));
-    values.set([p.x,p.y,p.z,power*fade],i*4);
-  }
-  return values;
+  return pixels;
 }
 export function bake() {
+  const before=lamps.length;
   let groups = new Map();
   for (let o of pending) {
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
@@ -231,7 +237,7 @@ export function bake() {
         [
           Math.floor(p.x / 13),
           Math.floor(p.z / 13),
-          o.landscape || p.y > 10 || s.length() > 22
+          m.Glow || o.landscape || p.y > 10 || s.length() > 22
             ? "far"
             : s.length() < 0.64
               ? "detail"
@@ -290,36 +296,43 @@ export function bake() {
         mesh.addLODLevel(key.endsWith("detail") ? 32 : 93, null);
     }
   }
+  if(lamps.length!==before){
+    const pixels=lightPixels();
+    if(lightMap)lightMap.update(pixels);
+    else{
+      lightMap=B.RawTexture.CreateRGBATexture(pixels,512,512,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
+      lightMap.wrapU=lightMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
+      mat.setTexture("lightMap",lightMap);
+    }
+  }
   pending = [];
 }
 export function renderer(s) {
   scene = s;
+  lamps.length=0;lightMap=null;
   mat = new B.ShaderMaterial(
     "Town dusk",
     scene,
     { vertexSource: vertex, fragmentSource: fragment },
     {
       attributes: ["position", "normal", "uv", "uv2", "color"],
-      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock", "lamps"],
-      samplers: ["grain"],
+      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
+      samplers: ["grain","lightMap"],
     },
   );
   mat.backFaceCulling = false;
   const grain=textures(scene);
   mat.setTexture("grain",grain);
-  const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:10,diameter:2},scene);
+  const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:44,diameter:2},scene);
+  paintSky(sky);
   sky.isPickable=false;
   sky.infiniteDistance=true;
   const dusk=new B.ShaderMaterial("Dusk",scene,{vertexSource:duskVertex,fragmentSource:duskFragment},
-    {attributes:["position"],uniforms:["worldViewProjection","clock"],samplers:["grain"]});
+    {attributes:["position","color"],uniforms:["worldViewProjection"]});
   dusk.backFaceCulling=false;
   dusk.disableDepthWrite=true;
-  dusk.setTexture("grain",grain);
   sky.material=dusk;
-  const lights=new Float32Array(48);
   return (time, pos) =>{
-    mat.setArray4("lamps",nearbyLights(pos,lights));
-    dusk.setFloat("clock",time);
     return mat
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
@@ -333,7 +346,7 @@ varying vec4 tint,coords;varying vec3 P,N;
 void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);}`;
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
-uniform vec4 lamps[12];
+uniform sampler2D lightMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
@@ -379,24 +392,15 @@ if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
 }
 vec3 p=P;
 float inNave=nave(p);
-float warmth=0.;
-for(int i=0;i<12;i++){
-  vec4 source=lamps[i];
-  if(source.w>0.){
-    vec3 delta=source.xyz-p;
-    float d2=dot(delta,delta);
-    float facing=.46+.54*max(0.,dot(normal,delta)*inversesqrt(d2+.04));
-    float falloff=exp2(-.47*d2/max(.32,source.w));
-    warmth+=source.w*falloff*facing;
-  }
-}
-float flicker=1.+.035*sin(clock*8.8+p.x*.74)+.024*sin(clock*13.7+p.z*.63);
-warmth=1.65*(1.-exp(-warmth*.94))*flicker;
-float groundGlint=.12*abs(normal.y)*smoothstep(.48,.95,abs(sin(p.x*8.2+p.z*4.3)));
-vec3 amberSpill=vec3(1.87,.94,.38)*(1.+groundGlint);
+vec4 pools=texture2D(lightMap,(p.xz+vec2(160.,128.))/320.);
+float ground=15.*step(12.,p.y)*step(26.,p.x)*step(p.x,52.)*step(123.,p.z)*step(p.z,158.)
+  +2.1*step(102.,p.z)*step(p.x,0.);
+float layer=clamp((p.y-ground)/1.5,0.,4.);
+float warmth=1.65*dot(pools,max(vec4(0.),1.-abs(layer-vec4(0.,1.,2.,3.))));
+vec3 amberSpill=vec3(1.87,.94,.38);
 // Retain blue skylight even on back-facing surfaces in the woods.
 vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
-vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.)*flicker,glow);
+vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.),glow);
 if(coords.w<0.){
  // Two advected, differently scaled ripple fields, broken sky and bank reflections.
  vec2 q=p.xz; float bank=abs(2.*coords.x-1.);
@@ -417,39 +421,39 @@ if(coords.w<0.){
 result+=warmth*vec3(.16,.072,.023)*step(coords.w,-.1);
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),1.);}`;
-// A stationary blue hour, with two slowly separating layers of cloud.
+// Paint the sky once, then let the rasterizer interpolate the palette.
+function paintSky(sky){
+  const points=sky.getVerticesData("position"),colors=[];
+  const light=V(-.76,.186,.61).normalize();
+  const ramp=(a,b,t)=>smooth(Math.max(0,Math.min(1,(t-a)/(b-a))));
+  for(let i=0;i<points.length;i+=3){
+    const d=Vec.FromArray(points,i).normalize(),h=Math.max(0,d.y);
+    const u=d.x/(h+.16)*2.5,v=d.z/(h+.16)*3.7;
+    const cloud=noise(u,v)*.67+noise(2.25*u+7,2.25*v)*.33;
+    const height=ramp(.015,.68,h),mist=ramp(0,.17,h);
+    const a=Math.max(0,Vec.Dot(light,d)),afterglow=a**11;
+    const veil=ramp(.39,.69,cloud)*.86;
+    for(let j=0;j<3;j++){
+      const skyTone=mix([.369,.356,.433][j],[.096,.128,.235][j],height)
+        +[.227,.12,.058][j]*afterglow+.32*Math.pow(a,2400);
+      const grey=mix([.31,.31,.39][j],[.15,.178,.268][j],ramp(.42,.84,cloud))
+        +[.13,.075,.04][j]*afterglow;
+      colors.push(mix([.178,.198,.276][j],mix(skyTone,grey,veil),mist));
+    }
+    colors.push(1);
+  }
+  sky.setVerticesData("color",colors);
+}
 const duskVertex=`precision highp float;
 attribute vec3 position;
+attribute vec4 color;
 uniform mat4 worldViewProjection;
-varying vec3 ray;
+varying lowp vec4 skyTint;
 void main(){
-  ray=position;
+  skyTint=color;
   gl_Position=worldViewProjection*vec4(position,1.);
   gl_Position.z=gl_Position.w*.999999;
 }`;
-const duskFragment=`precision highp float;
-varying vec3 ray;
-uniform float clock;
-uniform sampler2D grain;
-float cloud(vec2 p){return texture2D(grain,p).a;}
-void main(){
-  vec3 d=normalize(ray);
-  float h=max(0.,d.y);
-  vec3 fog=vec3(.178,.198,.276);
-  vec3 light=normalize(vec3(-.76,.186,.61));
-  float a=max(0.,dot(d,light));
-  vec3 color=mix(vec3(.52,.487,.535),vec3(.135,.175,.29),smoothstep(.015,.68,h));
-  color+=vec3(.32,.166,.071)*pow(a,11.);
-  float radius=length(d-light);
-  color+=vec3(.43,.385,.285)*(1.-smoothstep(.018,.021,radius));
-  vec2 uv=d.xz/(h+.16)*vec2(.11,.18);
-  vec2 drift=vec2(clock/3600.,0.);
-  float low=cloud(uv+drift)*.65+cloud(uv*2.27+drift+vec2(.21,.42))*.35;
-  float high=cloud(uv*vec2(1.5,3.8)+drift*2.)*.74+cloud(uv*6.+drift*2.)*.26;
-  color=mix(color,vec3(.64,.60,.66),smoothstep(.58,.79,high)*.38);
-  vec3 shade=mix(vec3(.395,.393,.47),vec3(.215,.244,.327),smoothstep(.55,.78,low));
-  shade+=vec3(.22,.123,.082)*pow(a,6.)*(1.-smoothstep(.53,.67,low));
-  color=mix(color,shade,smoothstep(.508,.663,low)*.91);
-  color=mix(fog,color*vec3(.71,.73,.81),smoothstep(.0,.17,h));
-  gl_FragColor=vec4(color,1.);
-}`;
+const duskFragment=`precision mediump float;
+varying lowp vec4 skyTint;
+void main(){gl_FragColor=skyTint;}`;

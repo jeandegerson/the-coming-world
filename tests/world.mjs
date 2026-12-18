@@ -6,7 +6,7 @@ const T = await import("../town.js"),
   A = await import("../actors.js"),
   N = await import("../network.js");
 let scene = new B.Scene(new B.NullEngine());
-R.renderer(scene);
+const shadeWorld=R.renderer(scene);
 T.town();
 const O = await import('../outdoors.js');
 O.stable();
@@ -372,6 +372,12 @@ for(const sku of ["fish","rod"]) {
   }
 }
 console.log("Stable access, picking, riding, fishing rod and trout passed");
+const fixedMap=shadeWorld(0,R.V(4,0,60))._textures.lightMap;
+assert(fixedMap);
+const initialPools=R.lightPixels();
+camera.position.copyFromFloats(113,2,149);
+assert.equal(shadeWorld(55,R.V(113,0,149))._textures.lightMap,fixedMap);
+assert.deepEqual(R.lightPixels(),initialPools);
 scene.dispose();
 
 // Web Audio exposes Q as a read-only AudioParam. Only Q.value is writable.
@@ -431,9 +437,10 @@ for(let t=1;t<3;t++){
   assert(notes>90&&duration>48&&pieces[t].rest>=9);
   console.log(pieces[t].title,notes,"notes",duration.toFixed(1),"seconds");
 }
+const pools=R.lightPixels();
+const spill=(x,y,z)=>pools[4*(Math.floor((z+128)*1.6)*512+Math.floor((x+160)*1.6))+Math.round(y/1.5)];
 for(const [x,y,z] of [[-.96,1.44,87.31],[-25,.51,80.62],[4,1.85,60],[-113,.32,18.4]]){
-  const lights=R.nearbyLights(R.V(x,y,z));
-  assert(lights[3]>0 && Math.hypot(x-lights[0],y-lights[1],z-lights[2])<.02);
+  assert(spill(x,y,z)>65, "missing fixed light at "+[x,y,z]);
 }
-assert(R.nearbyLights(R.V(113,0,149)).every(v=>v===0));
+assert.equal(spill(113,0,149),0);
 console.log("Altar candles, hearth, lantern, kiln and unlit tarn passed");

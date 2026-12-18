@@ -40,10 +40,12 @@ const camera = new B.FreeCamera("Walk", V(), scene),
 camera.minZ = 0.065;
 camera.maxZ = 170;
 camera.inputs.clear();
+const touchDisplay = matchMedia("(pointer: coarse)").matches;
+if (touchDisplay) engine.maxFPS = 60;
 let resolution = Math.min(
   devicePixelRatio,
-  1.55,
-  Math.sqrt(1800000 / (innerWidth * innerHeight)),
+  touchDisplay ? 1.35 : 1.55,
+  Math.sqrt((touchDisplay ? 1250000 : 1800000) / (innerWidth * innerHeight)),
 );
 function resize() {
   engine.setHardwareScalingLevel(1 / resolution);
