@@ -228,3 +228,19 @@ export function interpolate(samples, now) {
     yaw: a.yaw + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, f),
   };
 }
+let studio;
+export async function draftStore(secret, expected = null, draft = null) {
+  studio ??= supabase.createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: "tcw.editor",
+    },
+  });
+  const { data, error } = await studio
+    .rpc("tcw_draft", { secret, expected, draft })
+    .abortSignal(AbortSignal.timeout(12000));
+  if (error) throw error;
+  return data;
+}

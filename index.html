@@ -90,6 +90,7 @@
         <span>✧</span>
         <h1>The Coming World</h1>
         <button id="enter" disabled>Preparing…</button>
+        <a class="studio-link" href="?editor">World editor</a>
         <p id="warning"></p>
       </div>
     </section>
@@ -145,6 +146,7 @@
           // Map every local module, including transitive imports, to the same revision.
           const assets = [
             "main",
+            "editor",
             "actors",
             "audio",
             "network",
@@ -170,7 +172,7 @@
           });
           document.head.append(css);
           await styled;
-          await import(imports["./main.js"]);
+          await import(imports[location.search.includes("editor") ? "./editor.js" : "./main.js"]);
           async function check() {
             if (document.hidden) return;
             const latest = await revision().catch(() => null);

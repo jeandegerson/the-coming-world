@@ -297,18 +297,84 @@ export function bake() {
   }
   pending = [];
 }
-export function renderer(s) {
+// Editor-only grouping keeps movable pieces out of static world batches.
+export const sites = [];
+let mapTexture, groveMaterial;
+export function site(kind, x, z, build) {
+  if (!mapTexture) return build();
+  const start = pending.length;
+  build();
+  const root = Joint(null, kind, V(x, 0, z));
+  for (const o of pending.slice(start)) {
+    o.position = o.position.subtract(root.position);
+    o.parent = root;
+    o.solid = false;
+  }
+  sites.push({ kind, x, z, root });
+  return root;
+}
+export function lighting(aerial, light) {
+  for (const m of [mat, groveMaterial])
+    if (m) m.setFloat("aerial", +aerial).setFloat("day", light);
+}
+const mapHeader = `uniform sampler2D relief;uniform float aerial,day;
+vec4 paint(vec2 p){return texture2D(relief,(p+vec2(442.5,512.5))/1024.);}
+float rise(vec2 p){return (paint(p).r*255.-128.)*.125;}`;
+function painted(src) {
+  if (!mapTexture) return src;
+  return src
+    .replace("precision highp float;", "precision highp float;" + mapHeader)
+    .replace(
+      "uniform mat4 world,worldViewProjection;",
+      "uniform mat4 world,worldViewProjection,viewProjection;",
+    )
+    .replace("N=mat3(world)", "P.y+=rise(P.xz);N=mat3(world)")
+    .replace(
+      "gl_Position=worldViewProjection*vec4(position,1.);",
+      "gl_Position=viewProjection*vec4(P,1.);",
+    )
+    .replace(
+      "vec3 n=normalize(mat3(tree)",
+      "point.y+=rise(point.xz);vec3 n=normalize(mat3(tree)",
+    )
+    .replace(
+      "gl_Position=viewProjection*point;",
+      "shade=mix(shade,hue*light,aerial)*day;gl_Position=viewProjection*point;",
+    )
+    .replace(
+      "gl_FragColor=vec4(mix(result",
+      `
+ if(coords.z>0. && axis.y>.67 && coords.z<=.32){
+ vec4 ink=paint(P.xz);
+ result=mix(result,vec3(.49,.355,.218)*(.85+.36*color.r),smoothstep(.18,.8,ink.g));
+ result=mix(result,vec3(.12,.31,.405)+.05*sin(P.z*3.+clock*2.+sin(P.x)),smoothstep(.18,.8,ink.b));
+ if(aerial>.5)result*=1.+.24*(rise(P.xz+vec2(1.,1.))-rise(P.xz-vec2(1.,1.)));
+ }
+ result*=day;haze*=1.-aerial;
+ gl_FragColor=vec4(mix(result`,
+    );
+}
+export function renderer(s, texture = null) {
+  mapTexture = texture;
   scene = s;
   mat = new B.ShaderMaterial(
     "Town dusk",
     scene,
-    { vertexSource: vertex, fragmentSource: fragment },
+    { vertexSource: painted(vertex), fragmentSource: painted(fragment) },
     {
       attributes: ["position", "normal", "uv", "uv2", "color"],
-      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
-      samplers: ["grain"],
+      uniforms: [
+        ...(texture ? ["day", "aerial", "viewProjection"] : []),
+        "world",
+        "worldViewProjection",
+        "eye",
+        "walker",
+        "clock",
+      ],
+      samplers: texture ? ["grain", "relief"] : ["grain"],
     },
   );
+  if (texture) mat.setTexture("relief", texture);
   mat.backFaceCulling = false;
   mat.setTexture("grain", textures(scene));
   return (time, pos) =>
@@ -413,6 +479,7 @@ function plantBatches() {
   if (!scene.getEngine().getCaps().instancedArrays) return;
   const cells = new Map();
   pending = pending.filter((o) => {
+    if (o.parent) return true;
     if (
       ![
         "Canopy",
@@ -449,7 +516,7 @@ function plantBatches() {
     "Orchard",
     scene,
     {
-      vertexSource: `precision highp float;
+      vertexSource: painted(`precision highp float;
  attribute vec3 position,normal,hue;
  attribute vec4 world0,world1,world2,world3;
  uniform mat4 viewProjection;
@@ -464,14 +531,23 @@ function plantBatches() {
  shade=mix(hue*light,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),1.-exp2(-max(0.,d-5.)*.0105));
  shade=mix(shade,vec3(.259,.278,.357),smoothstep(172.,275.,d));
  gl_Position=viewProjection*point;
- }`,
+ }`),
       fragmentSource: `precision highp float; varying vec3 shade; void main(){gl_FragColor=vec4(shade,1.);}`,
     },
     {
       attributes: ["position", "normal", "hue"],
-      uniforms: ["viewProjection", "cameraPosition"],
+      uniforms: [
+        "viewProjection",
+        "cameraPosition",
+        ...(mapTexture ? ["day", "aerial"] : []),
+      ],
+      samplers: mapTexture ? ["relief"] : [],
     },
   );
+  if (mapTexture) {
+    groveMaterial = grove;
+    grove.setTexture("relief", mapTexture);
+  }
   grove.backFaceCulling = false;
   const crown = D.CreatePolyhedron({ type: 1, size: 0.51 });
   for (const c of cells.values()) {

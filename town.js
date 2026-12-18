@@ -1,4 +1,5 @@
 import {
+  site,
   precinct,
   frontage,
   foliage,
@@ -68,7 +69,9 @@ function AddMonk(name, w, route, offset) {
   people.push(figure.root);
   monks.push({ figure, route: [...route, route[0]], offset });
 }
-export function town() {
+let editing = false;
+export function town(editor = false) {
+  editing = editor;
   stone = Surface("Rubble masonry", [103, 87, 71, 255], 0);
 
   paving = Surface("Cobbles", [128, 105, 81, 255], 0);
@@ -1740,7 +1743,11 @@ function landscape() {
         // Flat strips only need the two edge columns. Keep every edge
         // sample along the river to match the neighbouring chunks.
         const flat = rows.every((row) => row.every((v) => v.y === -0.068));
-        sheet("Meadow", flat ? rows.map((r) => [r[0], r.at(-1)]) : rows, earth);
+        sheet(
+          "Meadow",
+          flat && !editing ? rows.map((r) => [r[0], r.at(-1)]) : rows,
+          earth,
+        );
       }
   }
   path(
@@ -2193,46 +2200,59 @@ function village() {
     const side = x < 0 ? 1 : -1;
     let w = 1.1 + 0.49 * roll(),
       depth = 1.04 + 0.57 * roll();
-    frontage(x, z, w, depth, () =>
-      House(x, z, side, 10 + Math.floor(roll() * 8)),
-    );
-    path(
-      [
-        [x + side * 2, z - 0.67],
-        [x + side * 6, z - 1],
-        [x + side * 9, z + 1],
-      ],
-      1.65,
-    );
-    Cask(x + side * 4.1, z + 3.8);
-    if (roll() < 0.48) {
-      Table(x + side * 5, z + 2.3, 1.25, 2, 0.8);
-      Piece(
-        "Workshop canopy",
-        x + side * 4.8,
-        2.5,
-        z + 2.3,
-        3,
-        0.16,
-        2.56,
-        roll() < 0.5 ? madder : linen,
+    site("House", x, z, () => {
+      frontage(x, z, w, depth, () =>
+        House(x, z, side, 10 + Math.floor(roll() * 8)),
       );
-      for (let i = 0; i < 4; i++)
-        Piece(
-          "Pottery",
-          x + side * 5,
-          1,
-          z + 1.67 + i * 0.4,
-          0.24,
-          0.32,
-          0.24,
-          leather,
+      if (!editing)
+        path(
+          [
+            [x + side * 2, z - 0.67],
+            [x + side * 6, z - 1],
+            [x + side * 9, z + 1],
+          ],
+          1.65,
         );
-    } else {
-      for (let i = 0; i < 6; i++)
-        foliage(V(x - side * 4, 0.32, z - 3 + i), V(2, 1.5, 1.7), sage);
-      Piece("Garden fence", x - side * 5, 0.46, z, 0.13, 0.88, 7, timber, true);
-    }
+      Cask(x + side * 4.1, z + 3.8);
+      if (roll() < 0.48) {
+        Table(x + side * 5, z + 2.3, 1.25, 2, 0.8);
+        Piece(
+          "Workshop canopy",
+          x + side * 4.8,
+          2.5,
+          z + 2.3,
+          3,
+          0.16,
+          2.56,
+          roll() < 0.5 ? madder : linen,
+        );
+        for (let i = 0; i < 4; i++)
+          Piece(
+            "Pottery",
+            x + side * 5,
+            1,
+            z + 1.67 + i * 0.4,
+            0.24,
+            0.32,
+            0.24,
+            leather,
+          );
+      } else {
+        for (let i = 0; i < 6; i++)
+          foliage(V(x - side * 4, 0.32, z - 3 + i), V(2, 1.5, 1.7), sage);
+        Piece(
+          "Garden fence",
+          x - side * 5,
+          0.46,
+          z,
+          0.13,
+          0.88,
+          7,
+          timber,
+          true,
+        );
+      }
+    });
   }
   for (let [x, z] of [
     [-39, 32],
@@ -2261,7 +2281,7 @@ function village() {
     [-21, 46],
     [-17, 11],
   ])
-    tree(x, z, 6 + roll() * 6, 1);
+    site("Oak", x, z, () => tree(x, z, 6 + roll() * 6, 1));
   for (let [x, z] of [
     [-21, 6],
     [-18, 19],
@@ -2280,4 +2300,47 @@ function village() {
   Piece("Canvas", 13, 2.5, 30, 2.2, 0.14, 4.4, linen);
   for (let j = 0; j < 6; j++)
     foliage(V(13, 1, 28.7 + j * 0.5), V(0.68, 0.45, 0.42), grain);
+}
+export function palette() {
+  for (const kind of [
+    "House",
+    "Oak",
+    "Fir",
+    "Barrel",
+    "Fence",
+    "Lamp",
+    "Bench",
+    "Rock",
+  ]) {
+    const root = site(kind, 0, 0, () => {
+      switch (kind) {
+        case "House":
+          House(0, 0, 1, 11);
+          break;
+        case "Oak":
+        case "Fir":
+          tree(0, 0, 9, kind === "Oak" ? 1 : 0);
+          break;
+        case "Barrel":
+          Cask(0, 0);
+          break;
+        case "Lamp":
+          Piece("Post", 0, 1.2, 0, 0.16, 2.4, 0.16, timber);
+          Lantern(0, 2.4, 0);
+          break;
+        case "Bench":
+          Table(0, 0, 2.5, 0.55, 0.5);
+          break;
+        case "Rock":
+          foliage(V(0, 0.29, 0), V(2, 1.6, 1.4), stone);
+          break;
+        case "Fence":
+          for (const x of [-1.5, 0, 1.5])
+            Piece("Post", x, 0.6, 0, 0.14, 1.2, 0.14, timber);
+          for (const y of [0.36, 0.98])
+            Piece("Rail", 0, y, 0, 3, 0.11, 0.12, timber);
+      }
+    });
+    root.setEnabled(false);
+  }
 }

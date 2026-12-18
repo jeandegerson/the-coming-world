@@ -114,4 +114,26 @@ await db.exec(
 await act(1, "save", "", 0, 398, -205);
 assert.equal((await act(1)).x, 398);
 await assert.rejects(act(1, "save", "", 0, 521, -205), /Invalid position/);
+await db.exec("reset role");
+await db.exec(
+  readFileSync(new URL("../db/editor.sql", import.meta.url), "utf8"),
+);
+await db.exec("set role anon");
+const draft = async (key, expected = null, plan = null) =>
+  (
+    await db.query("select public.tcw_draft($1,$2,$3) as d", [
+      key.repeat(64),
+      expected,
+      plan && JSON.stringify(plan),
+    ])
+  ).rows[0].d;
+const map = { objects: [], strokes: [], light: 1.2 };
+assert.equal((await draft("a", 0, map)).revision, 1);
+assert.deepEqual((await draft("a")).plan, map);
+assert.equal((await draft("b")).plan, null);
+await assert.rejects(draft("a", 0, map), /Newer draft/);
+assert.equal((await draft("a", 1, map)).revision, 2);
+await assert.rejects(draft("a", 1, map), /Newer draft/);
+await assert.rejects(db.query("select * from tcw.drafts"));
+console.log("isolated editor drafts and concurrent save checks passed");
 await db.close();
