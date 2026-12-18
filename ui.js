@@ -174,7 +174,7 @@ export function draw() {
       stand();
       act("mount",a.horse);
     });
-  else if(a?.fisher && (!home || home.worker.action==="At work" || home.worker.action==="Making rounds"))
+  else if(a?.fisher && (!home || home.worker.onSite))
     button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
   else if (a?.sku)
     button(

@@ -2,7 +2,7 @@ import * as T from "./town.js";
 import { V, rot, Block, Joint, Oval, Surface, bake } from "./render.js";
 
 export const homes=[], folk=[];
-export const day=1200;
+import {rhythm,draw} from "./rhythm.js";
 export function household() {
   for(const h of T.homes) homes.push({...h});
   for(const [x,z,w,d] of [[-14,-1,4.22,6.3],[-32,112,5,6],[58,18.7,5.2,6.6],[56,77,5.2,6.5]])
@@ -152,14 +152,44 @@ function travel(w,path,distance,reverse=false){
   w.f.root.position.set(x,T.floorHeight(x,z),z);
   return Math.atan2(s.dx,s.dz)+(reverse?Math.PI:0);
 }
+// Compose a visit once. A person can linger, double back, or leave work unfinished.
+function visit(w,n,budget,speed){
+  const {i,h,routes:[,,round]}=w;
+  const stages=[];
+  let k=2,used=0;
+  const pick=max=>draw(i,n,k++)%max;
+  const add=(seconds,action,distance,dir=0)=>{
+    stages.push({from:used,to:used+=seconds,action,distance,dir});
+  };
+  const prayer=h.cell && i!==20 && i!==21;
+  const quiet=()=>h.cell?"In silence":i===17?"Watching the water":"Taking a pause";
+  const limit=pick(5)===0?0:1+pick(4);
+  let trips=0;
+  while(used<budget){
+    const wait=Math.min(budget-used,34+pick(h.cell?145:97));
+    add(wait,prayer?"At prayer":"At work",0);
+    if(used>=budget) break;
+    const distance=round.length*(pick(4)===0?.35+.01*pick(46):1);
+    const walk=distance/speed,stay=18+pick(92);
+    if(trips<limit && budget-used>2*walk+stay+8){
+      trips++;
+      add(walk,"Making rounds",0,1);
+      add(stay,distance<round.length || pick(3)!==0?quiet():prayer?"At prayer":"At work",distance);
+      add(walk,"Making rounds",distance,-1);
+    }else add(Math.min(budget-used,16+pick(80)),quiet(),0);
+  }
+  return {n,stages};
+}
 export function routines(dt,now) {
   const clock=now/1000;
   for (const w of folk) {
     const {i,f,h,routes:[room,commute,round]}=w;
-    const t=(clock+i*29)%day, speed=1.17+(i%4)*.058;
+    const {t,n,length,rest,asleep,carrying}=rhythm(i,now), speed=1.17+(i%4)*.058;
     const root=f.root;
-    w.asleep=t<210;
-    w.carrying=t>=220 && t<1190;
+    w.asleep=asleep;
+    w.onSite=false;
+    w.quiet=false;
+    w.carrying=carrying;
     w.kit.setEnabled(w.carrying);
     if(w.asleep){
       w.action="Sleeping";
@@ -168,8 +198,8 @@ export function routines(dt,now) {
     }
     f.head.rotation=V();
     let moving=false,angle=0;
-    const left=Math.min(t-210,day-t);
-    const returning=t>day/2+105;
+    const left=Math.min(t-rest,length-t);
+    const returning=t-rest>length-t;
     const walk=(p,elapsed,back)=>{
       moving=elapsed*speed<p.length;
       return travel(w,p,elapsed*speed,back);
@@ -183,26 +213,49 @@ export function routines(dt,now) {
       angle=walk(commute,left-10,false)+(returning?Math.PI:0);
       w.action=returning?"Walking home":"Going to work";
     } else {
-      // Each worker makes several shorter rounds between their two workplaces.
-      const today=Math.floor((clock+i*29)/day);
-      const duration=round.length/speed, pause=62+i%5*13+13*Math.sin(today*5+i);
-      const elapsed=t-220-commute.length/speed;
-      const period=2*duration+pause+36;
-      const part=elapsed%period;
-      const full=Math.floor((970-2*commute.length/speed)/period)*period;
-      if(elapsed>=full || part<pause){
-        travel(w,commute,commute.length);
+      w.onSite=true;
+      const approach=10+commute.length/speed;
+      if(w.visit?.n!==n) w.visit=visit(w,n,length-rest-2*approach,speed);
+      const elapsed=t-rest-approach;
+      const stage=w.visit.stages.find(s=>elapsed<s.to)??w.visit.stages.at(-1);
+      const {distance,dir,action,from}=stage;
+      moving=dir!==0;
+      angle=travel(w,round,distance+dir*(elapsed-from)*speed)+(dir<0?Math.PI:0);
+      if(!moving && !distance)
         angle=[Math.PI/2,Math.PI/2,Math.PI/2,0,Math.PI][i]??(i===17?-1.25:h.cell?0:i*2.4);
-      } else if(part<pause+duration+36){
-        angle=walk(round,part-pause,false);
-      } else angle=walk(round,part-pause-duration-36,true);
-      w.action=moving?"Making rounds":h.cell && i!==20 && i!==21?"At prayer":"At work";
+      w.action=action;
+      w.quiet=!moving && action!=="At work" && action!=="At prayer";
+    }
+    w.angle=angle;
+    w.moving=moving;
+  }
+  // Resolve glances only after everyone has arrived at their shared position.
+  for(const w of folk){
+    if(w.asleep) continue;
+    const {f,i,moving}=w,root=f.root;
+    let angle=w.angle;
+    if(w.quiet){
+      let best=3.25;
+      for(const other of folk){
+        if(other===w || !other.onSite || other.moving || other.action==="At prayer") continue;
+        const p=other.f.root.position,q=root.position;
+        const d=Math.hypot(p.x-q.x,p.z-q.z);
+        if(d<.5 || d>=best || Math.abs(p.y-q.y)>.5) continue;
+        best=d;
+        angle=Math.atan2(p.x-q.x,p.z-q.z);
+        w.action=(other.quiet?"Keeping company with ":"Watching ")+other.name;
+      }
     }
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*9);
     T.Animate(f,moving?.87:0);
     const beat=Math.sin(clock*(1.2+i%4*.56)+i);
-    if(!moving){
+    if(w.quiet || (!moving && !w.onSite)){
+      f.head.rotation.y=.32*Math.sin(clock*.23+i);
+      f.head.rotation.x=.08+.08*Math.sin(clock*.41+i);
+      f.body.rotation.z=.035*Math.sin(clock*.37+i);
+      f.rightArm.rotation=rot(-12,0,9);
+    } else if(!moving){
       f.head.rotation.y=.24*Math.sin(clock*.63+i);
       const tending=["Farmer","Stable hand","Gardener monk","Vintner"].includes(w.job);
       f.body.rotation.x=(tending?.25:.07)+(tending?.17:.05)*beat;

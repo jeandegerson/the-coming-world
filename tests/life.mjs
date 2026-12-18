@@ -24,7 +24,7 @@ for(const [id,paths] of Object.entries(trips)){
 }
 const actions=L.folk.map(()=>new Set());
 T.Time.deltaTime=.04;
-for(let n=0;n<1200;n++){
+for(let n=0;n<6000;n++){
   L.routines(.04,n*1000);
   for(const [j,w] of L.folk.entries()){
     actions[j].add(w.action);
@@ -34,7 +34,17 @@ for(let n=0;n<1200;n++){
   }
 }
 for(const list of actions)assert(list.has("Sleeping")&&list.has("Walking home")&&list.has("Putting things away")&&list.has("Making rounds"));
-console.log("All job routes clear and every household completes a full day");
+console.log("All job routes clear and every household returns independently");
+assert(actions.every(list=>["Taking a pause","In silence","Watching the water"].some(a=>list.has(a))));
+assert(actions.some(list=>[...list].some(a=>a.startsWith("Keeping company"))));
+const snapshot=ms=>{
+  L.routines(.04,ms);
+  return L.folk.map(w=>[w.action,w.carrying,...w.f.root.position.asArray()]);
+};
+const instant=1797610000123, before=snapshot(instant);
+assert.notDeepEqual(snapshot(instant+1200000),before);
+snapshot(instant+36000000);
+assert.deepEqual(snapshot(instant),before);
 const crew=[0,1,2].map(slot=>({slot,id:String(slot),sit:slot===1}));
 syncBoat({id:"0",boat:{x:33,z:19,yaw:0,stamp:1,crew}});
 const actors=crew.map(a=>T.CreateFigure("Traveler",T.sage,55+a.slot));

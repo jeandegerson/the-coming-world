@@ -18,7 +18,15 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+const {rhythm}=await import("../rhythm.js");
+const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
+ from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);
+for(const row of samples.rows){
+  const r=rhythm(row.i,Number(row.ms));
+  assert.equal(row.state,r.asleep?0:r.carrying?2:1);
+}
+console.log("Shared sleep and tool states agree across",samples.rows.length,"samples");
 // The SQL test connection does not preload the API's safeupdate guard.
 const definition = (await db.query(
   "select prosrc from pg_proc where oid='tcw.perform_action(uuid,text,text,real,real,real,bigint)'::regprocedure"
