@@ -11,6 +11,9 @@ await db.exec(
 await db.exec(
   readFileSync(new URL("../db/guests.sql", import.meta.url), "utf8"),
 );
+await db.exec(
+  readFileSync(new URL("../db/valley.sql", import.meta.url), "utf8"),
+);
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -105,4 +108,16 @@ for (const [index, sku] of ["cheese", "bread", "apples", "ale"].entries()) {
   assert.equal(s.bag.length, 1);
 }
 console.log("all servings stop, stow, resume, drop, pickup and finish passed");
+for (const [x, z] of [
+  [39, 142],
+  [-32, 83],
+  [8, 1590],
+  [26, -1550],
+]) {
+  await db.exec("reset role;update tcw.players set stamp=0");
+  await act(1, "save", "", 0, x, z);
+  assert.equal((await act(1)).z, z);
+}
+await assert.rejects(act(1, "save", "", 0, 39, 142), /Invalid position/);
+console.log("Valley saves and travel speed guard passed");
 await db.close();

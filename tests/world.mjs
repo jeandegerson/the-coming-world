@@ -32,7 +32,44 @@ const orchard = [
   [-10.1, 51.83],
   [0, 51.83],
 ];
-for (const path of [passage, gallery, orchard]) {
+const climb = [
+  [0, 66],
+  [5, 67],
+  [8, 69],
+  [8.2, 72.1],
+  [8.1, 79.7],
+  [8.6, 86.7],
+  [12, 89.3],
+  [39, 89.3],
+  ...Array.from({ length: 77 }, (_, i) => [T.roadX(92 + i / 2), 92 + i / 2]),
+  [39, 144],
+];
+const wing = [
+  [-7.7, 82.4],
+  [-7.7, 90.74],
+  [-21, 90.74],
+  [-21, 82.4],
+  [-29, 82.4],
+  [-29, 75],
+  [-33, 75],
+  [-29, 75],
+  [-29, 78.6],
+  [-22.7, 78.6],
+  [-22.7, 77],
+  [-21, 77],
+  [-21, 88.6],
+  [-29, 88.6],
+  [-29, 91],
+  [-33, 91],
+];
+for (const path of [
+  passage,
+  gallery,
+  orchard,
+  climb,
+  wing,
+  ...T.monks.map((m) => m.route.map((p) => [p.x, p.z])),
+]) {
   let y = T.floorHeight(...path[0]);
   for (let i = 1; i < path.length; i++) {
     let [a, b] = path[i - 1],
@@ -50,19 +87,32 @@ for (const path of [passage, gallery, orchard]) {
           p.y - h.y < next + 1.68,
       );
       assert.ok(
-        !hit && Math.abs(next - y) <= 0.18,
+        T.canExplore({ x, z }) && !hit && Math.abs(next - y) <= 0.18,
         JSON.stringify({ x, z, hit: hit?.name, next, y }),
       );
       y = next;
     }
   }
 }
+assert.equal(T.floorHeight(39, 144), 15);
+for (let z = -1560; z < 1600; z++) {
+  const x = T.RiverCenter(z);
+  if (Math.abs(z - 71) > 1 && Math.abs(z - 89.3) > 1)
+    assert.ok(T.InRiver({ x, z }));
+  if (z < -40 || (z > 176 && z < 1598)) {
+    assert.ok(T.canExplore({ x: x + 5, z }));
+    assert.ok(T.canExplore({ x: x - 5, z }));
+  }
+}
+console.log(
+  "Castle approach, monastic rooms, monks and river continuity passed",
+);
 assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
 assert.equal(T.stock.length, 64);
 assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 13);
-assert.equal(T.monks.length, 2);
+assert.equal(T.seats.length, 17);
+assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 4);
 assert.equal(T.residents.length, 3);

@@ -32,8 +32,9 @@ export function Surface(label, color, pattern) {
   return {
     label,
     color: color.slice(0, 3).map((c) => c / 255),
-    layer:
-      pattern < 0
+    layer: ["Fir needles", "Sage", "Pear leaves", "Meadow"].includes(label)
+      ? 6
+      : pattern < 0
         ? 0
         : label === "Cobbles"
           ? 1
@@ -98,6 +99,7 @@ let scene,
 export const solids = [],
   targets = [];
 const cube = D.CreateBox({ size: 1 }),
+  shrub = D.CreateIcoSphere({ radius: 0.5, subdivisions: 1, flat: true }),
   sphere = D.CreateSphere({ segments: 4, diameter: 1 }),
   one = V(1, 1, 1);
 export function Joint(parent, name, position) {
@@ -115,7 +117,15 @@ export function Block(name, p, s, m, solid = false, parent = null) {
   return geometry(cube, name, p, s, m, solid, parent);
 }
 export function Oval(name, parent, p, s, m) {
-  return geometry(sphere, name, p, s, m, false, parent);
+  return geometry(
+    name === "Juniper" ? shrub : sphere,
+    name,
+    p,
+    s,
+    m,
+    false,
+    parent,
+  );
 }
 export function Beam(name, a, b, t, m) {
   let d = b.subtract(a),
@@ -183,10 +193,13 @@ export function bake() {
     let key = action
       ? o
       : parent ||
+        (p.z < -64 || p.z >= 192
+          ? "valley/" + Math.floor(p.z / 64) + "/far"
+          : null) ||
         [
           Math.floor(p.x / 13),
           Math.floor(p.z / 13),
-          p.y > 10 || s.length() > 22
+          o.landscape || p.y > 10 || s.length() > 22
             ? "far"
             : s.length() < 0.64
               ? "detail"
@@ -303,6 +316,21 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
                     color *= mix(vec3(1.29,1.08,.96), vec3(.82,1.,.76),moss);
                 }
             }
+// World-space grain stays the same size on a blade and a mature tree.
+if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
+ vec2 leafPlane=P.xz+P.y*vec2(.61,.87);
+ float clump=texture2D(grain,leafPlane*.29).a;
+ vec2 crossPlane=P.zy+P.x*vec2(-.43,.82);
+ float leaves=texture2D(grain,crossPlane*.69).a;
+ float tuft=texture2D(grain,leafPlane*vec2(1.45,.61)).a;
+ if(coords.w>5.5){
+  float sun=smoothstep(.36,.8,clump*.4+tuft*.25+leaves*.35);
+  color=tint.rgb*mix(vec3(.51,.64,.65),vec3(1.49,1.35,1.08),sun)*(.56+.46*tuft+.31*leaves);
+ }else{
+  color=mix(color,tint.rgb*vec3(.83,.91,.72),.34);
+  color*=mix(vec3(.76,.87,.71),vec3(1.18,1.12,.91),smoothstep(.29,.89,tuft));
+ }
+}
             vec3 p=P;
             float side=step(0.,p.x);
             vec3 lampOffset=vec3(abs(p.x)-3.6,p.y-1.85,fract((p.z-4.58-side*8.)/14.+.5)*14.-7.);
@@ -325,6 +353,12 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
             float lateral=abs(sin(p.x*8.2+p.z*4.3));
             float groundGlint=pavement*warmth*smoothstep(.5,.93,lateral)*.14;
             warmth+=cloister*.96+.53*poolLight(p-vec3(22.1,1.62,91.4));
+ if(p.x < -21.){
+   warmth+=1.4*poolLight((p-vec3(-25.,1.,80.8))*vec3(.68,.75,.8))
+   +.65*poolLight((p-vec3(-25.,1.,76.1))*vec3(.6,1.,1.))
+   +.67*poolLight((p-vec3(-25.,1.,86.6))*vec3(.55,1.,1.));
+ }
+ if(p.y>14.) warmth+=poolLight(vec3(abs(p.x-39.)-2.31,p.y-17.16,p.z-129.26));
             float inNave=nave(p);
             float altarFlames = poolLight(p-vec3(-.96,1.44,87.31))+poolLight(p-vec3(.96,1.44,87.31));
             float votive = poolLight(p-vec3(-3.17,1.34,76.12));
@@ -335,10 +369,18 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
 vec3 daylight=vec3(.52,.53,.65)+vec3(.28,.27,.25)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
 vec3 result=color*mix(daylight*mix(1.,.43,inNave)+(warmth+groundGlint)*amberSpill,vec3(1.),glow);
 if(coords.w<0.){
- float current=.5+.5*sin(p.z*4.9+sin(p.x*2.3+p.z*.36)*1.8-clock*2.4);
- float streak=pow(.5+.5*sin(p.x*10.4+sin(p.z*1.12-clock*.8)*1.85),7.);
+ // Two advected, differently scaled ripple fields, broken sky and bank reflections.
+ vec2 q=p.xz; float bank=abs(2.*coords.x-1.);
+ float a=texture2D(grain,vec2(q.x*.18,q.y*.073+clock*.027)).a;
+ float b=texture2D(grain,vec2(q.x*.34+.24*a,q.y*.47+clock*.16)).a;
+ float sweep=sin(18.*q.y+clock*6.+a*11.+b*8.);
+ float n=a*.42+b*.58+.065*sweep;
+ float shallow=smoothstep(.61,1.05,bank+n*.17);
+ vec3 water=mix(vec3(.065,.155,.175),vec3(.26,.255,.19),shallow);
+ vec3 sky=mix(vec3(.38,.435,.52),vec3(.095,.165,.152),smoothstep(.44,.85,bank+.48*n));
  float fresnel=pow(1.-clamp(normalize(eye-p).y,0.,1.),3.);
- result=color*(.32+current*.31+fresnel*.28)+vec3(.14,.19,.22)*streak*current*.45;
+ result=mix(water,sky,.23+.65*fresnel)+(n-.57)*vec3(.15,.19,.23);
+ result+=vec3(.32,.36,.39)*smoothstep(.815,.975,n)*(1.-smoothstep(8.,30.,distance(p,eye)));
 }
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;

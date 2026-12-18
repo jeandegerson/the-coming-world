@@ -87,7 +87,6 @@ export function town() {
   leather = Surface("Leather", [55, 39, 33, 255], 1);
   linen = Surface("Linen", [156, 143, 118, 255], 2);
 
-  Block("Ground", V(0, -0.58, 42), V(75, 1, 138), earth, true);
   Block("Cobbled lane", V(0, -0.09, 27), V(7.8, 0.18, 72), paving, true);
   for (let s = -1; s <= 1; s += 2)
     for (let z = 4; z < 54; z += 4) {
@@ -181,7 +180,8 @@ export function town() {
   BackCourts();
   Church();
   Monastery();
-  DistantKeep();
+  Castle();
+  Meadows();
 
   WoodAndMarket();
   Riverside();
@@ -592,40 +592,7 @@ function Monastery() {
     1.36,
     Surface("Still water", [61, 82, 91, 255], 2),
   );
-  Piece("Monastery wall", -22.15, 2.1, 82.5, 0.4, 4.2, 18.7, stone, true);
-  Piece(
-    "Dormitory upper storey",
-    -23.8,
-    4.15,
-    84.5,
-    3.25,
-    2.2,
-    16.1,
-    plaster,
-    true,
-  );
-  for (let i = 0; i < 7; i++)
-    Piece(
-      "Dormitory window",
-      -22.14,
-      4.15,
-      77.9 + i * 2.02,
-      0.075,
-      0.93,
-      0.48,
-      i % 3 == 0 ? amber : iron,
-    );
-  let dormRoof = Piece(
-    "Dormitory slate",
-    -23.58,
-    5.57,
-    84.5,
-    4.2,
-    0.24,
-    16.65,
-    roof,
-  );
-  dormRoof.rotation = rot(0, 0, -15);
+  WestWing();
   Piece(
     "Chapter house wall",
     -14.44,
@@ -652,13 +619,26 @@ function Monastery() {
   BuildMonasticRooms();
   let habit = Surface("Monastic wool", [54, 48, 44, 255], 2);
   let route = [
-    V(-7.7, 0, 74.5),
-    V(-21, 0, 74.5),
-    V(-21, 0, 90.55),
-    V(-7.7, 0, 90.55),
+    V(-7.7, 0, 74.28),
+    V(-21, 0, 74.28),
+    V(-21, 0, 90.74),
+    V(-7.7, 0, 90.74),
   ];
   AddMonk("Cloister monk", habit, route, 3.2);
   AddMonk("Gardener monk", habit, route, 25.7);
+  AddMonk(
+    "Cellarer monk",
+    habit,
+    [
+      [-21, 82.4],
+      [-28.94, 82.4],
+      [-28.94, 89.6],
+      [-24, 89.6],
+      [-24, 88.6],
+      [-21, 88.6],
+    ].map(([x, z]) => V(x, 0, z)),
+    8,
+  );
   let prayer = CreateFigure("Praying monk", habit);
   prayer.root.position = V(-0.65, 0, 84.8);
   prayer.body.rotation = rot(10, 0, 0);
@@ -789,57 +769,6 @@ function CloisterArch(x, z, alongZ, span) {
     alongZ ? span : 0.37,
     stone,
   );
-}
-
-function DistantKeep() {
-  let crag = Form(
-    scenery,
-    "Rock spur",
-    earth,
-    R(0, 19, 15),
-    R(5.5, 16.4, 12),
-    R(10.6, 14.7, 8.6, -0.8),
-    R(16.2, 12, 6.3, -0.4),
-  );
-  crag.position = V(23, 0, 105);
-  crag.rotation = rot(0, 12, 0);
-  Piece("Keep hall", 23, 19.3, 105, 12.4, 6.5, 6.8, stone);
-  for (let i = 0; i < 3; i++) {
-    let x = 17.7 + i * 5.2;
-    let height = i == 1 ? 12.8 : 8.2;
-    Piece("Hilltop tower", x, 16 + height / 2, 102.5, 3.2, height, 3.5, stone);
-    Pyramid(
-      "Keep spire",
-      x,
-      16 + height,
-      102.5,
-      3.83,
-      i == 1 ? 6.2 : 4.3,
-      roof,
-    );
-    for (let j = 0; j < 2; j++)
-      Piece(
-        "High keep window",
-        x,
-        19 + j * 2.07,
-        100.71,
-        0.32,
-        0.79,
-        0.08,
-        j == 0 ? amber : iron,
-      );
-  }
-  for (let j = 0; j < 9; j++)
-    Piece(
-      "Keep crenellation",
-      17.7 + j * 1.31,
-      22.82,
-      101.88,
-      0.61,
-      0.73,
-      0.48,
-      stone,
-    );
 }
 
 function Church() {
@@ -1116,7 +1045,7 @@ function WoodAndMarket() {
         patch < 4
           ? Pick(58 + patch * 8, 66 + patch * 8)
           : Pick(59 + (patch - 4) * 16, 75 + (patch - 4) * 16);
-      let clear = x > -24 && x < -5 && z > 70 && z < 94;
+      let clear = x > -36 && x < -5 && z > 70 && z < 94;
       for (let k = 1; k < route.length; k++) {
         let d = route[k].subtract(route[k - 1]);
         let v = V(x, 0, z).subtract(route[k - 1]);
@@ -1132,6 +1061,7 @@ function WoodAndMarket() {
       if (
         clear ||
         OnRiverWalk(x, z) ||
+        (x > 20 && z > 87) ||
         (x > 12 && x < 18 && z > 79 && z < 84) ||
         (x > 0 && Math.abs(x - RiverCenter(z)) < 3.6)
       )
@@ -1173,7 +1103,6 @@ function WoodAndMarket() {
   }
 }
 
-export const RiverCenter = (z) => 18.3 + 1.05 * Math.sin((z - 55) * 0.17);
 const BridgeZ = 71;
 const MillBridgeZ = 89.3;
 
@@ -1187,29 +1116,14 @@ const OnRiverWalk = (x, z) =>
     (x > 6 && x < 10.6));
 
 export const InRiver = (point) =>
-  point.z > 53 &&
-  Math.abs(point.x - RiverCenter(point.z)) < 2.07 &&
+  point.z <= 1600 &&
+  Math.abs(point.x - RiverCenter(point.z)) < riverWidth(point.z) - 0.18 &&
   Math.abs(point.z - BridgeZ) > 0.94 &&
   Math.abs(point.z - MillBridgeZ) > 0.99;
 
 function Riverside() {
-  let water = Surface("Water", [40, 66, 74, 255], -1);
-  water.River = 1;
   let gravel = Surface("River silt", [82, 75, 62, 255], 2);
   gravel.WorldScale = 0.22;
-  let verts = [];
-  let indices = [];
-  for (let i = 0; i <= 70; i++) {
-    let z = 51 + i,
-      x = RiverCenter(z);
-    verts.push(V(x - 2.25, -0.069, z));
-    verts.push(V(x + 2.25, -0.069, z));
-    if (i > 0)
-      indices.push(
-        ...[2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1],
-      );
-  }
-  custom("River", verts, indices, water);
   let crossing = RiverCenter(BridgeZ);
   Piece(
     "Footbridge deck",
@@ -1743,30 +1657,7 @@ function SpawnResident(lane, phase, garment) {
 }
 
 function Highlands() {
-  // Broken ridgelines in three depth planes around the streets.
-  for (let j = 0; j < 3; j++) {
-    let v = [];
-    let t = [];
-    let radius = 76 + j * 17;
-    for (let i = 0; i <= 384; i++) {
-      let a = (i * Math.PI) / 192;
-      let dir = V(Math.sin(a), 0, Math.cos(a));
-      let n = noise(dir.x * 4 + 15 + j, dir.z * 4 + 8);
-      let h =
-        (0.11 + n * 0.32 + j * 0.123 + 0.058 * noise(i * 0.39, j + 0.34)) *
-        radius;
-      for (let k = 0; k < 4; k++) {
-        let p = V(0, -3, 43).add(
-          dir.scale(radius + 3 * Math.sin(i * 0.26 + k + j) + k * 2),
-        );
-        p.y += (k * (h + 3)) / 3;
-        let b = v.length;
-        v.push(p);
-        if (i > 0 && k > 0) t.push(...[b - 5, b - 4, b, b - 5, b, b - 1]);
-      }
-    }
-    custom("Ridge", v, t, j == 0 ? earth : stone);
-  }
+  Valley();
   Block("Gallery floor", V(-16, -0.09, 19), V(3, 0.18, 6), paving, true);
   for (let s = -1; s <= 1; s += 2) {
     Block(
@@ -2420,6 +2311,707 @@ function BackCourts() {
 
 // Supabase stores X/Z. The enclosed base gives each spot one floor height.
 export function floorHeight(x, z) {
+  if (z > 90 || z < 0) return terrain(x, z);
   if (x < -22.18 || x > -20.54 || z < 10.59 || z > 24.62) return 0;
   return Math.min(2.525, (z - 10.59) * 0.67);
+}
+
+// A narrow spring in the north broadens into the village reach, then flows south.
+const smoothStep = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+export function RiverCenter(z) {
+  const u = smoothStep((z - 96) / 42),
+    d = smoothStep((55 - z) / 25);
+  return (
+    (18.3 + 1.05 * Math.sin((z - 55) * 0.17)) * (1 - u - d) +
+    u * (7 + 6 * Math.sin(z * 0.048) + 3 * Math.cos(z * 0.091)) +
+    d * (29 + 5 * Math.sin(z * 0.042) + 2 * Math.sin(z * 0.113))
+  );
+}
+const riverWidth = (z) =>
+  2.25 +
+  smoothStep((Math.abs(z - 74) - 24) / 55) *
+    (0.82 + 0.63 * Math.sin(z * 0.079) + 0.38 * Math.cos(z * 0.031)) -
+  1.86 * smoothStep((z - 1520) / 80);
+const valleyY = (z) =>
+  Math.max(0, z - 1260) * 0.067 + Math.min(0, z + 140) * 0.008;
+const ascent = (z) => clamp((z - 92) / 38);
+export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
+function terrain(x, z) {
+  const hill =
+    15 *
+    ascent(z) *
+    clamp((176 - z) / 26) *
+    (x < 39 ? clamp((x - 21) / 7) : clamp((64 - x) / 14));
+  return valleyY(z) + hill;
+}
+export function canExplore(p) {
+  const { x, z } = p;
+  if (z > 1597 && z < 1604 && Math.abs(x - 14) < 7.6) return false;
+  if (z < -1560 || z > 1610 || InRiver(p)) return false;
+  const bank = Math.abs(x - RiverCenter(z));
+  return (
+    bank <= 11 ||
+    (z >= -5 &&
+      z <= 99 &&
+      x >= (z > 70 ? -35 : z > 56 ? -24 : z >= 9 && z <= 52 ? -22.35 : -17) &&
+      x <= (z > 56 ? 26 : 17)) ||
+    (z > 85 && z < 153 && x >= 18 && x <= 54)
+  );
+}
+// Local origins let Babylon cull river and hillside sections independently.
+function sheet(name, m, rows, origin) {
+  const points = [],
+    indices = [];
+  for (const row of rows) {
+    const n = row.length;
+    for (let i = 0; i < n; i++) {
+      const k = points.length;
+      points.push(row[i].subtract(origin));
+      if (k >= n && i) indices.push(k - n - 1, k - n, k - 1, k - 1, k - n, k);
+    }
+  }
+  const mesh = custom(name, points, indices, m);
+  mesh.position = origin;
+  mesh.landscape = true;
+  return mesh;
+}
+function Valley() {
+  const water = Surface("River", [44, 77, 83], -1),
+    shingle = Surface("Wet gravel", [126, 111, 86], 2);
+  water.River = true;
+  shingle.WorldScale = 0.22;
+  const rng = new Random(612),
+    r = () => rng.NextDouble();
+  for (let start = -1760; start < 1760; start += 64) {
+    const origin = V(0, 0, start + 32),
+      beds = [],
+      surface = [],
+      banks = [[], []];
+    const local = start >= -64 && start < 192;
+    for (let j = 0; j <= 64; j += local ? 1 : 4) {
+      const z = start + j,
+        x = RiverCenter(z),
+        y = valleyY(z),
+        w = riverWidth(z);
+      const xs = [-63, -38, 0, 21, 28, 50, 64];
+      // Keep the castle road and its crowned terrace on the same planes as the walker.
+      const row = xs.map((a) => V(a, terrain(a, z) - 0.08, z));
+      for (let side of [-1, 1]) {
+        const edge = side < 0 ? Math.min(-65, x - 45) : Math.max(66, x + 45);
+        const hills = [0, 1, 2, 3].map((i) =>
+          V(
+            edge + side * i * 20,
+            y -
+              0.08 +
+              (i === 0 ? 0 : i * (5 + noise(z * 0.027, i + side * 5) * 15)),
+            z,
+          ),
+        );
+        if (side < 0) row.unshift(...hills.reverse());
+        else row.push(...hills);
+        if (z <= 1600) {
+          const bx = x + side * w;
+          banks[(side + 1) / 2].push([
+            V(bx, y - 0.061, z),
+            V(bx + side * (0.23 + 0.38 * noise(z * 0.58, side)), y - 0.048, z),
+          ]);
+        }
+      }
+      beds.push(row);
+      if (z <= 1600)
+        surface.push([V(x - w, y - 0.054, z), V(x + w, y - 0.054, z)]);
+    }
+    sheet("Valley", earth, beds, origin);
+    if (surface.length > 1) {
+      const stream = sheet("Flowing reach", water, surface, origin);
+      stream.data.uvs = surface.flatMap(() => [0, 0, 1, 0]);
+      for (const bank of banks) sheet("Waterline", shingle, bank, origin);
+    }
+    // Riparian clumps, keeping a continuous walking lane behind the reeds.
+    const reeds = [],
+      faces = [];
+    for (let i = 0; i < 30; i++) {
+      const z = start + 64 * r(),
+        sign = i % 2 ? 1 : -1;
+      if (z > 1598 || (z > 52 && z < 101)) continue;
+      const x = RiverCenter(z) + sign * (riverWidth(z) + 0.27),
+        y = valleyY(z) - 0.07;
+      for (let j = 0; j < 7; j++) {
+        const a = x + sign * r() * 0.37,
+          b = z + r() * 0.76,
+          k = reeds.length;
+        reeds.push(
+          V(a, y, b),
+          V(a + 0.055, y, b + 0.045),
+          V(a + r() * 0.35 - 0.15, y + 0.21 + r() * 0.61, b + r() * 0.22),
+        );
+        faces.push(k, k + 1, k + 2);
+      }
+    }
+    if (faces.length)
+      custom(
+        "Sedges",
+        reeds.map((p) => p.subtract(origin)),
+        faces,
+        sage,
+      ).position = origin;
+    for (let i = 0; i < 42; i++) {
+      const z = start + r() * 64,
+        side = r() < 0.5 ? -1 : 1,
+        x = RiverCenter(z) + side * (6 + r() * 25);
+      if (z > -39 && z < 176) continue;
+      const y = valleyY(z),
+        h = 3 + r() * 8;
+      if (i % 3 === 0) {
+        Piece(
+          "Scots pine",
+          x,
+          y + h * 0.22,
+          z,
+          0.25,
+          h * 0.48,
+          0.25,
+          timber,
+          true,
+        );
+        Form(
+          null,
+          "River fir",
+          i % 2 ? sage : spruce,
+          R(h * 0.22, h * 0.19, h * 0.19),
+          R(h * 0.58, h * 0.09, h * 0.09),
+          R(h * 0.48, h * 0.16, h * 0.16),
+          R(h, 0.03, 0.03),
+        ).position = V(x, y, z);
+      } else
+        Oval(
+          "Juniper",
+          null,
+          V(x, y + 0.28, z),
+          V(1.6, 0.5 + r(), 1.4),
+          i % 5 ? sage : stone,
+        );
+    }
+  }
+  for (let i = 0; i < 17; i++) {
+    const z = 1600 + Math.sin(i * 0.7) * 2.5;
+    Oval(
+      "Spring outcrop",
+      null,
+      V(RiverCenter(z) + (i - 8) * 0.84, valleyY(z) + 0.25, z),
+      V(2, 1 + r() * 3, 2.8),
+      stone,
+    );
+  }
+}
+
+function Castle() {
+  const road = Surface("Rutted chalk", [156, 133, 98], 2);
+  road.WorldScale = 0.21;
+  const rows = [];
+  for (let z = 89; z <= 133; z += 0.5) {
+    const x = roadX(z),
+      w = 1.54 + 0.17 * Math.sin(z * 1.8);
+    rows.push([-w, w].map((k) => V(x + k, terrain(x + k, z) - 0.025, z)));
+  }
+  sheet("Castle road", road, rows, V(39, 0, 110));
+  Piece("Mill fork", 30, -0.052, 89.3, 20.7, 0.038, 2.3, road);
+  for (let z = 94; z < 130; z += 2) {
+    const x = roadX(z),
+      y = terrain(x, z);
+    for (const s of [-1, 1]) {
+      const edge = x + s * 1.94;
+      Piece("Waystone", edge, y + 0.21, z, 0.34, 0.59, 0.4, stone, true);
+      if (z % 8 === 6) {
+        Piece("Whitewash", edge, y + 0.44, z, 0.35, 0.09, 0.41, plaster);
+        if (s === 1)
+          Piece("Amber glass", edge, y + 0.59, z, 0.19, 0.19, 0.18, amber);
+      }
+      const t = V(x + s * (4 + noise(z, s) * 2), y + 0.1, z);
+      t.y = terrain(t.x, z) + 0.1;
+      Oval("Weathered outcrop", null, t, V(2, 0.9, 1.5), z % 6 ? stone : sage);
+    }
+  }
+  for (const [x, z] of [
+    [26, 87.8],
+    [39, 91.8],
+  ]) {
+    Piece("Oak fingerpost", x - 1.75, 1, z, 0.16, 2.15, 0.16, timber, true);
+    Piece("Carved board", x - 1.55, 1.67, z, 1.2, 0.48, 0.1, timber);
+    for (let i = -1; i <= 1; i++)
+      Piece(
+        "Castle device",
+        x - 1.55 + i * 0.16,
+        1.67,
+        z - 0.06,
+        0.13,
+        i ? 0.28 : 0.18,
+        0.03,
+        linen,
+      );
+  }
+  Piece("Castle ward", 39, 14.91, 139, 20, 0.18, 18, paving, true);
+  function wall(x, z, w, d, h) {
+    Piece("Curtain wall", x, 15 + h / 2 - 0.05, z, w, h + 0.1, d, stone, true);
+    Piece("Corbel band", x, 15 + h, z, w + 0.21, 0.28, d + 0.21, paving);
+    const n = Math.round(Math.max(w, d) / 1.37);
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n - 0.5;
+      Piece(
+        "Merlon",
+        x + (w > d ? w * f : 0),
+        15.56 + h,
+        z + (w > d ? 0 : d * f),
+        0.73,
+        0.94,
+        0.73,
+        stone,
+      );
+    }
+  }
+  for (const s of [-1, 1]) {
+    wall(39 + s * 9, 139, 0.86, 16, 5);
+    wall(39 + s * 5.25, 131, 7.5, 1.12, 5);
+    for (const z of [131, 147]) {
+      const x = 39 + s * 9,
+        h = z === 131 ? 8 : 10;
+      Piece(
+        "Flanking tower",
+        x,
+        15 + h / 2 - 0.45,
+        z,
+        3.8,
+        h + 0.9,
+        3.8,
+        stone,
+        true,
+      );
+      Piece("Machicolations", x, 15 + h, z, 4.2, 0.54, 4.2, paving);
+      for (const t of [-1, 1])
+        for (let k = -1; k <= 1; k++) {
+          Piece(
+            "Tower crown",
+            x + k * 1.48,
+            15.7 + h,
+            z + t * 1.7,
+            0.86,
+            1,
+            0.7,
+            stone,
+          );
+          if (!k)
+            Piece("Tower crown", x + t * 1.7, 15.7 + h, z, 0.7, 1, 0.86, stone);
+        }
+      for (let j = 2; j < h; j += 2.4)
+        for (const side of [-1, 1]) {
+          Piece(
+            "Arrow slit",
+            x + 0.86 * side,
+            15 + j,
+            z - 1.91,
+            0.16,
+            0.91,
+            0.06,
+            j > 4 ? amber : iron,
+          );
+          Piece(
+            "Arrow slit",
+            x + 1.91 * s,
+            15 + j,
+            z + 0.86 * side,
+            0.06,
+            0.91,
+            0.16,
+            iron,
+          );
+        }
+    }
+    Piece("Gate pier", 39 + s * 2.36, 18.45, 131, 1.78, 7, 3.24, stone, true);
+    Piece(
+      "Gate leaf",
+      39 + s * 1.36,
+      16.65,
+      132.53,
+      0.15,
+      3.3,
+      1.91,
+      timber,
+      true,
+    );
+    for (let k = 0; k < 4; k++)
+      Piece(
+        "Arch voussoir",
+        39 + s * (1.48 - 0.31 * k),
+        18.24 + k * 0.21,
+        129.5,
+        0.63,
+        0.65,
+        0.54,
+        paving,
+      ).rotation = rot(0, 0, -s * 31);
+    Piece("Torch", 39 + s * 2.31, 17.16, 129.26, 0.22, 0.67, 0.22, amber);
+  }
+  wall(39, 147, 18, 0.84, 5);
+  Piece("Keystone", 39, 19.08, 129.42, 0.55, 0.79, 0.65, paving);
+  Piece("Gate chamber", 39, 20.35, 131, 3, 3.16, 3.2, stone, true);
+  for (let i = -2; i <= 2; i++)
+    Piece(
+      "Gate battlement",
+      39 + 1.34 * i,
+      22.37,
+      129.76,
+      0.78,
+      1,
+      0.73,
+      stone,
+    );
+  // Walk-in great hall, open to the ward.
+  for (const s of [-1, 1]) {
+    wall(39 + s * 5.2, 143, 0.7, 7, 10.5);
+    wall(39 + s * 3.25, 139.5, 4.1, 0.68, 10.5);
+    for (const y of [20, 23])
+      for (let k = 0; k < 2; k++) {
+        const x = 39 + s * (2.25 + 1.68 * k);
+        Piece("Window reveal", x, y, 139.13, 0.92, 1.64, 0.17, iron);
+        for (const m of [-1, 1])
+          Piece(
+            "Paired lights",
+            x + m * 0.19,
+            y,
+            139.02,
+            0.29,
+            1.31,
+            0.05,
+            amber,
+          );
+      }
+    Piece(
+      "Hall bench",
+      39 + s * 3.92,
+      15.24,
+      143.6,
+      0.54,
+      0.5,
+      4.8,
+      timber,
+      true,
+    );
+    Piece("Hanging", 39 + s * 4.82, 17.4, 143, 0.09, 3.6, 1.82, madder);
+  }
+  Piece("Hall lintel", 39, 22.15, 139.5, 2.42, 6.7, 0.68, stone, true);
+  wall(39, 146.35, 10.4, 0.7, 10.5);
+  for (const z of [140.4, 143.1, 145.6]) {
+    Piece("Hall truss", 39, 19.08, z, 10.2, 0.32, 0.33, timber);
+    for (const side of [-1, 1]) {
+      Beam(
+        "Knee brace",
+        V(39 + side * 4.84, 17.68, z),
+        V(39 + side * 3.14, 19.08, z),
+        0.23,
+        timber,
+      );
+      Piece("Sconce", 39 + side * 4.61, 17, z, 0.17, 0.56, 0.17, amber);
+    }
+  }
+  Piece("High table", 39, 15.82, 145.23, 5, 0.17, 1.02, timber, true);
+  for (const side of [-1, 1]) {
+    Piece(
+      "Trestle",
+      39 + side * 2.1,
+      15.4,
+      145.23,
+      0.24,
+      0.8,
+      0.82,
+      timber,
+      true,
+    );
+    Taper(39 + side * 1.8, 15.91, 145.22, 0.42);
+  }
+  Piece("Hall ceiling", 39, 19.46, 143, 10.6, 0.33, 7, timber, true);
+  Piece("Keep roof", 39, 25.26, 143, 10.3, 0.4, 7, roof);
+  Piece("Standard", 39, 27.5, 143, 0.12, 5, 0.12, timber);
+  Piece("Swallowtail", 40.2, 29.1, 143, 2.4, 1.34, 0.06, madder);
+  Piece("Gold band", 39.85, 29.1, 142.95, 0.21, 1.34, 0.05, grain);
+}
+
+function WestWing() {
+  const wood = Surface("Walnut", [88, 53, 33], 1),
+    wool = Surface("Blanket", [81, 83, 83], 2);
+  const wall = (x, z, w, d) =>
+    Piece("West range", x, 1.7, z, w, 3.4, d, stone, true);
+  function doors(x, start, end, centers) {
+    let a = start;
+    for (const z of centers) {
+      if (z - 0.81 > a) wall(x, (a + z - 0.81) / 2, 0.32, z - 0.81 - a);
+      Piece("Door head", x, 2.88, z, 0.37, 1.04, 1.68, timber, true);
+      for (const s of [-1, 1])
+        Piece(
+          "Door jamb",
+          x,
+          1.21,
+          z + 0.79 * s,
+          0.39,
+          2.42,
+          0.11,
+          timber,
+          true,
+        );
+      a = z + 0.81;
+    }
+    wall(x, (end + a) / 2, 0.32, end - a);
+  }
+  doors(-22.15, 73, 92.8, [77, 82.4, 88.6]);
+  doors(-30, 73, 92.8, [75, 79, 83, 87, 91]);
+  wall(-34.4, 82.9, 0.4, 20);
+  for (const z of [73, 92.8]) wall(-28.25, z, 12.45, 0.36);
+  for (const z of [77, 81, 85, 89]) wall(-32.2, z, 4.4, 0.23);
+  for (const z of [79.7, 85.1]) wall(-24.99, z, 5.65, 0.29);
+  Piece(
+    "Range flagstones",
+    -28.3,
+    -0.083,
+    82.9,
+    12.4,
+    0.16,
+    19.8,
+    paving,
+    true,
+  );
+  Piece("Oak ceiling", -28.3, 3.46, 82.9, 12.6, 0.23, 20.2, wood, true);
+  for (const s of [-1, 1])
+    Piece(
+      "Range slate",
+      -28.3 + s * 3.22,
+      4.66,
+      82.9,
+      7.1,
+      0.24,
+      20.45,
+      roof,
+    ).rotation = rot(0, 0, -s * 20);
+  for (const z of [73, 92.8])
+    for (let j = 0; j < 11; j++)
+      Piece(
+        "Stepped gable",
+        -28.3,
+        3.6 + j * 0.2,
+        z,
+        12.6 - j * 1.14,
+        0.24,
+        0.38,
+        stone,
+      );
+  for (let z = 74; z < 93; z += 2)
+    Piece("Crossbeam", -28.3, 3.19, z, 12.4, 0.27, 0.22, timber);
+  for (const z of [75, 79, 83, 87, 91]) {
+    Piece("Pallet", -32.74, 0.22, z - 1.16, 2.32, 0.44, 0.93, wood, true);
+    Piece("Straw tick", -32.74, 0.5, z - 1.16, 2.25, 0.16, 0.9, linen);
+    Piece("Coverlet", -32.4, 0.61, z - 1.16, 1.52, 0.11, 0.93, wool);
+    Oval("Bolster", null, V(-33.54, 0.62, z - 1.16), V(0.51, 0.24, 0.8), linen);
+    Table(-33.43, z + 1.28, 1.24, 0.61, 0.76);
+    Taper(-33.7, 0.76, z + 1.29, 0.23);
+    Piece("Prayer cross", -32.16, 1.65, z + 1.84, 0.07, 0.65, 0.09, wood);
+    Piece("Prayer cross", -32.16, 1.77, z + 1.84, 0.41, 0.07, 0.09, wood);
+    Piece("Cell light", -34.17, 2.03, z, 0.08, 1.22, 0.66, amber);
+    Piece("Mullion", -34.1, 2.03, z, 0.09, 1.24, 0.075, timber);
+  }
+  // Dining benches, bread, pewter and a reader's desk.
+  Table(-25, 76.1, 3.92, 0.97, 0.8);
+  for (const s of [-1, 1]) {
+    RegisterSeat(
+      Table(-25, 76.1 + s * 0.93, 3.82, 0.39, 0.46),
+      V(-25, 0, 76.1 + s * 0.93),
+      s > 0 ? 180 : 0,
+      0.46,
+    );
+    for (let i = 0; i < 4; i++) {
+      const x = -26.43 + i * 0.94;
+      Oval(
+        "Pewter trencher",
+        null,
+        V(x, 0.83, 76.1 + s * 0.29),
+        V(0.4, 0.055, 0.32),
+        wool,
+      );
+      Oval(
+        "Loaf",
+        null,
+        V(x, 0.91, 76.1 + s * 0.29),
+        V(0.25, 0.15, 0.17),
+        grain,
+      );
+    }
+  }
+  for (let x of [-26, -24]) Taper(x, 0.8, 76.1, 0.31);
+  Table(-23, 73.78, 1, 0.52, 1);
+  Piece("Lectionary", -23, 1.04, 73.78, 0.64, 0.08, 0.39, linen);
+  // Kitchen hearth, iron pot and chopping bench.
+  Piece("Hearth", -25, 0.23, 80.48, 3, 0.46, 1.17, stone, true);
+  Piece("Hood", -25, 2.67, 80.46, 3.1, 1.24, 1.19, stone, true);
+  Piece("Flue", -25, 4.89, 80.5, 0.92, 3.4, 0.84, stone);
+  for (const s of [-1, 1])
+    Piece(
+      "Fire jamb",
+      -25 + s * 1.31,
+      1.28,
+      80.45,
+      0.33,
+      1.93,
+      1.13,
+      stone,
+      true,
+    );
+  for (let i = 0; i < 9; i++)
+    Oval(
+      "Embers",
+      null,
+      V(-25.94 + i * 0.235, 0.51, 80.62),
+      V(0.22, 0.17 + 0.17 * Math.sin(i) ** 2, 0.35),
+      amber,
+    );
+  Oval("Cauldron", null, V(-25, 1.02, 80.64), V(0.98, 0.78, 0.84), iron);
+  Piece("Chain", -25, 1.64, 80.64, 0.055, 0.87, 0.055, iron);
+  Table(-25, 84.42, 3.5, 0.91, 0.84);
+  Cask(-27.45, 84.33);
+  for (let i = 0; i < 6; i++)
+    Oval(
+      "Root vegetables",
+      null,
+      V(-26.27 + i * 0.24, 0.94, 84.39),
+      V(0.21, 0.2, 0.23),
+      i % 2 ? madder : grain,
+    );
+  // Bound volumes on the north wall, paired desks beside the windows.
+  for (let k = 0; k < 5; k++) {
+    const x = -22.96 - k * 1.19;
+    Piece("Book press", x, 1.38, 92.41, 1.15, 2.76, 0.33, wood, true);
+    for (let j = 0; j < 5; j++) {
+      const y = 0.34 + j * 0.46;
+      Piece("Shelf", x, y, 92.16, 1.15, 0.07, 0.41, timber);
+      for (let i = 0; i < 7; i++) {
+        const h = 0.27 + 0.126 * noise(i * 4 + j, k + j);
+        Piece(
+          "Codex",
+          x - 0.46 + i * 0.15,
+          y + 0.035 + h / 2,
+          92.13,
+          0.129,
+          h,
+          0.31,
+          [madder, wool, leather, sage, grain][(i + j * 2 + k) % 5],
+        );
+      }
+    }
+  }
+  for (const x of [-23.8, -26.6]) {
+    Table(x, 86.62, 1.94, 0.97, 0.83);
+    Taper(x - 0.66, 0.83, 86.59, 0.31);
+    for (const s of [-1, 1])
+      Piece(
+        "Manuscript",
+        x + s * 0.19,
+        0.91,
+        86.58,
+        0.38,
+        0.065,
+        0.52,
+        linen,
+      ).rotation = rot(0, 0, 9 * s);
+    RegisterSeat(Table(x, 87.47, 1.36, 0.38, 0.48), V(x, 0, 87.47), 180, 0.48);
+  }
+}
+
+function Meadows() {
+  const rng = new Random(2304),
+    r = () => rng.NextDouble();
+  const meadow = Surface("Meadow", [119, 123, 65], 2);
+  for (let start = -64; start < 192; start += 16) {
+    const v = [],
+      t = [],
+      origin = V(0, 0, start + 8);
+    for (let i = 0; i < 430; i++) {
+      const z = start + r() * 16,
+        x = -36 + r() * 95,
+        bank = Math.abs(x - RiverCenter(z));
+      if (
+        bank < riverWidth(z) + 0.25 ||
+        (z < 57 && x < 17 && x > -23 && z > -7) ||
+        (z > 70 && z < 100 && x < 6 && x > -35) ||
+        (z > 128 && z < 152 && x > 27 && x < 51) ||
+        (z > 87 && z < 92 && x > 17 && x < 42) ||
+        (z >= 89 && Math.abs(x - roadX(z)) < 2) ||
+        OnRiverWalk(x, z) ||
+        (bank > 4 && noise(x * 0.24, z * 0.24) < 0.48)
+      )
+        continue;
+      const y = terrain(x, z) - 0.092;
+      for (let j = 0; j < 7; j++) {
+        const a = x + r() * 0.42,
+          b = z + r() * 0.42,
+          h = 0.13 + r() * 0.27,
+          k = v.length;
+        v.push(
+          V(a, y, b),
+          V(a + 0.048, y, b + 0.036),
+          V(a + 0.23 * r() - 0.064, y + h, b + 0.11 * r()),
+        );
+        t.push(k, k + 1, k + 2);
+      }
+    }
+    if (t.length) {
+      const blades = custom(
+        "Bent grass",
+        v.map((p) => p.subtract(origin)),
+        t,
+        meadow,
+      );
+      blades.position = origin;
+    }
+  }
+  for (let i = 0; i < 220; i++) {
+    const x = r() * 94 - 35,
+      z = r() * 208 - 36;
+    if (
+      (z < 92 && z > -10 && x < 29) ||
+      (z > 85 && z < 94 && x < 45) ||
+      (x < 8 && z < 104 && z > 56) ||
+      Math.abs(x - RiverCenter(z)) < 5 ||
+      (x > 26 && x < 52 && z > 127 && z < 153) ||
+      (z > 89 && Math.abs(x - roadX(z)) < 5)
+    )
+      continue;
+    const y = terrain(x, z),
+      h = 3 + r() * 5;
+    Piece("Ash trunk", x, y + h * 0.29, z, 0.27, h * 0.62, 0.28, timber, true);
+    for (let j = 0; j < 3; j++) {
+      const a = j * 2.1 + i,
+        b = V(x + Math.cos(a), y + h * 0.71 + r(), z + Math.sin(a));
+      Beam("Bough", V(x, y + h * 0.35, z), b, 0.15, timber);
+      const size = 2.6 + r();
+      Oval(
+        "Ash canopy",
+        null,
+        b,
+        V(size, 2.6 + r() * 1.7, 2.7 + r()),
+        j % 2 ? spruce : sage,
+      );
+      for (let k = 0; k < 3; k++) {
+        const a = i + k * 2.1;
+        Oval(
+          "Juniper",
+          null,
+          b.add(
+            V(
+              Math.cos(a) * size * 0.41,
+              0.52 * Math.sin(i + k),
+              Math.sin(a) * size * 0.41,
+            ),
+          ),
+          V(1.48, 1.61, 1.41),
+          j % 2 ? spruce : sage,
+        );
+      }
+    }
+  }
 }

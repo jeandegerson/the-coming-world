@@ -22,8 +22,10 @@ const valid = (p) =>
   typeof p.id === "string" &&
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
-  Math.abs(p.x) < 26 &&
-  Math.abs(p.z) < 102;
+  p.x >= -40 &&
+  p.x <= 65 &&
+  p.z >= -1560 &&
+  p.z <= 1610;
 export async function connect(current, callbacks) {
   pose = current;
   events = callbacks;
@@ -76,7 +78,7 @@ export async function connect(current, callbacks) {
       if (peer.samples.at(-1)?.t >= p.t) return;
       if (!["gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
-      p.seat = [0.43, 0.46, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
+      p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       peer.samples.push(p);
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();

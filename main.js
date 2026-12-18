@@ -151,15 +151,7 @@ function index() {
         grid.get(k).push(b);
       }
 }
-function bounds(p) {
-  return (
-    p.z >= -5 &&
-    p.z <= (p.x < -5 ? 99 : p.x > 7 ? 96.5 : 94) &&
-    p.x >= (p.z > 56 ? -24 : p.z >= 9 && p.z <= 52 ? -22.35 : -17) &&
-    p.x <= (p.z > 56 ? 24 : 17) &&
-    !T.InRiver(p)
-  );
-}
+const bounds = T.canExplore;
 function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
@@ -426,11 +418,11 @@ function walk(dt) {
     dist += delta;
     if (dist > 0.78) {
       dist -= 0.78;
-      let ground = solids.findLast(
+      let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(
         (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
       );
       audio.VillageFootstep(
-        pos.y > 0 || ground?.name === "Floorboard"
+        (pos.y > 0 && pos.x < -20) || ground?.name === "Floorboard"
           ? 2
           : !ground || ground.name === "Ground"
             ? 1
@@ -446,7 +438,8 @@ function walk(dt) {
 function view(dt) {
   let { x, z } = pos,
     inside =
-      pos.y > 0.2 ||
+      (pos.y > 0.2 && x < -20) ||
+      (x < -22 && z > 72 && z < 94) ||
       [
         [-6.4, 6],
         [6.5, 14],
@@ -485,7 +478,7 @@ function view(dt) {
       : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
         ? 2
         : 0,
-    z > 53 ? Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 8) : 0,
+    Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 8),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;

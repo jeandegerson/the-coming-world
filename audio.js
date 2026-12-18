@@ -88,7 +88,7 @@ export const audio = {
         water.buffer = noise;
         water.loop = true;
         waterFilter.type = "bandpass";
-        waterFilter.frequency.value = 1050;
+        waterFilter.frequency.value = 545;
         waterFilter.Q.value = 0.42;
         water.connect(waterFilter).connect(river).connect(master);
         water.start();
@@ -259,9 +259,9 @@ export const audio = {
     if (Math.abs(scene.flow - flow) > 0.025) {
       scene.flow = flow;
       scene.river.gain.setTargetAtTime(
-        (place === 0 ? 0.093 : 0.028) * flow,
+        (place === 0 ? 0.029 : 0.008) * flow,
         now,
-        0.2,
+        0.65,
       );
     }
   },
