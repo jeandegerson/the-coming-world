@@ -352,7 +352,7 @@ if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
             vec3 amberSpill=vec3(1.68,.79,.31);
             float lateral=abs(sin(p.x*8.2+p.z*4.3));
             float groundGlint=pavement*warmth*smoothstep(.5,.93,lateral)*.14;
-            warmth+=cloister*.96+.53*poolLight(p-vec3(22.1,1.62,91.4));
+            warmth+=cloister*.96+.53*poolLight(p-vec3(32.9,1.62,91.4));
  if(p.x < -21.){
    warmth+=1.4*poolLight((p-vec3(-25.,1.,80.8))*vec3(.68,.75,.8))
    +.65*poolLight((p-vec3(-25.,1.,76.1))*vec3(.6,1.,1.))
@@ -375,12 +375,15 @@ if(coords.w<0.){
  float b=texture2D(grain,vec2(q.x*.34+.24*a,q.y*.47+clock*.16)).a;
  float sweep=sin(18.*q.y+clock*6.+a*11.+b*8.);
  float n=a*.42+b*.58+.065*sweep;
- float shallow=smoothstep(.61,1.05,bank+n*.17);
- vec3 water=mix(vec3(.065,.155,.175),vec3(.26,.255,.19),shallow);
+ float shallow=smoothstep(.67,1.08,bank+n*.17);
+ vec3 water=mix(vec3(.042,.122,.143),vec3(.26,.255,.19),shallow);
  vec3 sky=mix(vec3(.38,.435,.52),vec3(.095,.165,.152),smoothstep(.44,.85,bank+.48*n));
  float fresnel=pow(1.-clamp(normalize(eye-p).y,0.,1.),3.);
  result=mix(water,sky,.23+.65*fresnel)+(n-.57)*vec3(.15,.19,.23);
  result+=vec3(.32,.36,.39)*smoothstep(.815,.975,n)*(1.-smoothstep(8.,30.,distance(p,eye)));
+ // Shade the water beneath the two crossings.
+ float shade=min(abs(q.y-71.)-1.32,abs(q.y-89.3)-1.83);
+ result*=mix(.41,1.,smoothstep(-.35,1.25,shade+.28*(n-.5)));
 }
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;

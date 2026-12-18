@@ -163,6 +163,7 @@ export function town() {
     let z = random.NextDouble() * 54;
     let h = 3 + random.NextDouble() * 4;
     if (x < -17 && x > -27.5 && z > 8 && z < 52) continue;
+    if (Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.6) continue;
     Block("Fir trunk", V(x, h / 4, z), V(0.28, h / 2, 0.28), timber);
     for (let j = 0; j < 3; j++)
       Pyramid(
@@ -1009,8 +1010,8 @@ function WoodAndMarket() {
   let route = [
     V(3, -0.062, 61),
     V(11, -0.062, 62),
-    V(13.4, -0.062, 67),
-    V(14, -0.062, 74),
+    V(12.5, -0.062, 67),
+    V(12.5, -0.062, 74),
     V(13.2, -0.062, 80),
     V(9, -0.062, 76),
     V(8, -0.062, 69),
@@ -1036,7 +1037,7 @@ function WoodAndMarket() {
     Piece("Trail post", 4, 0.82, z, 0.16, 1.74, 0.16, timber, true);
     Lantern(4, 1.85, z);
   }
-  RegisterSeat(Table(15, 82, 2.6, 0.49, 0.49), V(15, 0, 82), 180, 0.49);
+  RegisterSeat(Table(12.6, 82, 2.6, 0.49, 0.49), V(12.6, 0, 82), 180, 0.49);
 
   for (let patch = 0; patch < 6; patch++) {
     for (let j = 0; j < 24; j++) {
@@ -1063,7 +1064,7 @@ function WoodAndMarket() {
         OnRiverWalk(x, z) ||
         (x > 20 && z > 87) ||
         (x > 12 && x < 18 && z > 79 && z < 84) ||
-        (x > 0 && Math.abs(x - RiverCenter(z)) < 3.6)
+        (x > 0 && Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.7)
       )
         continue;
       let h = Pick(4.8, 11.4),
@@ -1103,73 +1104,203 @@ function WoodAndMarket() {
   }
 }
 
-const BridgeZ = 71;
-const MillBridgeZ = 89.3;
-
-const EastBankPath = (z) => RiverCenter(z) + 3.63;
-
-const OnRiverWalk = (x, z) =>
-  z > 69.1 &&
-  z < 92.6 &&
-  (Math.abs(x - EastBankPath(z)) < 1.38 ||
-    (Math.abs(z - MillBridgeZ) < 1.56 && x > 10) ||
-    (x > 6 && x < 10.6));
-
-export const InRiver = (point) =>
-  point.z <= 1600 &&
-  Math.abs(point.x - RiverCenter(point.z)) < riverWidth(point.z) - 0.18 &&
-  Math.abs(point.z - BridgeZ) > 0.94 &&
-  Math.abs(point.z - MillBridgeZ) > 0.99;
-
-function Riverside() {
-  let gravel = Surface("River silt", [82, 75, 62, 255], 2);
-  gravel.WorldScale = 0.22;
-  let crossing = RiverCenter(BridgeZ);
-  Piece(
-    "Footbridge deck",
-    crossing,
-    -0.035,
-    BridgeZ,
-    5.7,
-    0.11,
-    1.95,
-    timber,
-    true,
-  );
-  for (let i = 0; i < 17; i++)
-    Piece(
-      "Bridge planks",
-      crossing - 2.65 + i * 0.33,
-      0.023,
-      BridgeZ,
-      0.31,
-      0.027,
-      1.83,
-      timber,
-    );
-  for (let sign of [-1, 1]) {
-    let rail = BridgeZ + sign * 0.93;
-    Piece("Bridge rail", crossing, 0.71, rail, 5.62, 0.115, 0.1, timber, true);
-    for (let i = -1; i <= 1; i++)
-      Piece(
-        "Bridge upright",
-        crossing + i * 2.72,
-        0.36,
-        rail,
-        0.125,
-        0.79,
-        0.125,
-        timber,
-      );
+const BridgeZ = 71,
+  MillBridgeZ = 89.3;
+export const crossings = [
+  { z: BridgeZ, span: 12.5, half: 1.32, rise: 3.36, stonework: false },
+  { z: MillBridgeZ, span: 12.5, half: 1.83, rise: 3.65, stonework: true },
+];
+function deckAt(x, z) {
+  for (const b of crossings) {
+    if (Math.abs(z - b.z) > b.half) continue;
+    const d = Math.abs(x - RiverCenter(b.z));
+    if (d <= b.span) return b.rise * clamp((b.span - d) / (b.span - 3.5));
   }
+  return null;
+}
+const EastBankPath = (z) => RiverCenter(z) + 13.6;
+const OnRiverWalk = (x, z) =>
+  crossings.some((b) => Math.abs(z - b.z) < b.half + 1.1 && x > 7 && x < 39) ||
+  (z > 68 &&
+    z < 94 &&
+    (Math.abs(x - EastBankPath(z)) < 1.4 || (x > 6 && x < 10.6)));
+export const InRiver = ({ x, z }) =>
+  z <= 1600 &&
+  Math.abs(x - RiverCenter(z)) < riverWidth(z) + 0.52 &&
+  deckAt(x, z) === null;
+
+function buildBridge(b) {
+  const { z, span, half, rise, stonework } = b,
+    cx = RiverCenter(z);
+  const top = (d) => deckAt(cx + d, z);
+  const oak = Surface("Tarred oak", [94, 67, 45], 1);
+  const cap = stonework ? paving : oak;
+  // Divide at the crown so the rendered deck and walking profile coincide.
+  for (let i = -25; i < 25; i++) {
+    const d = i * 0.5,
+      x = cx + d + 0.25,
+      y = top(d),
+      dy = top(d + 0.5) - y;
+    const length = Math.hypot(0.5, dy),
+      angle = Math.atan2(dy, 0.5);
+    Piece(
+      stonework ? "Bridge flags" : "Deck boards",
+      x,
+      y + dy / 2 - 0.095,
+      z,
+      length + 0.009,
+      0.19,
+      half * 2,
+      cap,
+    ).rotation.z = angle;
+    for (const s of [-1, 1]) {
+      const edge = z + s * (half - 0.095);
+      if (stonework) {
+        // Fill the spandrels above a single broad barrel vault.
+        const underside = (t) =>
+          Math.abs(t) >= 5.5
+            ? -1.35
+            : -0.86 + 3.87 * Math.sqrt(1 - (t / 5.5) ** 2);
+        const a = underside(d),
+          e = underside(d + 0.5);
+        if (s === 1) {
+          const ring = (dx, h) => [
+            V(cx + dx, h, z - half + 0.06),
+            V(cx + dx, h, z + half - 0.06),
+            V(cx + dx, top(dx) - 0.12, z + half - 0.06),
+            V(cx + dx, top(dx) - 0.12, z - half + 0.06),
+          ];
+          const points = [...ring(d, a), ...ring(d + 0.5, e)];
+          const faces = [];
+          for (let k = 0; k < 4; k++) {
+            const l = (k + 1) % 4;
+            faces.push(k, l, k + 4, l, l + 4, k + 4);
+          }
+          custom("Vault and spandrels", points, faces, stone);
+        }
+        Piece(
+          "Parapet",
+          x,
+          y + dy / 2 + 0.32,
+          edge,
+          length + 0.04,
+          0.72,
+          0.27,
+          stone,
+          true,
+        ).rotation.z = angle;
+      } else {
+        Piece(
+          "Longitudinal beam",
+          x,
+          y + dy / 2 - 0.3,
+          edge,
+          length + 0.055,
+          0.31,
+          0.24,
+          oak,
+        ).rotation.z = angle;
+      }
+      Piece(
+        "Handrail",
+        x,
+        y + dy / 2 + (stonework ? 0.76 : 0.97),
+        edge,
+        length + 0.024,
+        0.15,
+        stonework ? 0.38 : 0.15,
+        cap,
+        true,
+      ).rotation.z = angle;
+    }
+  }
+  for (const s of [-1, 1]) {
+    const edge = z + s * (half - 0.095);
+    if (stonework) {
+      // Radial voussoirs outline the arch on both faces.
+      for (let i = 0; i < 28; i++) {
+        const a = (Math.PI * i) / 28,
+          b = (Math.PI * (i + 1)) / 28;
+        const point = (t) =>
+          V(cx + 5.5 * Math.cos(t), -0.66 + 3.87 * Math.sin(t), z + s * half);
+        Beam("Arch ring", point(a), point(b), 0.43, paving);
+      }
+      for (const d of [-8, 8]) {
+        Piece("Cutwater", cx + d, 0.18, z + s * half, 1.19, 2.1, 0.96, stone);
+        Pyramid("Cutwater cap", cx + d, 1.22, z + s * half, 1.34, 0.7, paving);
+      }
+    } else {
+      for (let i = -10; i <= 10; i++) {
+        const d = i * 1.25;
+        Piece(
+          "Oak rail post",
+          cx + d,
+          top(d) + 0.48,
+          edge,
+          0.14,
+          1.17,
+          0.17,
+          oak,
+          true,
+        );
+      }
+      for (const d of [-10, -5, 5, 10]) {
+        const low = Math.abs(d) < 8 ? -4.2 : -0.35,
+          high = top(d) - 0.17;
+        Piece(
+          "Trestle pile",
+          cx + d,
+          (low + high) / 2,
+          edge,
+          0.34,
+          high - low,
+          0.34,
+          oak,
+          true,
+        );
+        for (const side of [-1, 1]) {
+          const q = d + side * 1.46;
+          Beam(
+            "Knee brace",
+            V(cx + d, high - 1.56, edge),
+            V(cx + q, top(q) - 0.3, edge),
+            0.2,
+            oak,
+          );
+        }
+      }
+    }
+    for (const d of [-12.5, 12.5]) {
+      Piece(
+        "Bridge end",
+        cx + d,
+        0.58,
+        edge,
+        0.39,
+        1.26,
+        0.39,
+        stonework ? stone : oak,
+        true,
+      );
+      Piece("Lamp", cx + d, 1.4, edge, 0.22, 0.37, 0.22, amber);
+      Pyramid("Lamp cap", cx + d, 1.59, edge, 0.42, 0.21, iron);
+    }
+  }
+}
+function Riverside() {
+  for (const b of crossings) buildBridge(b);
   let rng = new Random(2601);
   for (let i = 0; i < 38; i++) {
     let z = 54 + i * 1.22,
       center = RiverCenter(z);
     for (let side = -1; side <= 1; side += 2) {
-      let bank = center + side * 2.46;
-      Piece("Bank shingle", bank, -0.066, z, 0.48, 0.018, 1.23, gravel);
-      if (Math.abs(z - BridgeZ) < 2.1 || Math.abs(z - MillBridgeZ) < 1.95)
+      let bank = center + side * (riverWidth(z) + 0.88);
+
+      if (
+        Math.abs(z - BridgeZ) < 2.1 ||
+        Math.abs(z - MillBridgeZ) < 2.3 ||
+        (side > 0 && Math.abs(z - 93.15) < 2.2)
+      )
         continue;
       let offset = rng.NextDouble();
       if (i % 3 == 0)
@@ -1206,16 +1337,8 @@ function Riverside() {
       }
     }
   }
-  Piece(
-    "Footbridge approach",
-    crossing - 4.35,
-    -0.068,
-    BridgeZ,
-    3.6,
-    0.024,
-    1.9,
-    gravel,
-  );
+  Piece("Footbridge landing", 10, -0.047, 71, 4.7, 0.04, 2.3, paving);
+  Piece("Woodland landing", 36.6, -0.047, 71, 3.5, 0.04, 2.45, paving);
 }
 
 function MillWalk() {
@@ -1251,50 +1374,13 @@ function MillWalk() {
       V(8.2, -0.068, 72.1),
       V(8.1, -0.068, 79.7),
       V(8.6, -0.068, 86.7),
-      V(12, -0.068, 89.3),
-      V(RiverCenter(MillBridgeZ) - 2.65, -0.068, MillBridgeZ),
+      V(RiverCenter(MillBridgeZ) - 12.4, -0.068, MillBridgeZ),
     ],
     1.62,
   );
-  let span = RiverCenter(MillBridgeZ);
-  Piece(
-    "Mill crossing",
-    span,
-    -0.027,
-    MillBridgeZ,
-    5.64,
-    0.14,
-    2.05,
-    stone,
-    true,
-  );
-  for (let side of [-1, 1]) {
-    let z = MillBridgeZ + side * 1.03;
-    Piece("Crossing parapet", span, 0.255, z, 5.65, 0.56, 0.16, stone, true);
-    Piece("Worn coping", span, 0.56, z, 5.75, 0.08, 0.23, paving);
-  }
-  for (let j = 0; j < 10; j++) {
-    let x = span - 2.63 + j * 0.584;
-    Piece(
-      "Crossing flagstones",
-      x,
-      0.053,
-      MillBridgeZ,
-      0.565,
-      0.02,
-      1.86,
-      paving,
-    );
-  }
-  Piece(
-    "Footpath to mill",
-    EastBankPath(MillBridgeZ),
-    -0.063,
-    91.1,
-    1.39,
-    0.018,
-    3.51,
-    loam,
+  LayPath(
+    [V(37.6, -0.056, 89.3), V(37.4, -0.056, 91.44), V(32.95, -0.056, 91.46)],
+    1.05,
   );
   for (let z of [74.4, 80.6, 86.8]) {
     let x = EastBankPath(z) + 0.91;
@@ -1303,7 +1389,7 @@ function MillWalk() {
   }
 
   let millZ = 93.15;
-  let millX = RiverCenter(millZ) + 3.93;
+  let millX = RiverCenter(millZ) + riverWidth(millZ) + 1.55;
   Piece(
     "Millstone foundation",
     millX,
@@ -1387,10 +1473,10 @@ function MillWalk() {
       );
   }
   let wheelX = millX - 1.81;
-  Piece("Wheel bearing", millX - 1.2, 0.98, millZ, 0.49, 0.19, 0.21, iron);
+  Piece("Wheel bearing", millX - 1.2, 0.51, millZ, 0.49, 0.19, 0.21, iron);
 
   millWheel = Joint(null, "Wheel", V(0, 0, 0));
-  millWheel.position = V(wheelX, 0.98, millZ);
+  millWheel.position = V(wheelX, 0.51, millZ);
   const paddles = 12;
   for (let j = 0; j < paddles; j++) {
     let angle = (j * 360) / paddles,
@@ -2311,6 +2397,8 @@ function BackCourts() {
 
 // Supabase stores X/Z. The enclosed base gives each spot one floor height.
 export function floorHeight(x, z) {
+  const deck = deckAt(x, z);
+  if (deck !== null) return deck;
   if (z > 90 || z < 0) return terrain(x, z);
   if (x < -22.18 || x > -20.54 || z < 10.59 || z > 24.62) return 0;
   return Math.min(2.525, (z - 10.59) * 0.67);
@@ -2322,26 +2410,45 @@ export function RiverCenter(z) {
   const u = smoothStep((z - 96) / 42),
     d = smoothStep((55 - z) / 25);
   return (
-    (18.3 + 1.05 * Math.sin((z - 55) * 0.17)) * (1 - u - d) +
-    u * (7 + 6 * Math.sin(z * 0.048) + 3 * Math.cos(z * 0.091)) +
-    d * (29 + 5 * Math.sin(z * 0.042) + 2 * Math.sin(z * 0.113))
+    (23.7 + 0.65 * Math.sin((z - 55) * 0.17)) * (1 - u - d) +
+    // Bend west around the castle spur, leaving a level bank below its foundations.
+    u * (7 + 6 * Math.sin(z * 0.048) + 3 * Math.cos(z * 0.091)) -
+    5 * smoothStep((z - 100) / 27) * (1 - smoothStep((z - 155) / 34)) +
+    d * (32 + 4 * Math.sin(z * 0.042) + 2 * Math.sin(z * 0.113))
   );
 }
-const riverWidth = (z) =>
-  2.25 +
-  smoothStep((Math.abs(z - 74) - 24) / 55) *
-    (0.82 + 0.63 * Math.sin(z * 0.079) + 0.38 * Math.cos(z * 0.031)) -
-  1.86 * smoothStep((z - 1520) / 80);
+// Half-width. Only the final rocky headwaters taper below boating width.
+export const riverWidth = (z) =>
+  lerp(
+    7.6 +
+      1.12 * Math.sin(z * 0.051) * smoothStep((Math.abs(z - 75) - 25) / 42) +
+      0.48 * Math.cos(z * 0.107) * smoothStep((Math.abs(z - 75) - 25) / 50),
+    1.28,
+    smoothStep((z - 1520) / 80),
+  );
+export const waterLevel = (z) => valleyY(z) - 0.54;
+export function channelDepth(x, z) {
+  if (z > 1600) return 0;
+  const u = Math.abs(x - RiverCenter(z)) / riverWidth(z);
+  return (
+    Math.min(3.55 + 0.38 * Math.sin(z * 0.063), riverWidth(z) * 0.56) *
+    clamp((1 - u) / 0.52)
+  );
+}
 const valleyY = (z) =>
   Math.max(0, z - 1260) * 0.067 + Math.min(0, z + 140) * 0.008;
 const ascent = (z) => clamp((z - 92) / 38);
 export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
+const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
+  if (z <= 92 || z >= 176) return valleyY(z);
   const hill =
     15 *
     ascent(z) *
     clamp((176 - z) / 26) *
-    (x < 39 ? clamp((x - 21) / 7) : clamp((64 - x) / 14));
+    (x < 39
+      ? clamp((x - hillFoot(z)) / Math.min(7, 39 - hillFoot(z)))
+      : clamp((64 - x) / 14));
   return valleyY(z) + hill;
 }
 export function canExplore(p) {
@@ -2350,11 +2457,11 @@ export function canExplore(p) {
   if (z < -1560 || z > 1610 || InRiver(p)) return false;
   const bank = Math.abs(x - RiverCenter(z));
   return (
-    bank <= 11 ||
+    bank <= riverWidth(z) + 9 ||
     (z >= -5 &&
       z <= 99 &&
       x >= (z > 70 ? -35 : z > 56 ? -24 : z >= 9 && z <= 52 ? -22.35 : -17) &&
-      x <= (z > 56 ? 26 : 17)) ||
+      x <= (z > 56 ? 42 : 17)) ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)
   );
 }
@@ -2393,9 +2500,21 @@ function Valley() {
         x = RiverCenter(z),
         y = valleyY(z),
         w = riverWidth(z);
-      const xs = [-63, -38, 0, 21, 28, 50, 64];
-      // Keep the castle road and its crowned terrace on the same planes as the walker.
-      const row = xs.map((a) => V(a, terrain(a, z) - 0.08, z));
+      const foot = hillFoot(z);
+      const shoulder = foot >= 39 ? foot + 1 : Math.min(39, foot + 7);
+      const coast = z <= 1600 ? waterLevel(z) : y - 0.08;
+      const row = [
+        V(-63, y - 0.08, z),
+        V(-38, y - 0.08, z),
+        V(x - w - 0.85, y - 0.08, z),
+        ...[-1, -0.48, 0, 0.48, 1].map((u) =>
+          V(x + u * w, coast - channelDepth(x + u * w, z), z),
+        ),
+        V(x + w + 0.85, y - 0.08, z),
+        ...[foot, shoulder, Math.max(50, shoulder + 1), 64].map((a) =>
+          V(a, terrain(a, z) - 0.08, z),
+        ),
+      ];
       for (let side of [-1, 1]) {
         const edge = side < 0 ? Math.min(-65, x - 45) : Math.max(66, x + 45);
         const hills = [0, 1, 2, 3].map((i) =>
@@ -2412,14 +2531,15 @@ function Valley() {
         if (z <= 1600) {
           const bx = x + side * w;
           banks[(side + 1) / 2].push([
-            V(bx, y - 0.061, z),
-            V(bx + side * (0.23 + 0.38 * noise(z * 0.58, side)), y - 0.048, z),
+            V(bx - side * 0.1, coast - 0.015, z),
+            V(bx + side * 0.85, y - 0.064, z),
+            V(bx + side * (0.96 + 0.37 * noise(z * 0.58, side)), y - 0.069, z),
           ]);
         }
       }
       beds.push(row);
       if (z <= 1600)
-        surface.push([V(x - w, y - 0.054, z), V(x + w, y - 0.054, z)]);
+        surface.push([V(x - w, waterLevel(z), z), V(x + w, waterLevel(z), z)]);
     }
     sheet("Valley", earth, beds, origin);
     if (surface.length > 1) {
@@ -2434,7 +2554,7 @@ function Valley() {
       const z = start + 64 * r(),
         sign = i % 2 ? 1 : -1;
       if (z > 1598 || (z > 52 && z < 101)) continue;
-      const x = RiverCenter(z) + sign * (riverWidth(z) + 0.27),
+      const x = RiverCenter(z) + sign * (riverWidth(z) + 0.8),
         y = valleyY(z) - 0.07;
       for (let j = 0; j < 7; j++) {
         const a = x + sign * r() * 0.37,
@@ -2458,7 +2578,7 @@ function Valley() {
     for (let i = 0; i < 42; i++) {
       const z = start + r() * 64,
         side = r() < 0.5 ? -1 : 1,
-        x = RiverCenter(z) + side * (6 + r() * 25);
+        x = RiverCenter(z) + side * (riverWidth(z) + 3.5 + r() * 25);
       if (z > -39 && z < 176) continue;
       const y = valleyY(z),
         h = 3 + r() * 8;
@@ -2515,7 +2635,7 @@ function Castle() {
     rows.push([-w, w].map((k) => V(x + k, terrain(x + k, z) - 0.025, z)));
   }
   sheet("Castle road", road, rows, V(39, 0, 110));
-  Piece("Mill fork", 30, -0.052, 89.3, 20.7, 0.038, 2.3, road);
+  Piece("Mill fork", 38, -0.052, 89.3, 4.7, 0.038, 2.3, road);
   for (let z = 94; z < 130; z += 2) {
     const x = roadX(z),
       y = terrain(x, z);
@@ -2533,7 +2653,7 @@ function Castle() {
     }
   }
   for (const [x, z] of [
-    [26, 87.8],
+    [40.6, 86.9],
     [39, 91.8],
   ]) {
     Piece("Oak fingerpost", x - 1.75, 1, z, 0.16, 2.15, 0.16, timber, true);
@@ -2935,7 +3055,7 @@ function Meadows() {
         x = -36 + r() * 95,
         bank = Math.abs(x - RiverCenter(z));
       if (
-        bank < riverWidth(z) + 0.25 ||
+        bank < riverWidth(z) + 0.85 ||
         (z < 57 && x < 17 && x > -23 && z > -7) ||
         (z > 70 && z < 100 && x < 6 && x > -35) ||
         (z > 128 && z < 152 && x > 27 && x < 51) ||
@@ -2976,7 +3096,9 @@ function Meadows() {
       (z < 92 && z > -10 && x < 29) ||
       (z > 85 && z < 94 && x < 45) ||
       (x < 8 && z < 104 && z > 56) ||
-      Math.abs(x - RiverCenter(z)) < 5 ||
+      Math.abs(x - RiverCenter(z)) < riverWidth(z) + 2.4 ||
+      OnRiverWalk(x, z) ||
+      (x > 28 && x < 40 && z > 87 && z < 97) ||
       (x > 26 && x < 52 && z > 127 && z < 153) ||
       (z > 89 && Math.abs(x - roadX(z)) < 5)
     )

@@ -67,6 +67,13 @@ for (const path of [
   gallery,
   orchard,
   climb,
+  [
+    [8, 69],
+    [8, 71],
+    [37.8, 71],
+    [37.8, 89.3],
+    [39, 89.3],
+  ],
   wing,
   ...T.monks.map((m) => m.route.map((p) => [p.x, p.z])),
 ]) {
@@ -94,14 +101,77 @@ for (const path of [
     }
   }
 }
+// Measure the actual bed and undersides, including braces and projecting stones.
+// Sample a four-metre-wide passage with three metres of air above water.
+for (const { z } of T.crossings) {
+  let depth = Infinity,
+    height = Infinity;
+  const meshes = scene.meshes.filter((m) => {
+    m.computeWorldMatrix(true);
+    const box = m.getBoundingInfo().boundingBox;
+    return (
+      !m.parent &&
+      box.minimumWorld.z <= z + 2 &&
+      box.maximumWorld.z >= z - 2 &&
+      box.minimumWorld.x <= 27 &&
+      box.maximumWorld.x >= 20
+    );
+  });
+  for (let j = -8; j <= 8; j++)
+    for (let k = -8; k <= 8; k++) {
+      const pz = z + j / 4,
+        x = T.RiverCenter(pz) + k / 4,
+        y = T.waterLevel(pz);
+      function nearest(sign) {
+        const origin = R.V(x, y + sign * 0.015, pz);
+        const ray = new B.Ray(origin, R.V(0, sign, 0), 6);
+        let distance = Infinity;
+        for (const m of meshes) {
+          const hit = ray.intersectsMesh(m);
+          if (hit.hit) distance = Math.min(distance, hit.distance + 0.015);
+        }
+        return distance;
+      }
+      const below = nearest(-1),
+        above = nearest(1);
+      assert.ok(
+        below > 3 && below < 4,
+        "bed " + JSON.stringify({ x, pz, below }),
+      );
+      assert.ok(
+        above > 3 && (Math.abs(j) > 4 || above < 5),
+        "span " + JSON.stringify({ x, pz, above }),
+      );
+      depth = Math.min(depth, below);
+      height = Math.min(height, above);
+    }
+  console.log(
+    "Crossing",
+    z,
+    "minimum headroom",
+    height,
+    "minimum depth",
+    depth,
+  );
+}
+for (let z = -1560; z <= 1520; z += 0.5) {
+  const center = T.RiverCenter(z);
+  assert.ok(T.riverWidth(z) > 5.9);
+  for (const dx of [-2, 0, 2]) {
+    assert.ok(T.channelDepth(center + dx, z) > 3);
+  }
+}
+
 assert.equal(T.floorHeight(39, 144), 15);
+for (const z of [129.1, 132.9, 145.1, 148.9])
+  assert.ok(T.floorHeight(28.1, z) >= 14.1);
 for (let z = -1560; z < 1600; z++) {
   const x = T.RiverCenter(z);
-  if (Math.abs(z - 71) > 1 && Math.abs(z - 89.3) > 1)
+  if (Math.abs(z - 71) > 1.32 && Math.abs(z - 89.3) > 1.83)
     assert.ok(T.InRiver({ x, z }));
   if (z < -40 || (z > 176 && z < 1598)) {
-    assert.ok(T.canExplore({ x: x + 5, z }));
-    assert.ok(T.canExplore({ x: x - 5, z }));
+    assert.ok(T.canExplore({ x: x + T.riverWidth(z) + 2, z }));
+    assert.ok(T.canExplore({ x: x - T.riverWidth(z) - 2, z }));
   }
 }
 console.log(

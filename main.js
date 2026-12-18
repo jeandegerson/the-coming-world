@@ -128,7 +128,7 @@ function inventory(s) {
       drops.delete(id);
     }
   for (let i of s.floor)
-    if (!drops.has(i.id)) {
+    if (!drops.has(i.id) && !T.InRiver(i)) {
       let p = V(
           i.x,
           T.floorHeight(i.x, i.z) + (i.sku === "gold" ? 0.025 : 0.087),
@@ -478,7 +478,10 @@ function view(dt) {
       : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
         ? 2
         : 0,
-    Math.max(0, 1 - Math.abs(x - T.RiverCenter(z)) / 8),
+    Math.max(
+      0,
+      1 - Math.max(0, Math.abs(x - T.RiverCenter(z)) - T.riverWidth(z) + 1) / 7,
+    ),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
@@ -585,7 +588,8 @@ async function run() {
   pos = V(s.x, 0, s.z);
   yaw = facing = s.yaw;
   if (!free(pos))
-    for (let i = 0; i < 48; i++) {
+    // A saved location may now be underwater or inside a new bridge pier.
+    for (let i = 0; i < 420; i++) {
       let p = pos.add(
         V(Math.sin(i * 2.4), 0, Math.cos(i * 2.4)).scale(0.35 + i * 0.03),
       );
@@ -594,6 +598,7 @@ async function run() {
         break;
       }
     }
+  if (!free(pos)) pos = V(0, 0, -2.3);
   frame();
   await scene.whenReadyAsync();
   frame();
