@@ -34,7 +34,7 @@ scene.clearColor = new B.Color4(66 / 255, 71 / 255, 91 / 255, 1);
 const camera = new B.FreeCamera("Walk", V(), scene),
   shade = renderer(scene);
 camera.minZ = 0.065;
-camera.maxZ = 460;
+camera.maxZ = 280;
 camera.inputs.clear();
 let resolution = Math.min(
   devicePixelRatio,

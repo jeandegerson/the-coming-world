@@ -438,12 +438,12 @@ function Monastery() {
   Piece("Garden gravel", -14.4, -0.035, 82.5, 1.4, 0.064, 13.25, paving, true);
   for (let side = -1; side <= 1; side += 2) {
     let x = -14.4 + side * 2.65;
-    for (let j = 0; j < 3; j++) {
-      let z = 78.2 + j * 4.1;
-      Piece("Herb bed", x, 0.065, z, 2.94, 0.13, 2.35, earth);
+    for (let j = 0; j < 2; j++) {
+      let z = 79.4 + j * 6.2;
+      Piece("Herb bed", x, 0.065, z, 3.6, 0.13, 4.4, earth);
       for (let k = 0; k < 8; k++) {
         let px = x + ((k % 4) - 1.5) * 0.63;
-        let pz = z + (k / 4 - 0.5) * 0.79;
+        let pz = z + (Math.floor(k / 4) - 0.5) * 2.1;
         Oval(
           "Medicinal herbs",
           scenery,
@@ -462,6 +462,7 @@ function Monastery() {
       }
     }
   }
+  Piece("Cross walk", -14.4, -0.036, 82.5, 10, 0.06, 1.35, paving, true);
   Piece("Garden basin", -14.4, 0.35, 82.5, 1.63, 0.7, 1.63, stone, true);
   Piece(
     "Basin water",
@@ -1736,7 +1737,10 @@ function landscape() {
           }
           rows.push(s === 1 ? row : row.reverse());
         }
-        sheet("Meadow", rows, earth);
+        // Flat strips only need the two edge columns. Keep every edge
+        // sample along the river to match the neighbouring chunks.
+        const flat = rows.every((row) => row.every((v) => v.y === -0.068));
+        sheet("Meadow", flat ? rows.map((r) => [r[0], r.at(-1)]) : rows, earth);
       }
   }
   path(

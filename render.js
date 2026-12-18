@@ -391,6 +391,7 @@ if(coords.w<0.){
  result=color*(.32+current*.31+fresnel*.28)+vec3(.14,.19,.22)*streak*current*.45;
 }
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.0105))*(1.-.92*inNave*nave(eye));
+haze=mix(haze,1.,smoothstep(172.,275.,d));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;
 // Shared low-poly templates are baked once per cell to avoid per-tree draw calls.
 const leaf = D.CreatePolyhedron({ type: 3, size: 0.5 }),
@@ -426,8 +427,8 @@ function plantBatches() {
       return true;
     const p = o.position;
     const key = [
-      Math.floor(p.x / 74),
-      Math.floor(p.z / 74),
+      Math.floor(p.x / 60),
+      Math.floor(p.z / 60),
       o.data === cube ? 0 : o.data === fir ? 1 : 2,
     ].join("/");
     if (!cells.has(key))
@@ -461,6 +462,7 @@ function plantBatches() {
  float d=distance(cameraPosition,point.xyz);
  vec3 light=vec3(.50,.52,.62)+vec3(.31,.29,.26)*max(0.,dot(n,normalize(vec3(.55,.6,-.5))));
  shade=mix(hue*light,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),1.-exp2(-max(0.,d-5.)*.0105));
+ shade=mix(shade,vec3(.259,.278,.357),smoothstep(172.,275.,d));
  gl_Position=viewProjection*point;
  }`,
       fragmentSource: `precision highp float; varying vec3 shade; void main(){gl_FragColor=vec4(shade,1.);}`,
@@ -471,6 +473,7 @@ function plantBatches() {
     },
   );
   grove.backFaceCulling = false;
+  const crown = D.CreatePolyhedron({ type: 1, size: 0.51 });
   for (const c of cells.values()) {
     const mesh = new B.Mesh("Hedgerow", scene);
     c.data.applyToMesh(mesh);
@@ -484,5 +487,21 @@ function plantBatches() {
     );
     mesh.thinInstanceSetBuffer("hue", new Float32Array(c.colors), 3, true);
     mesh.freezeWorldMatrix();
+    // Keep the same transforms, hues and silhouettes with fewer faces.
+    if (c.data === leaf) {
+      const distant = new B.Mesh("Distant canopy", scene);
+      crown.applyToMesh(distant);
+      distant.material = grove;
+      distant.isPickable = false;
+      distant.thinInstanceSetBuffer(
+        "matrix",
+        new Float32Array(c.matrices),
+        16,
+        true,
+      );
+      distant.thinInstanceSetBuffer("hue", new Float32Array(c.colors), 3, true);
+      distant.freezeWorldMatrix();
+      mesh.addLODLevel(130, distant);
+    }
   }
 }
