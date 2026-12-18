@@ -350,6 +350,25 @@ for(const sku of ["fish","rod"]) {
     const cork=rider.prop.float.getAbsolutePosition();
     assert(Math.abs(cork.y-T.waterLevel(19))<.06);
     assert(T.channelDepth(cork.x,cork.z)>0);
+    for(let j=0;j<96;j++){
+      const a=j*Math.PI/48;
+      const p=R.V(113+23.8*Math.cos(a),0,149+17.3*Math.sin(a));
+      rider.root.position=p;
+      rider.root.rotation.y=a+1.7;
+      A.hold(rider,{sku,id:sku,remaining:1},null,2200+j*20,false);
+      rider.prop.float.computeWorldMatrix(true);
+      const q=rider.prop.float.getAbsolutePosition();
+      assert(rider.prop.float.isEnabled() && T.tarnRadius(q.x,q.z)<.97 && Math.abs(q.y)<.06);
+      assert(!(Math.abs(q.x-113)<1.1 && q.z<139.2));
+    }
+    for(let z=-1549;z<1590;z+=.87)for(const side of [-1,1]){
+      const x=T.RiverCenter(z)+side*(T.riverWidth(z)+2.7);
+      const q=T.castTarget(R.V(x,T.floorHeight(x,z),z));
+      if(q)assert(T.InRiver(q)&&T.channelDepth(q.x,q.z)>.52);
+    }
+    assert(!T.castTarget(R.V(0,0,15)));
+    assert(T.castTarget(R.V(113,.09,138)).z>139.5);
+    console.log("Float follows open water at the Tarn, jetty and winding river");
   }
 }
 console.log("Stable access, picking, riding, fishing rod and trout passed");
@@ -399,3 +418,16 @@ for (const kind of [2, 1, 0]) {
 assert.equal(scheduled, 11);
 assert.equal(stopped, scheduled);
 console.log("bite and sip filters and audio cancellation passed");
+const {pieces,pianoBar}=await import("../audio.js");
+assert.equal(pieces.length,3);
+for(let t=1;t<3;t++){
+  let notes=0,duration=0;
+  pieces[t].bars.forEach((_,i)=>{
+    duration+=pianoBar(t,i,(pitch,offset,gain,length)=>{
+      assert(pitch>20&&pitch<90&&offset>=0&&gain>0&&length>0);
+      notes++;
+    });
+  });
+  assert(notes>90&&duration>48&&pieces[t].rest>=9);
+  console.log(pieces[t].title,notes,"notes",duration.toFixed(1),"seconds");
+}

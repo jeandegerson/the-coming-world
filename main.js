@@ -559,10 +559,8 @@ function walk(dt) {
     T.Animate(f, Math.min(1, delta / dt / 2.25));
   }
   const state=world.state;
-  const near=held()?.sku==="rod" && pos.z<=1600 &&
-    (T.tarnRadius(pos.x,pos.z)<=1.16 || Math.abs(pos.x-T.RiverCenter(pos.z))<=T.riverWidth(pos.z)+2.8) &&
-    pos.y-T.waterLevel(pos.z)<1.3 &&
-    !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half);
+  const target=held()?.sku==="rod" && T.castTarget(pos);
+  const near=!!target;
   if (activity.near!==near) {
     activity.near=near;
     draw();
@@ -572,7 +570,7 @@ function walk(dt) {
     reeling=true;
     request("uncast").finally(()=>setTimeout(()=>reeling=false,800));
   }
-  if(f.casting) facing=pos.x<T.RiverCenter(pos.z)?Math.PI/2:-Math.PI/2;
+  if(f.casting) facing=Math.atan2(target.x-pos.x,target.z-pos.z);
   facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   f.root.position = pos;
   f.root.rotation.y = facing;

@@ -3251,3 +3251,26 @@ function Meadows() {
     }
   }
 }
+// The angler and float share a world-space target on open water.
+export function castTarget({x,y,z}){
+  const lake=tarnRadius(x,z)<=1.16;
+  const cx=RiverCenter(z),w=riverWidth(z);
+  if(!lake && (z>1599 || Math.abs(x-cx)>w+2.8 || y-waterLevel(z)>1.3 ||
+    crossings.some(b=>Math.abs(z-b.z)<=b.half)))return null;
+  const bearing=lake?Math.atan2(113-x,149-z):(x<cx?1:-1)*Math.PI/2;
+  for(const offset of [0,.4,-.4,.82,-.82,1.2,-1.2]){
+    const a=bearing+offset;
+    for(const range of [4.2,4.65,3.6,3]){
+      const u=x+range*Math.sin(a),v=z+range*Math.cos(a);
+      if(deckAt(u,v)!==null || onPier(u,v))continue;
+      if(lake){
+        if(tarnRadius(u,v)>.965 || (Math.abs(u-113)<1.35 && v<139.5))continue;
+        return V(u,.006,v);
+      }
+      if(v>1599 || channelDepth(u,v)<.53 || Math.abs(u-RiverCenter(v))>riverWidth(v)-.88 ||
+        Math.abs(v+110)<2 || crossings.some(b=>Math.abs(v-b.z)<b.half+.4))continue;
+      return V(u,waterLevel(v),v);
+    }
+  }
+  return null;
+}

@@ -1135,4 +1135,46 @@ export function buildCountry({
     if(i%3) Form(null,"Silver fir",i%2?spruce:sage,[h*.24,w,w],[h*.61,w*.39,w*.39],[h*.49,w*.81,w*.81],[h,.02,.02]).position=V(x,y,z);
     else Oval("Beech",null,V(x,y+h*.65,z),V(w*2,h*.72,w*1.8),leaf);
   }
+  // Jittered stands. The broad gaps between them are meadows and sight lines.
+  const glades=[[94,69,8],[134,95,10],[120,193,12],[79,157,7],[-102,97,8],
+    [-140,58,11],[-75,117,7],[-83,-66,11],[124,-39,13],[66,-56,8]];
+  const moss=Surface("Shaded leaves",[57,77,58],2),pine=Surface("Pine needles",[41,65,63],2);
+  const broad=[moss,leaf,sage],fir=[pine,spruce,moss];
+  const cones=[true,false].map(pointed=>{
+    const vs=[],idx=[],rings=pointed?[[.14,.84],[.27,1],[.74,.38],[1,.02]]:
+      [[.18,.36],[.39,.88],[.68,1],[.9,.67],[1,.19]];
+    for(const [h,radius] of rings)for(let j=0;j<7;j++){
+      const a=j*Math.PI*2/7+h*.51,k=vs.length;
+      vs.push(V(Math.cos(a)*radius,h+.027*Math.sin(3*a),Math.sin(a)*radius));
+      if(k>=7){const n=j===6?k-6:k+1;idx.push(k-7,k,n,n,n-7,k-7);}
+    }
+    return [vs,idx];
+  });
+  for(let a=-167;a<=169;a+=3.8)for(let b=-140;b<230;b+=3.8){
+    const x=a+(r()-.5)*2.94,z=b+(r()-.5)*2.94;
+    const east=x>64 && (z>92 || x>83 || z<35) && !(z< -60 && x<112);
+    const west=x< -68 && z<143 && Math.hypot(x+119,z-22)>25;
+    const south=z< -44 && ((x<8 && (x< -58 || z< -87)) || (x>58 && z> -63));
+    const riverside=(x>47 && x<65 && z>96 && z<125 || x>54 && x<78 && z>37 && z<93 && Math.hypot(x-56,z-77)>9 && Math.hypot(x-62,z-60)>7 || x< -42 && x> -69 && z>82 && z<138);
+    const north=z>166 && (x< -28 && x> -74 || x>48);
+    if(!(east||west||south||north||riverside)||Math.hypot((x-113)/25,(z-149)/19)<1.01 ||
+       glades.some(([u,v,w])=>Math.hypot(x-u,z-v)<w) ||
+       nearOuter(x,z,2.68)||nearRoad(x,z,2.55))continue;
+    const patch=Math.sin(.12*x+.061*z)+Math.cos(.079*z-.03*x)+.6*Math.sin(.21*z);
+    if(r()>(east||west?.75:.61)+patch*.16)continue;
+    const y=H(x,z),h=5.2+6.8*r(),w=1.8+r()*1.39,pointed=r()<.57;
+    const trunk=box("Forest trunk",x,y+h*.23-.22,z,.21+h*.012,h*.52+.48,.25,timber,true);
+    const [v,i]=cones[pointed?0:1],palette=pointed?fir:broad;
+    const crown=custom("Forest crown",v,i,palette[Math.floor(r()*3)]);
+    crown.scaling=V(w,h*.85,w*(.78+r()*.39));
+    crown.position=V(x,y+h*.15,z);
+    crown.rotation.y=r()*6;
+    crown.grove=trunk.grove=true;
+    if(r()<.31){
+      const shrub=custom("Underwood",cones[1][0],cones[1][1],moss);
+      shrub.position=V(x+.48,y-.27,z+.43);
+      shrub.scaling=V(.59+r(),.74+r(),.82);
+      shrub.grove=true;
+    }
+  }
 }

@@ -32,7 +32,7 @@ export function Surface(label, color, pattern) {
   return {
     label,
     color: color.slice(0, 3).map((c) => c / 255),
-    layer: ["Fir needles", "Sage", "Pear leaves", "Meadow"].includes(label)
+    layer: ["Fir needles", "Shaded leaves", "Pine needles", "Sage", "Pear leaves", "Meadow"].includes(label)
       ? 6
       : pattern < 0
         ? 0
@@ -193,6 +193,7 @@ export function bake() {
     let key = action
       ? o
       : parent ||
+        (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
         (p.z < -64 || p.z >= 192
           ? "valley/" + Math.floor(p.z / 64) + "/far"
           : null) ||
@@ -273,12 +274,24 @@ export function renderer(s) {
     },
   );
   mat.backFaceCulling = false;
-  mat.setTexture("grain", textures(scene));
-  return (time, pos) =>
-    mat
+  const grain=textures(scene);
+  mat.setTexture("grain",grain);
+  const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:10,diameter:2},scene);
+  sky.isPickable=false;
+  sky.infiniteDistance=true;
+  const dusk=new B.ShaderMaterial("Dusk",scene,{vertexSource:duskVertex,fragmentSource:duskFragment},
+    {attributes:["position"],uniforms:["worldViewProjection","clock"],samplers:["grain"]});
+  dusk.backFaceCulling=false;
+  dusk.disableDepthWrite=true;
+  dusk.setTexture("grain",grain);
+  sky.material=dusk;
+  return (time, pos) =>{
+    dusk.setFloat("clock",time);
+    return mat
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
       .setFloat("clock", time);
+  };
 }
 const vertex = `precision highp float;
 attribute vec3 position,normal;attribute vec2 uv,uv2;attribute vec4 color;
@@ -394,3 +407,39 @@ if(coords.w<0.){
 }
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
 gl_FragColor=vec4(mix(result,mix(vec3(.17,.19,.26),vec3(.259,.278,.357),smoothstep(18.,94.,d)),haze),1.);}`;
+// A stationary blue hour, with two slowly separating layers of cloud.
+const duskVertex=`precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec3 ray;
+void main(){
+  ray=position;
+  gl_Position=worldViewProjection*vec4(position,1.);
+  gl_Position.z=gl_Position.w*.999999;
+}`;
+const duskFragment=`precision highp float;
+varying vec3 ray;
+uniform float clock;
+uniform sampler2D grain;
+float cloud(vec2 p){return texture2D(grain,p).a;}
+void main(){
+  vec3 d=normalize(ray);
+  float h=max(0.,d.y);
+  vec3 fog=vec3(.259,.278,.357);
+  vec3 light=normalize(vec3(-.76,.186,.61));
+  float a=max(0.,dot(d,light));
+  vec3 color=mix(vec3(.52,.487,.535),vec3(.135,.175,.29),smoothstep(.015,.68,h));
+  color+=vec3(.32,.166,.071)*pow(a,11.);
+  float radius=length(d-light);
+  color+=vec3(.43,.385,.285)*(1.-smoothstep(.018,.021,radius));
+  vec2 uv=d.xz/(h+.16)*vec2(.11,.18);
+  vec2 drift=vec2(clock/3600.,0.);
+  float low=cloud(uv+drift)*.65+cloud(uv*2.27+drift+vec2(.21,.42))*.35;
+  float high=cloud(uv*vec2(1.5,3.8)+drift*2.)*.74+cloud(uv*6.+drift*2.)*.26;
+  color=mix(color,vec3(.64,.60,.66),smoothstep(.58,.79,high)*.38);
+  vec3 shade=mix(vec3(.395,.393,.47),vec3(.215,.244,.327),smoothstep(.55,.78,low));
+  shade+=vec3(.22,.123,.082)*pow(a,6.)*(1.-smoothstep(.53,.67,low));
+  color=mix(color,shade,smoothstep(.508,.663,low)*.91);
+  color=mix(fog,color,smoothstep(.0,.17,h));
+  gl_FragColor=vec4(color,1.);
+}`;

@@ -229,13 +229,12 @@ function animateItem(f, item, start, now, local) {
     prop.position=V(0,-.308,0);
     prop.rotationQuaternion=inverse.multiply(Q.FromEulerVector(V(angle,0,0)));
     if (rod) {
-      prop.line.setEnabled(k>.98);
-      prop.float.setEnabled(k>.98);
-      if (k>.98) {
-        // Express the water surface and rod tip in the hand's coordinate system.
-        const p=f.root.position;
-        const y=(T.tarnRadius(p.x,p.z)<1.2?.006:T.waterLevel(p.z))-p.y-f.body.position.y-palm.y+.03*Math.sin(now*.004);
-        const cork=rotate(V(0,y,3.88),Q.FromEulerVector(V(-angle,0,0)));
+      const target=k>.98 && T.castTarget(f.root.position);
+      prop.line.setEnabled(!!target);
+      prop.float.setEnabled(!!target);
+      if(target){
+        target.y+=.018+.019*Math.sin(now*.004);
+        const cork=Vec.TransformCoordinates(target,BABYLON.Matrix.Invert(prop.computeWorldMatrix(true)));
         prop.float.position=cork;
         const line=cork.subtract(prop.line.position);
         prop.line.scaling.y=line.length();

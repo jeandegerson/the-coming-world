@@ -1,3 +1,59 @@
+// Each row holds a bass, an upper voicing and a melody in fractional beats.
+// The last field stretches a phrase ending. Leave the reverb room to decay.
+export const pieces=[
+  {title:"The village",rest:9},
+  {title:"La fenêtre éteinte",pulse:1.09,beats:3,rest:16,bars:[
+    [38,[48,53,57,64],[[.65,69],[1.54,72],[2.22,71]]],
+    [43,[53,57,59,64],[[.12,69],[1.76,64]]],
+    [36,[52,55,59,62],[[.8,67],[1.2,69],[2,64]]],
+    [33,[49,55,58,64],[[1.43,61]],.4],
+    [38,[48,53,57,64],[[.61,69],[1.53,72],[2.2,76]]],
+    [37,[47,52,55,61],[[.1,74],[1.1,71],[2.36,67]]],
+    [36,[48,52,57,64],[[.47,69],[1.72,64]]],
+    [35,[50,53,57,62],[],.8],
+    [34,[48,53,57,62],[[.1,65],[1.51,69],[2.12,72]]],
+    [39,[49,53,55,60],[[.57,70],[2,67]]],
+    [41,[48,52,57,60],[[.12,69],[1.82,64]]],
+    [40,[50,55,58,64],[[.72,62],[2.27,67]],.38],
+    [45,[49,55,58,64],[[.48,65],[1.56,64],[2.57,61]]],
+    [38,[48,53,57,64],[[.55,62],[1.66,69]]],
+    [43,[53,57,60,64],[[.72,67],[2.18,62]]],
+    [38,[45,53,59,64],[[1.04,69]],1.42]
+  ]},
+  {title:"Le quai désert",pulse:1.26,beats:4,rest:12,bars:[
+    [39,[50,53,58,62],[[1.8,70],[2.62,65],[3.44,67]]],
+    [38,[48,53,57,62],[[.08,69],[2.45,64]]],
+    [37,[48,51,56,60],[[.34,63],[1.76,68],[2.19,72]]],
+    [36,[46,52,57,62],[[.75,70],[2.72,67]],.8],
+    [41,[48,55,56,63],[[1.08,65],[2.84,60]]],
+    [34,[48,53,56,62],[[.53,62],[1.65,65],[3.18,68]]],
+    [39,[50,55,58,65],[[.07,67],[2.31,62]]],
+    [44,[51,55,60,62],[],1.3],
+    [43,[50,53,58,65],[[.8,70],[1.68,65],[2.46,67],[3.41,74]]],
+    [36,[46,52,57,63],[[.18,72],[1.77,70],[3,67]]],
+    [41,[51,55,56,60],[[.72,68],[2.39,63]]],
+    [34,[48,50,56,60],[[1.22,65],[3.19,62]],.65],
+    [39,[46,53,55,62],[[1.85,70],[2.62,65],[3.43,67]]],
+    [44,[51,55,60,62],[[.6,63],[2.4,60]]],
+    [39,[46,55,60,65],[[1.42,62]],1.8]
+  ]}
+];
+export function pianoBar(track,index,play){
+  const {pulse,beats,bars}=pieces[track];
+  const [bass,voicing,line,breath=0]=bars[index];
+  const length=beats*pulse+breath;
+  play(bass,0,.107,length*.92);
+  voicing.forEach((pitch,j)=>{
+    const delay=track===1?[.32,.39,1.05,1.16][j]:.18+j*.054;
+    play(pitch,delay*pulse,.061-j*.004,length-delay*pulse);
+  });
+  if(track===2 && index%4===0)play(bass+12,2.14*pulse,.044,1.85);
+  line.forEach(([beat,pitch],j)=>{
+    const span=(line[j+1]?.[0]??beats+.48)-beat;
+    play(pitch,beat*pulse,(.099-.009*j)*(index>=bars.length-3?.76:1),Math.min(3.5,span*pulse+.68));
+  });
+  return length;
+}
 const Module = {};
 export const audio = {
   // Soft voiced fragments. Sweep two vowel resonances without phonemes or words.
@@ -125,7 +181,7 @@ export const audio = {
         waterFilter.Q.value = 0.42;
         water.connect(waterFilter).connect(river).connect(master);
         water.start();
-        var bar = 0,
+        var track=0, phrase=0, silenceUntil=0, bar = 0,
           next = ctx.currentTime + 0.35,
           playing = -1;
         function note(bus, midi, start, velocity, length, organ) {
@@ -199,7 +255,7 @@ export const audio = {
           if (playing !== scene.mode) {
             playing = scene.mode;
             bar = 0;
-            next = ctx.currentTime + 0.08;
+            next = Math.max(ctx.currentTime + .08,playing===0?silenceUntil:0);
           }
           if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
           if (next > ctx.currentTime + 0.24) return;
@@ -246,9 +302,12 @@ export const audio = {
               );
             });
             next += 1.82;
+          } else if(track){
+            next+=pianoBar(track,phrase,(pitch,offset,gain,duration)=>
+              note(music,pitch,next+offset,gain,duration,false));
           } else {
-            var chord = chords[bar % chords.length],
-              line = melody[bar % melody.length];
+            var chord = chords[phrase],
+              line = melody[phrase];
             note(music, chord[0], next, 0.13, 3.1, false);
             for (var n = 1; n < chord.length; n++)
               note(music, chord[n], next + 0.19 + n * 0.035, 0.086, 3.3, false);
@@ -261,7 +320,12 @@ export const audio = {
                 2.2,
                 false,
               );
-            next += 3.77 + (bar % 3 === 2 ? 0.21 : 0);
+            next += 3.77 + (phrase % 3 === 2 ? 0.21 : 0);
+          }
+          if(playing===0 && ++phrase===(pieces[track].bars?.length??chords.length)){
+            silenceUntil=next+=pieces[track].rest;
+            phrase=0;
+            track=(track+1)%pieces.length;
           }
           bar++;
         }, 110);
