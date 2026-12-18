@@ -14,6 +14,9 @@ await db.exec(
 await db.exec(
   readFileSync(new URL("../db/valley.sql", import.meta.url), "utf8"),
 );
+await db.exec(
+  readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
+);
 await db.exec("set role anon");
 await assert.rejects(
   db.query("select public.tcw_play()"),
@@ -113,6 +116,11 @@ for (const [x, z] of [
   [-32, 83],
   [8, 1590],
   [26, -1550],
+  [-61, 52],
+  [-48, 118],
+  [-60, -21],
+  [74, 61],
+  [48, 23],
 ]) {
   await db.exec("reset role;update tcw.players set stamp=0");
   await act(1, "save", "", 0, x, z);

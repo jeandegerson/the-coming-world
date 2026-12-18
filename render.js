@@ -358,6 +358,13 @@ if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
    +.65*poolLight((p-vec3(-25.,1.,76.1))*vec3(.6,1.,1.))
    +.67*poolLight((p-vec3(-25.,1.,86.6))*vec3(.55,1.,1.));
  }
+ if(p.x < -28. && p.z>43.){
+  warmth+=.98*poolLight((p-vec3(-34.,2.2,50.))*vec3(.72,.75,.62))
+    +.78*poolLight(p-vec3(-39.,4.4,111.))+.93*poolLight(p-vec3(-30.,3.4,111.3));
+ }
+ if(p.x>40.) warmth+=poolLight((p-vec3(51.6,2.35,20.5))*vec3(.72,.78,.65))
+  +poolLight(p-vec3(57.9,1.38,76.3))+poolLight(p-vec3(60.,1.38,18.03));
+ if(p.z<0.) warmth+=poolLight(p-vec3(-12.,1.38,-1.67))+.85*poolLight(p-vec3(-30.,2.39,-16.3));
  if(p.y>14.) warmth+=poolLight(vec3(abs(p.x-39.)-2.31,p.y-17.16,p.z-129.26));
             float inNave=nave(p);
             float altarFlames = poolLight(p-vec3(-.96,1.44,87.31))+poolLight(p-vec3(.96,1.44,87.31));

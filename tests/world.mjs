@@ -64,6 +64,7 @@ const wing = [
   [-33, 91],
 ];
 for (const path of [
+  ...Object.values((await import("../countryside.js")).walks),
   passage,
   gallery,
   orchard,
@@ -96,6 +97,12 @@ for (const path of [
     }
   }
 }
+assert.equal(T.floorHeight(-65, 48.7), 2.52);
+assert.ok(T.floorHeight(-39, 112) > 2);
+assert.ok(!T.InRiver({ x: 35.55, z: 19 }));
+assert.ok(T.InRiver({ x: 35.55, z: 17.5 }));
+assert.ok(T.InRiver({ x: 34.7, z: 19 }));
+console.log("Country walks, terraces, orchard and jetty passed");
 // Measure the actual bed and undersides, including braces and projecting stones.
 // Sample a four-metre-wide passage with three metres of air above water.
 for (const { z } of T.crossings) {
@@ -176,7 +183,7 @@ assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
 assert.equal(T.stock.length, 64);
 assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 17);
+assert.equal(T.seats.length, 22);
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 4);

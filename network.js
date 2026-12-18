@@ -22,8 +22,8 @@ const valid = (p) =>
   typeof p.id === "string" &&
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
-  p.x >= -40 &&
-  p.x <= 65 &&
+  p.x >= -74 &&
+  p.x <= 82 &&
   p.z >= -1560 &&
   p.z <= 1610;
 export async function connect(current, callbacks) {

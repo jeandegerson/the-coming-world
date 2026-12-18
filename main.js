@@ -422,7 +422,8 @@ function walk(dt) {
         (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
       );
       audio.VillageFootstep(
-        (pos.y > 0 && pos.x < -20) || ground?.name === "Floorboard"
+        (pos.y > 0 && pos.x < -20 && pos.x > -22.3 && pos.z < 25) ||
+          ground?.name === "Floorboard"
           ? 2
           : !ground || ground.name === "Ground"
             ? 1
@@ -438,12 +439,15 @@ function walk(dt) {
 function view(dt) {
   let { x, z } = pos,
     inside =
-      (pos.y > 0.2 && x < -20) ||
-      (x < -22 && z > 72 && z < 94) ||
+      (pos.y > 0.2 && x < -20 && x > -22.3 && z >= 10 && z < 25) ||
+      (x < -22 && x > -34.6 && z > 72 && z < 94) ||
       [
         [-6.4, 6],
         [6.5, 14],
         [14, 31],
+        [-14, -1],
+        [56, 77],
+        [-32, 112],
       ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
   room +=
     Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);

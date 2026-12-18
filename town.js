@@ -1,3 +1,4 @@
+import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
   V,
   Joint,
@@ -163,7 +164,11 @@ export function town() {
     let z = random.NextDouble() * 54;
     let h = 3 + random.NextDouble() * 4;
     if (x < -17 && x > -27.5 && z > 8 && z < 52) continue;
-    if (OnRiverWalk(x, z) || Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.6)
+    if (
+      inYard(x, z) ||
+      OnRiverWalk(x, z) ||
+      Math.abs(x - RiverCenter(z)) < riverWidth(z) + 1.6
+    )
       continue;
     Block("Fir trunk", V(x, h / 4, z), V(0.28, h / 2, 0.28), timber);
     for (let j = 0; j < 3; j++)
@@ -189,6 +194,24 @@ export function town() {
   Riverside();
 
   MillWalk();
+  buildCountry({
+    stone,
+    paving,
+    plaster,
+    timber,
+    roof,
+    iron,
+    amber,
+    grain,
+    sage,
+    spruce,
+    linen,
+    leather,
+    madder,
+    RegisterSeat,
+    sheet,
+    terrain,
+  });
 
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
@@ -1126,6 +1149,7 @@ const OnRiverWalk = (x, z) =>
     z < 94 &&
     (Math.abs(x - EastBankPath(z)) < 2.4 || (z > 66 && x > 6 && x < 10.6)));
 export const InRiver = ({ x, z }) =>
+  !onPier(x, z) &&
   z <= 1600 &&
   Math.abs(x - RiverCenter(z)) < riverWidth(z) + 0.52 &&
   deckAt(x, z) === null;
@@ -2333,7 +2357,11 @@ function BackCourts() {
   }
   Piece("Gate beam", -19, 2.46, 29.05, 2.6, 0.16, 0.35, timber, true);
   // Kitchen garden with an old pear tree and a turn back toward the street.
-  wall(-22.68, 35.83, 0.35, 13.76, 1.62);
+  wall(-22.68, 32.68, 0.35, 7.46, 1.62);
+  wall(-22.68, 40.65, 0.35, 4.12, 1.62);
+  Piece("Vine gate lintel", -22.68, 2.44, 37.5, 0.44, 0.24, 2.66, timber, true);
+  for (const z of [36.4, 38.6])
+    Piece("Vine gate jamb", -22.68, 1.2, z, 0.42, 2.4, 0.24, stone, true);
   wall(-18.62, 42.56, 8.18, 0.35, 1.32);
   wall(-11.62, 32.43, 0.33, 6.75, 1.18);
   floor(-19.13, 33.05, 1.52, 8);
@@ -2377,9 +2405,9 @@ function BackCourts() {
   tree(-20.91, 39.4, 5.2);
   tree(-21.38, 32.56, 4.55);
   bench(-18.34, 41.77, 180);
-  Table(-21.85, 36.21, 0.73, 2.1, 0.77);
+  Table(-21.85, 35.45, 0.73, 2.1, 0.77);
   for (let j = 0; j < 3; j++) {
-    const z = 35.54 + j * 0.62;
+    const z = 34.78 + j * 0.62;
     Form(
       null,
       "Pot",
@@ -2416,7 +2444,7 @@ function BackCourts() {
 export function floorHeight(x, z) {
   const deck = deckAt(x, z);
   if (deck !== null) return deck;
-  if (z > 90 || z < 0) return terrain(x, z);
+  if (z > 90 || z < 0 || x < -30) return terrain(x, z);
   if (x < -22.18 || x > -20.54 || z < 10.59 || z > 24.62) return 0;
   return Math.min(2.525, (z - 10.59) * 0.67);
 }
@@ -2461,6 +2489,7 @@ const ascent = (z) => clamp((z - 92) / 38);
 export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
 const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
+  if (x < -4) return valleyY(z) + countryHeight(x, z);
   if (z <= 92 || z >= 176) return valleyY(z);
   const hill =
     15 *
@@ -2477,11 +2506,9 @@ export function canExplore(p) {
   if (z < -1560 || z > 1610 || InRiver(p)) return false;
   const bank = Math.abs(x - RiverCenter(z));
   return (
+    (z >= -39 && z <= 100 && x >= -74 && x <= 82) ||
+    (z > 100 && z <= 147 && x >= -70 && x <= 0) ||
     bank <= riverWidth(z) + 9 ||
-    (z >= -5 &&
-      z <= 99 &&
-      x >= (z > 70 ? -35 : z > 56 ? -24 : z >= 9 && z <= 52 ? -22.35 : -17) &&
-      x <= (z > 56 ? 42 : z >= 33 && z <= 40 ? 20 : 17)) ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)
   );
 }
@@ -2524,8 +2551,13 @@ function Valley() {
       const shoulder = foot >= 39 ? foot + 1 : Math.min(39, foot + 7);
       const coast = z <= 1600 ? waterLevel(z) : y - 0.08;
       const row = [
-        V(-63, y - 0.08, z),
-        V(-38, y - 0.08, z),
+        ...[
+          -76, -67, -62, -60, -54, -52, -46, -44, -38, -30, -24, -18, -12,
+        ].map((a) => {
+          const col =
+            a <= -24 ? a : -24 + (a + 24) * Math.min(1, (x - w - 1 + 24) / 12);
+          return V(col, terrain(col, z) - 0.08, z);
+        }),
         V(x - w - 0.85, y - 0.08, z),
         ...[-1, -0.48, 0, 0.48, 1].map((u) =>
           V(x + u * w, coast - channelDepth(x + u * w, z), z),
@@ -2536,7 +2568,7 @@ function Valley() {
         ),
       ];
       for (let side of [-1, 1]) {
-        const edge = side < 0 ? Math.min(-65, x - 45) : Math.max(66, x + 45);
+        const edge = side < 0 ? Math.min(-79, x - 45) : Math.max(85, x + 45);
         const hills = [0, 1, 2, 3].map((i) =>
           V(
             edge + side * i * 20,
@@ -2573,7 +2605,7 @@ function Valley() {
     for (let i = 0; i < 30; i++) {
       const z = start + 64 * r(),
         sign = i % 2 ? 1 : -1;
-      if (z > 1598 || (z > 52 && z < 101)) continue;
+      if (z > 1598 || (z > 52 && z < 101) || (z > 16 && z < 22)) continue;
       const x = RiverCenter(z) + sign * (riverWidth(z) + 0.8),
         y = valleyY(z) - 0.07;
       for (let j = 0; j < 7; j++) {
@@ -2904,7 +2936,10 @@ function WestWing() {
   doors(-22.15, 73, 92.8, [77, 82.4, 88.6]);
   doors(-30, 73, 92.8, [75, 79, 83, 87, 91]);
   wall(-34.4, 82.9, 0.4, 20);
-  for (const z of [73, 92.8]) wall(-28.25, z, 12.45, 0.36);
+  wall(-28.25, 73, 12.45, 0.36);
+  wall(-32.185, 92.8, 4.58, 0.36);
+  wall(-25.06, 92.8, 6.07, 0.36);
+  Piece("Orchard portal", -28.96, 2.89, 92.8, 1.92, 1.02, 0.36, stone, true);
   for (const z of [77, 81, 85, 89]) wall(-32.2, z, 4.4, 0.23);
   for (const z of [79.7, 85.1]) wall(-24.99, z, 5.65, 0.29);
   Piece(
@@ -3075,6 +3110,7 @@ function Meadows() {
         x = -36 + r() * 95,
         bank = Math.abs(x - RiverCenter(z));
       if (
+        inYard(x, z) ||
         bank < riverWidth(z) + 0.85 ||
         (z < 57 && x < 17 && x > -23 && z > -7) ||
         (z > 70 && z < 100 && x < 6 && x > -35) ||
@@ -3113,6 +3149,7 @@ function Meadows() {
     const x = r() * 94 - 35,
       z = r() * 208 - 36;
     if (
+      inYard(x, z) ||
       (z < 92 && z > -10 && x < 29) ||
       (z > 85 && z < 94 && x < 45) ||
       (x < 8 && z < 104 && z > 56) ||
