@@ -739,7 +739,10 @@ function view(dt) {
   const close=1-smooth(Math.min(1,arm/(mounted?3.65:2.68)));
   // Raise the eye as the arm shortens, retaining third person in narrow lanes.
   const target=pivot.add(V(0,-close*(mounted?.69:.49),0));
-  const lift=close*(mounted?3.14:2.17);
+  // Stay below the next floor when backing up to an indoor wall.
+  const house=T.lofts.find(h=>Math.abs(x-h.x)<2.25&&Math.abs(z-h.z)<2.74);
+  const ceiling=house?(pos.y<.12?1.96:pos.y+1.98):inside&&!stair?pos.y+2.36:Infinity;
+  const lift=Math.min(close*(mounted?3.14:2.17),ceiling-target.y-back.y*arm);
   camera.position=target.add(back.scale(arm)).add(V(0,lift,0));
   const tilt=Math.atan2(back.y*arm+lift,Math.max(.001,Math.cos(pitch)*arm));
   camera.rotation=V(tilt-(1.6*degree*arm)/4.48,yaw,0);

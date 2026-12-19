@@ -94,7 +94,7 @@ function textures(scene) {
   return tex;
 }
 let scene,
-  mat, canopy, veil, solidPass, glass,
+  mat, solidPass, glass,
   pending = [];
 export const solids = [],
   targets = [];
@@ -277,22 +277,6 @@ export function lightPixels(){
   }
   return pixels;
 }
-// Two passes share tree geometry. Only nearby cells need the blended pass.
-const veils=new Map();
-let active=[],cell;
-function nearbyTrees(pos){
-  const x=Math.floor(pos.x/26), z=Math.floor(pos.z/26), key=x+"/"+z;
-  if(cell===key)return;
-  cell=key;
-  for(const mesh of active)mesh.setEnabled(false);
-  active=[];
-  for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
-    const mesh=veils.get("trees/"+i+"/"+j);
-    if(mesh){mesh.setEnabled(true);active.push(mesh);}
-  }
-}
-// Spatially index individual pieces before batching. Only batches that actually
-// obscure the player need a second pass. Both passes share the original buffers.
 // Tie each building's scenery to its own footprint, including doors and trim.
 // The returned callback closes the range before the next building is built.
 const buildings=[];
@@ -311,7 +295,16 @@ export function building(...rects){
 // building lies between the character and the proposed camera position.
 export function exteriorLimit(pos,back,limit){
   for(const b of buildings){
-    if(b.contains(pos))continue;
+    if(b.contains(pos)){
+      // Keep the lens on the occupied side of the perimeter.
+      for(const [x,z,w,d] of b.rects){
+        if(Math.abs(pos.x-x)>=w||Math.abs(pos.z-z)>=d)continue;
+        if(Math.abs(back.x)>.00001)limit=Math.min(limit,Math.max(0,w-.24-(pos.x-x)*Math.sign(back.x))/Math.abs(back.x));
+        if(Math.abs(back.z)>.00001)limit=Math.min(limit,Math.max(0,d-.24-(pos.z-z)*Math.sign(back.z))/Math.abs(back.z));
+        break;
+      }
+      continue;
+    }
     for(const [x,z,w,d] of b.rects){
       const u=x-pos.x,v=z-pos.z;
       if(Math.abs(u)>w+limit+.26||Math.abs(v)>d+limit+.26)continue;
@@ -333,7 +326,7 @@ const streets=new Map(), fading=new Set(), dirty=new Set();
 function registerScenery(mesh,parts){
   const batch={mesh,count:0};
   for(const part of parts){
-    part.batch=batch;
+    (part.tree||part).batch=batch;
     const p=part.parent?.position||part.mid;
     const pad=part.parent?2:0;
     for(let i=Math.floor((p.x-part.h.x-pad)/8);i<=Math.floor((p.x+part.h.x+pad)/8);i++)
@@ -344,12 +337,46 @@ function registerScenery(mesh,parts){
       }
   }
 }
+// Fifteen sightlines sample the silhouette. Overlapping obstructions count
+// only once per ray, so several sparse branches can jointly obscure a rider.
+const rays=new Float64Array(45),hits=[];
+let blockedTime=0,obscured=false;
+function count(mask){
+  let n=0;
+  while(mask){mask&=mask-1;n++;}
+  return n;
+}
+function coverage(eye,x,y,z,w,h,d,round){
+  let mask=0;
+  const X=x-eye.x,Y=y-eye.y,Z=z-eye.z;
+  for(let i=0;i<15;i++){
+    const k=i*3;
+    const a=X*rays[k],b=Y*rays[k+1],c=Z*rays[k+2];
+    const u=Math.abs(w*rays[k]),v=Math.abs(h*rays[k+1]),s=Math.abs(d*rays[k+2]);
+    const start=Math.max(.002,a-u,b-v,c-s),end=Math.min(.96,a+u,b+v,c+s);
+    if(start>end)continue;
+    if(round){
+      const vx=1/rays[k],vz=1/rays[k+2];
+      const t=Math.min(end,Math.max(start,(X*vx+Z*vz)/(vx*vx+vz*vz)));
+      if(((vx*t-X)/w)**2+((vz*t-Z)/d)**2>1)continue;
+    }
+    mask|=1<<i;
+  }
+  return mask;
+}
 let pass=0;
 function reveal(pos,eye,height,dt){
   for(const b of buildings)b.inside=b.contains(pos);
   const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
-  const r=height>1.5?.76:.51;
-  const n=Math.ceil(Math.hypot(dx,dy,dz)*3)+1;
+  const span=height>1.5?.43:.29, length=Math.hypot(dx,dz)||1;
+  hits.length=0;
+  let union=0;
+  for(let i=0;i<15;i++){
+    const side=(i%3-1)*span;
+    rays[i*3]=1/((-dx+side*dz/length)||1e-8);
+    rays[i*3+1]=1/((-dy+height*(Math.floor(i/3)-2)*.32)||1e-8);
+    rays[i*3+2]=1/((-dz-side*dx/length)||1e-8);
+  }
   for(let i=Math.floor((Math.min(pos.x,eye.x)-2)/8);i<=Math.floor((Math.max(pos.x,eye.x)+2)/8);i++)
     for(let j=Math.floor((Math.min(pos.z,eye.z)-2)/8);j<=Math.floor((Math.max(pos.z,eye.z)+2)/8);j++){
       const list=streets.get(i*4096+j);
@@ -369,25 +396,33 @@ function reveal(pos,eye,height,dt){
         }
         if(y+h.y<pos.y+.12||Math.abs(x-pos.x-dx*.5)>w+Math.abs(dx)*.5+1.5||
            Math.abs(z-pos.z-dz*.5)>d+Math.abs(dz)*.5+1.5)continue;
-        let amount=0;
-        for(let k=1;k<=n;k++){
-          const t=k/n;
-          const gap=Math.max(Math.abs(pos.x+dx*t-x)-w,Math.abs(pos.z+dz*t-z)-d);
-          const vertical=Math.abs(pos.y+height+dy*t-y)-h.y;
-          const edge=Math.max(0,Math.min(1,(r+.57-gap)/.75,
-            ((1-t)*height*.9+.14-vertical)/.14));
-          amount=Math.max(amount,edge*edge*(3-2*edge)*Math.min(1,t*n/2.5));
-          if(amount===1)break;
+        const mask=coverage(eye,x,y,z,w,h.y,d,part.tree);
+        if(!mask)continue;
+        union|=mask;
+        const target=part.tree||part;
+        if(target.sample!==tick){
+          hits.push(target);target.sample=tick;target.mask=0;
         }
-        if(amount>.002){part.seen=tick;part.goal=amount;fading.add(part);}
+        target.mask|=mask;
       }
     }
+  const total=count(union);
+  blockedTime=total>=9?blockedTime+dt:0;
+  if(total<=6)obscured=false;
+  if(blockedTime>=.10)obscured=true;
+  if(obscured)for(const part of hits){
+    const n=count(part.mask);
+    if(n<2)continue;
+    part.seen=tick;
+    part.goal=Math.min(1,(n-1)/8);
+    fading.add(part);
+  }
   for(const part of fading){
     const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
-    let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?19:9)));
+    let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?10:6)));
     if(part.owner&&!part.owner.inside)f=0;
     if(Math.abs(goal-f)<.003)f=goal;
-    if(f===old)continue;
+    if(f===old){if(!f)fading.delete(part);continue;}
     if(!b.mask){
       b.mask=new Float32Array(b.mesh.getTotalVertices()*2);
       b.mesh.setVerticesData("uv3",b.mask,true,2);
@@ -447,7 +482,7 @@ export function bake() {
         uvs: [],
         colors: [],
         uvs2: [],
-        roots: [],parts: [],
+        parts: [],
         parent,
         o,
       });
@@ -455,9 +490,10 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
-    const candidate=!tree && (!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
+    const shell=o.owner&&(parent||/wall|pier|facade|plaster|gable|roof|lime wash|surround|door|window|lintel|shutter|enclosure|west range|spire|infill/i.test(name));
+    const candidate=!shell && (!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
     const low=candidate?V(Infinity,Infinity,Infinity):null,high=candidate?V(-Infinity,-Infinity,-Infinity):null;
-    if(trunk){root.start=g.colors.length;root.radius2=0;}
+    if(trunk)root.group={start:base,fade:0};
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
@@ -466,12 +502,12 @@ export function bake() {
       v.multiplyInPlace(s).rotateByQuaternionToRef(q, v);
       g.positions.push(v.x + p.x, v.y + p.y, v.z + p.z);
       if(candidate){low.minimizeInPlace(v);high.maximizeInPlace(v);}
-      if(tree)root.radius2=Math.max(root.radius2,(v.x+p.x-anchor.x)**2+(v.z+p.z-anchor.z)**2);
+
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
       g.normals.push(v.x, v.y, v.z);
       g.colors.push(...m.color, m.Glow || 0);
-      if(tree)g.roots.push(anchor.x,anchor.z);
+
       g.uvs2.push(m.WorldScale || 0, m.River ? -1 : m.layer);
       g.uvs.push(
         data.uvs?.[(i / 3) * 2] || 0,
@@ -480,12 +516,8 @@ export function bake() {
     }
     if(candidate&&Number.isFinite(low.x)){
       const h=high.subtract(low).scale(.5);
-      if(h.x<55&&h.z<55)g.parts.push({owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
-    }
-    // Tree vertices use the unused glow channel for the whole crown's reach.
-    if(tree){
-      const radius=Math.sqrt(root.radius2);
-      for(let j=root.start+3;j<g.colors.length;j+=4)g.colors[j]=radius;
+      if(tree)root.group.end=g.positions.length/3;
+      if(h.x<55&&h.z<55)g.parts.push({tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
     }
   }
   for (let [key, g] of groups) {
@@ -493,17 +525,8 @@ export function bake() {
       data = new D();
     for (let k of ["positions", "indices", "normals", "uvs", "uvs2", "colors"])
       data[k] = g[k];
-    if(g.roots.length)data.uvs3=g.roots;
     data.applyToMesh(mesh);
-    mesh.material = g.roots.length?canopy:mat;
-    if(g.roots.length){
-      const transparent=mesh.clone("Foreground trees",null,true);
-      transparent.material=veil;
-      transparent.isPickable=false;
-      transparent.freezeWorldMatrix();
-      transparent.setEnabled(false);
-      veils.set(key,transparent);
-    }
+    mesh.material=mat;
     mesh.parent = g.parent;
     if(g.parts.length)registerScenery(mesh,g.parts);
     mesh.isPickable = !!g.o.action;
@@ -524,7 +547,7 @@ export function bake() {
     else{
       lightMap=B.RawTexture.CreateRGBATexture(pixels,512,512,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
       lightMap.wrapU=lightMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-      for(const material of [mat,canopy,veil,solidPass,glass])material.setTexture("lightMap",lightMap);
+      for(const material of [mat,solidPass,glass])material.setTexture("lightMap",lightMap);
     }
   }
   pending = [];
@@ -535,27 +558,25 @@ export function renderer(s) {
   lamps.length=0;lightMap=null;
   buildings.length=0;
   streets.clear();fading.clear();dirty.clear();
-  veils.clear();cell=null;active=[];
-  const makeMaterial=(trees,blend,scenery=false)=>new B.ShaderMaterial(
+  blockedTime=0;obscured=false;
+  const makeMaterial=(blend,scenery=false)=>new B.ShaderMaterial(
     "Town dusk",
     scene,
     { vertexSource: vertex, fragmentSource: fragment },
     {
-      attributes: ["position", "normal", "uv", "uv2", "color",...(trees||scenery?["uv3"]:[])],
-      defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):blend?["#define TREES","#define VEIL"]:trees?["#define TREES"]:[],
+      attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
+      defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
       uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
       samplers: ["grain","lightMap"],
     },
   );
-  mat=makeMaterial(false,false);
-  canopy=makeMaterial(true,false);
-  veil=makeMaterial(true,true);
-  solidPass=makeMaterial(false,false,true);
-  glass=makeMaterial(false,true,true);
-  glass.disableDepthWrite=veil.disableDepthWrite=true;
+  mat=makeMaterial(false);
+  solidPass=makeMaterial(false,true);
+  glass=makeMaterial(true,true);
+  glass.disableDepthWrite=true;
   const grain=textures(scene);
-  const materials=[mat,canopy,veil,solidPass,glass];
+  const materials=[mat,solidPass,glass];
   for(const material of materials){material.backFaceCulling=false;material.setTexture("grain",grain);}
   const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:44,diameter:2},scene);
   paintSky(sky);
@@ -570,7 +591,7 @@ export function renderer(s) {
   return (time, pos,height=1.05,dt=.033) =>{
     reveal(pos,scene.activeCamera.position,height,dt);
     rain(time,pos,scene.activeCamera.position);
-    nearbyTrees(pos);
+
     for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
@@ -585,10 +606,6 @@ varying vec4 tint,coords;varying vec3 P,N;
 #ifdef SCENERY
 attribute vec2 uv3;
 #endif
-#ifdef TREES
-attribute vec2 uv3;
-uniform vec3 walker,eye;
-#endif
 void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);
 #ifdef SCENERY
 #ifdef VEIL
@@ -596,31 +613,6 @@ void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,
  tint.a=-(1.-.975*sqrt(uv3.x));
 #else
  if(uv3.x>0.)gl_Position=vec4(2.,2.,2.,1.);
-#endif
-#endif
-#ifdef TREES
- // All parts use the same trunk position, including offset boughs.
- vec2 back=eye.xz-walker.xz, offset=uv3-walker.xz;
- float reach=max(length(back),.001);
- vec2 dir=back/reach;
- float along=dot(offset,dir);
- float side=abs(dot(offset,vec2(-dir.y,dir.x)));
- // Measure how far the crown extends into the sightline from either end.
- // Soften tangential contact and keep a walking-length ramp on narrow trees.
- float radius=max(.65,color.a);
- float chord2=max(0.,radius*radius-side*side);
- float halfChord=chord2/sqrt(chord2+.16);
- float depth=min(along,reach-along)+halfChord;
- float ramp=max(1.85,halfChord+min(1.05,.45*reach));
- float across=1.-smoothstep(max(.48,radius-1.1),radius+.72,side);
- float fade=smoothstep(-.12,ramp,depth)*across*smoothstep(.12,.85,reach);
- tint.a=0.;
-#ifdef VEIL
- if(fade<=.000001)gl_Position=vec4(2.,2.,2.,1.);
- // Both sides of the crown blend. Compensate for the second layer.
- tint.a=-(1.-.925*sqrt(fade));
-#else
- if(fade>.000001)gl_Position=vec4(2.,2.,2.,1.);
 #endif
 #endif
 }`;
