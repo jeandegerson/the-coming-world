@@ -497,13 +497,23 @@ export const audio = {
     document.addEventListener("pointerup", unlock, true);
     document.addEventListener("keydown", unlock, true);
   },
-  VillageSoundscape: function (place, flow, dry=false) {
+  indoorRain(pos,doors,windows){
+    let level=.24;
+    function opening(p,y,strength){
+      const d2=(p.x-pos.x)**2+(p.z-pos.z)**2+(y-pos.y-1.28)**2;
+      if(d2<12.25)level=Math.max(level,.24+strength*(1-d2/12.25)**2);
+    }
+    for(const d of doors)if(d.open>0)opening(d,d.y+1.15,.74*d.open);
+    for(const p of windows)opening(p,p.y,.47);
+    return level;
+  },
+  VillageSoundscape: function (place, flow, dry=false, exposure=dry?.24:1) {
     var scene = Module["villageAudio"];
     if (!scene || scene.context.state !== "running") return;
     var now = scene.context.currentTime;
-    if(scene.dry!==dry){
-      scene.dry=dry;
-      scene.rain.gain.setTargetAtTime(dry?0:.007,now,dry ? .035 : .42);
+    if(scene.exposure==null || Math.abs(exposure-scene.exposure)>.01){
+      scene.exposure=exposure;
+      scene.rain.gain.setTargetAtTime(.007*exposure,now,.55);
     }
     if (scene.mode !== place) {
       scene.mode = place;

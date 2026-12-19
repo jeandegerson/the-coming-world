@@ -143,17 +143,18 @@ export function prop(item, parent, p, fraction) {
 }
 // The elbow joint is 27.4 cm from the shoulder. The centre of the palm
 // sits another 30.8 cm down the forearm, in the figure's local space.
-function reachPalm(f, palm) {
+function reachPalm(f, palm, left=false, weight=1) {
+  const shoulder=left?f.leftArm:f.rightArm, joint=left?f.leftElbow:f.rightElbow;
   const upper = 0.274,
     lower = 0.308;
-  const reach = palm.subtract(f.rightArm.position);
+  const reach = palm.subtract(shoulder.position);
   const distance = Math.max(
     0.05,
     Math.min(upper + lower - 0.002, reach.length()),
   );
   const axis = reach.normalize();
   const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
-  const bend = V(0.78, -1, -0.24);
+  const bend = V(left?-.78:.78, -1, -0.24);
   bend.subtractInPlace(axis.scale(Vec.Dot(axis, bend))).normalize();
   const elbow = axis
     .scale(along)
@@ -164,8 +165,9 @@ function reachPalm(f, palm) {
     Q.FromUnitVectorsToRef(Vec.Down(), v.normalizeToNew(), new Q());
   const arm = aim(elbow),
     fore = aim(wrist);
-  f.rightArm.rotationQuaternion = arm;
-  f.rightElbow.rotationQuaternion = Q.Inverse(arm).multiply(fore);
+  const relative=Q.Inverse(arm).multiply(fore);
+  shoulder.rotationQuaternion=left?Q.Slerp(Q.FromEulerVector(shoulder.rotation),arm,weight):arm;
+  joint.rotationQuaternion=left?Q.Slerp(Q.FromEulerVector(joint.rotation),relative,weight):relative;
   return fore;
 }
 function rotate(v, q) {
@@ -314,4 +316,17 @@ function animateItem(f, item, start, now, local) {
     f.sound = cycle;
     audio.VillageMouthSound(drink ? 0 : item.sku === "apples" ? 1 : 2);
   }
+}
+
+// Follow the animated spine, lifting the palm slightly on the return stroke.
+export function strokeBack(f,a,t){
+  const weight=smooth(t/.28)*smooth((1-t)/.25);
+  const cycle=4*Math.PI*clamp((t-.26)/.52);
+  const lift=Math.max(0,-Math.sin(cycle));
+  T.bend(f,(a.cat?1.19:.89)*weight,(a.cat?1.96:1.29)*weight);
+  f.head.rotation.x=-.19*weight;
+  f.cape.rotation.x-=f.body.rotation.x*.7;
+  f.stroking=true;
+  const back=Vec.TransformCoordinates(V(0,(a.cat?.185:.235)+lift*.055,.055+.135*Math.cos(cycle)),a.body.computeWorldMatrix(true));
+  reachPalm(f,Vec.TransformCoordinates(back,f.body.computeWorldMatrix(true).clone().invert()),true,weight);
 }

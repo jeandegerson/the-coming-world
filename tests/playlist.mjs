@@ -22,7 +22,7 @@ for(let i=0;i<3;i++){
 assert.equal(starts[0][1],starts[3][1]);
 console.log(repeats,"plays of each piece with silence between pieces passed");
 for(const dry of [false,true,true,false]) audio.VillageSoundscape(0,0,dry);
-assert.deepEqual(targets.filter(([,d])=>d===.035||d===.42),[[.007,.42],[0,.035],[.007,.42]]);
+assert.deepEqual(targets.filter(([,d])=>d===.55),[[.007,.55],[.007*.24,.55],[.007,.55]]);
 // Exercise voice timing and the limit on simultaneous chat without speakers.
 const stops=[];
 const voiceNode=()=>{
@@ -56,3 +56,7 @@ audio.VillageSoundscape(0,0,false);
 for(let i=0;i<1200;i++){ctx.currentTime+=.1;tick()}
 assert(events.length>beforeChurch);
 console.log("Silent church and playlist return passed");
+const origin={x:0,y:0,z:0};
+const level=open=>audio.indoorRain(origin,[{...origin,open}],[]);
+assert(level(0)>0&&level(0)<level(.5)&&level(.5)<level(1)&&level(1)<1);
+assert(audio.indoorRain(origin,[],[{...origin,y:1.3}])>level(0));

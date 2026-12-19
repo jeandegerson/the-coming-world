@@ -2070,7 +2070,7 @@ export function CreateFigure(label, wool, identity = 0) {
   let f = {
     root: Joint(null, label, V(0, 0, 0)),
     wool,
-    hands: [],
+    hands: [], boots: [],
     phase: 0,
     stride: 0,
   };
@@ -2179,20 +2179,22 @@ export function CreateFigure(label, wool, identity = 0) {
       R(0.012, 0.095, 0.102),
     );
     let knee = Joint(hip, "Knee", V(0, -0.364, 0));
+    const ankle=Joint(knee,"Ankle",V(0,-.364,0));
+    f.boots.push(ankle);
     Form(
-      knee,
+      ankle,
       "Boot",
       leather,
-      R(-0.436, 0.073, 0.143, 0.067),
-      R(-0.38, 0.072, 0.141, 0.065),
-      R(-0.31, 0.059, 0.071),
-      R(-0.146, 0.078, 0.086),
-      R(-0.113, 0.079, 0.084),
+      R(-.072, 0.073, 0.143, 0.067),
+      R(-.016, 0.072, 0.141, 0.065),
+      R(.054, 0.059, 0.071),
+      R(.081,.062,.074),
     );
     Form(
       knee,
       "Calf",
       iron,
+      R(-.346,.057,.071),
       R(-0.18, 0.07, 0.077),
       R(-0.082, 0.079, 0.083),
       R(0.031, 0.066, 0.072),
@@ -2352,7 +2354,22 @@ function ShapeHead(figure, id, monk) {
   }
 }
 
+// Two equal leg segments fold in opposite directions above a level sole.
+export function bend(f,pitch,knee){
+  const half=knee*.5;
+  f.body.rotation.x=pitch;
+  f.body.position.set(0,.072+.728*Math.cos(half)+.06*Math.cos(pitch),.06*Math.sin(pitch));
+  f.leftLeg.rotation.x=f.rightLeg.rotation.x=-pitch-half;
+  f.leftKnee.rotation.x=f.rightKnee.rotation.x=knee;
+  for(const ankle of f.boots)ankle.rotation.x=-half;
+}
 export function Animate(f, amount) {
+  for(const ankle of f.boots)ankle.rotation.x=0;
+  if(f.stroking){
+    f.leftArm.rotationQuaternion=f.leftElbow.rotationQuaternion=null;
+    f.leftElbow.rotation=rot(-16,0,0);
+    f.stroking=false;
+  }
   f.stride = approach(f.stride, amount, Time.deltaTime * 4.7);
   f.phase += Time.deltaTime * (9.5 * f.stride);
   let a = Math.sin(f.phase) * f.stride,

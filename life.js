@@ -185,6 +185,9 @@ export function routines(dt,now) {
     const {i,f,h,routes:[room,commute,round]}=w;
     const {t,n,length,rest,asleep,carrying}=rhythm(i,now), speed=1.17+(i%4)*.058;
     const root=f.root;
+    if(!w.restElbow)w.restElbow=f.rightElbow.rotation.clone();
+    f.rightElbow.rotation.copyFrom(w.restElbow);
+    for(const ankle of f.boots)ankle.rotation.x=0;
     w.asleep=asleep;
     w.onSite=false;
     w.quiet=false;
@@ -252,7 +255,7 @@ export function routines(dt,now) {
     if(w.quiet || (!moving && !w.onSite)){
       f.head.rotation.y=.32*Math.sin(clock*.23+i);
       f.head.rotation.x=.08+.08*Math.sin(clock*.41+i);
-      f.body.rotation.z=.035*Math.sin(clock*.37+i);
+      f.head.rotation.z=.035*Math.sin(clock*.37+i);
       f.rightArm.rotation=rot(-12,0,9);
     } else if(!moving){
       f.head.rotation.y=.24*Math.sin(clock*.63+i);
@@ -277,6 +280,24 @@ export function routines(dt,now) {
         f.leftArm.rotation=rot(-19-37*Math.max(0,beat),0,-21);
       }
     }
-    w.kit.rotation.x=-f.rightArm.rotation.x-f.rightElbow.rotation.x-f.body.rotation.x;
+    const digging=!moving&&w.action==="At work"&&w.carrying&&["Farmer","Gardener monk","Stable hand"].includes(w.job);
+    let tilt=0;
+    if(!moving && f.stride<.01){
+      if(digging){
+        // Reach out, draw the blade along the soil, then lift it on the return.
+        const phase=clock*(2.04+.09*(i%3))+i;
+        const pull=.5-.5*Math.cos(phase), lift=Math.max(0,-Math.sin(phase));
+        const pitch=.32-.16*pull;
+        T.bend(f,pitch,.56-.28*pull);
+        f.head.rotation.x=.39-pitch*.55;
+        f.head.rotation.y=.08*Math.sin(phase);
+        f.rightArm.rotation=rot(-34+27*pull-10*lift,0,5);
+        f.rightElbow.rotation.x=-.31-.32*pull;
+        f.leftArm.rotation=rot(-24+12*pull,0,-8);
+        const hand=f.body.position.y+.46*Math.cos(pitch)-.274*Math.cos(pitch+f.rightArm.rotation.x)-.31*Math.cos(pitch+f.rightArm.rotation.x+f.rightElbow.rotation.x);
+        tilt=-Math.acos(Math.min(1,(hand-.13*lift)/(w.kit.name==="rake"?.86:.763)));
+      }else T.bend(f,f.body.rotation.x,Math.abs(f.body.rotation.x)*.85);
+    }
+    w.kit.rotation.x=tilt-f.rightArm.rotation.x-f.rightElbow.rotation.x-f.body.rotation.x;
   }
 }

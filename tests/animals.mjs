@@ -41,3 +41,25 @@ for(const name of ["cat","dog","sheep","crow","hen","deer","horse","snort","purr
   ctx.currentTime+=20;
 }
 console.log("Animal voices passed");
+
+const {strokeBack}=await import("../actors.js");
+const f=T.CreateFigure("Traveler",T.sage,12), Vec=BABYLON.Vector3;
+const point=(node,y,z=0)=>Vec.TransformCoordinates(R.V(0,y,z),node.computeWorldMatrix(true));
+for(const a of animals.filter(a=>a.cat||a.dog)){
+  a.body.position.y=a.h;
+  for(const angle of [0,Math.PI/2,Math.PI]){
+    a.root.rotation.y=angle;
+    f.root.position=a.root.position.add(R.V(0,0,a.cat?-.61:-.72));
+    f.root.rotation.y=.22;
+    for(const t of [.39,.52,.65]){
+      T.Animate(f,0);
+      strokeBack(f,a,t);
+      for(const foot of f.boots)assert(Math.abs(point(foot,-.072).y-f.root.position.y)<.001);
+      const err=Vec.Distance(point(f.leftElbow,-.308),point(a.body,a.cat?.185:.235,t===.52?.19:-.08));
+      assert(err<.045,a.kind+" palm error "+err);
+    }
+    T.Animate(f,0);
+    assert(!f.leftArm.rotationQuaternion&&!f.leftElbow.rotationQuaternion);
+  }
+}
+console.log("Grounded cat and dog strokes passed");

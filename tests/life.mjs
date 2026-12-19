@@ -61,6 +61,10 @@ for(let n=0;n<6000;n++){
   L.routines(.04,n*1000);
   for(const [j,w] of L.folk.entries()){
     actions[j].add(w.action);
+    if(w.action==="At work" && !w.moving && !w.f.stride && n%20===0)for(const foot of w.f.boots){
+      const sole=BABYLON.Vector3.TransformCoordinates(R.V(0,-.072,0),foot.computeWorldMatrix(true));
+      assert(Math.abs(sole.y-w.f.root.position.y)<.001,w.job);
+    }
     if(w.asleep) assert(w.h.bed.equals(w.f.root.position));
     assert.equal(w.kit.isEnabled(),w.carrying);
     assert(Number.isFinite(w.f.root.position.y));

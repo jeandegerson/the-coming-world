@@ -113,7 +113,10 @@ function geometry(data, name, position, scaling, m, solid, parent) {
   pending.push(o);
   return o;
 }
+export const rainWindows=[];
 export function Block(name, p, s, m, solid = false, parent = null) {
+  if(!parent && /^(Window recess|Chapter house window|Cottage window|Window reveal|Dark lancet)$/.test(name))
+    rainWindows.push(p.clone());
   return geometry(cube, name, p, s, m, solid, parent);
 }
 export function Oval(name, parent, p, s, m) {

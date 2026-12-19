@@ -6,10 +6,10 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors,
+  actors, strokeBack,
   traveler,
   turn,
   hold,
@@ -477,8 +477,15 @@ activity.touchAnimal=async(id,event)=>{
   if(B.Vector3.Distance(pos,p)>2.35||obstructed(pos.add(V(0,1,0)),p.add(V(0,.38,0)),{}))
     return note("Move closer");
   if(event==="offer"&&!(await request("offer",String(id))))return;
-  facing=Math.atan2(p.x-pos.x,p.z-pos.z);
-  activity.stroke=performance.now();
+  if(event==="pet"){
+    if(mounted||sleeping||seat||boat.mine||passage||f.casting||world.state.started)return;
+    if(B.Vector3.Distance(pos,p)>1.55)return note("Move closer");
+    activity.pet={a,start:performance.now()};
+  }else{
+    facing=Math.atan2(p.x-pos.x,p.z-pos.z);
+    activity.offered=performance.now();
+    activity.lowOffer=!a.sheep;
+  }
   react(id,event,world.now());
   sendAnimal(id,event);
   audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
@@ -633,6 +640,7 @@ function walk(dt) {
     step = ((mounted ? 5.15 : 2.25) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
+  if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
   if (len > 0.09 && seat) stand();
   if (seat) {
     blend = Math.min(1, blend + dt * 1.9);
@@ -641,6 +649,18 @@ function walk(dt) {
     T.PoseSeated(f, seat.height, smooth(blend));
   } else {
     let before = pos;
+    if(activity.pet){
+      const {a,start}=activity.pet,p=a.root.position;
+      const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
+      const gap=d-(a.cat?.61:.72);
+      facing=turn(facing,Math.atan2(dx,dz)+.22,dt*11);
+      if(Math.abs(gap)>.012 && d>.001 && performance.now()-start<640){
+        const step=Math.sign(gap)*Math.min(Math.abs(gap),dt*1.86);
+        const next=pos.add(V(dx*step/d,0,dz*step/d));
+        if(free(next,true))pos=next;
+        else if(Math.abs(gap)>.16)activity.pet=null;
+      }
+    }
     if (len > 0.09) {
       if (!keys.moving) choose(null);
       keys.moving = true;
@@ -731,7 +751,7 @@ function view(dt) {
       : T.inChurch(x,z)
         ? 2
         : 0,
-    flow,dry,
+    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):1,
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
@@ -814,24 +834,24 @@ function frame() {
     f.root.position=pos;f.root.rotation.y=facing=ferry.east?Math.PI/2:-Math.PI/2;
     T.Animate(f,0);
   }else walk(dt);
+  const offer=(performance.now()-activity.offered)/1300;
+  if(offer>=0&&offer<1&&!keys.moving&&!seat&&!mounted&&!sleeping&&!boat.mine&&!passage){
+    const weight=smooth(offer/.38)*smooth((1-offer)/.36);
+    T.bend(f,(activity.lowOffer?.93:.43)*weight,(activity.lowOffer?1.48:.61)*weight);
+    f.rightArm.rotation.x-=.55*weight;
+    f.leftArm.rotation.x+=.32*weight;
+  }
   const reach=(performance.now()-activity.gathered)/750;
   if(reach>=0 && reach<1 && !seat && !mounted){
     const bend=Math.sin(Math.PI*reach);
-    f.body.rotation.x+=bend*.74;
-    f.body.position.y-=.21*bend;
-    f.leftKnee.rotation.x+=bend*.58;
-    f.rightKnee.rotation.x+=bend*.58;
-  }
-  const stroke=(performance.now()-activity.stroke)/950;
-  if(stroke>=0&&stroke<1&&!seat&&!mounted&&!keys.moving&&!sleeping&&!boat.mine){
-    const reach=Math.sin(stroke*Math.PI);
-    f.body.rotation.x+=reach*.79;
-    f.body.position.y-=reach*.26;
-    f.leftKnee.rotation.x+=reach*.7;
-    f.rightKnee.rotation.x+=reach*.7;
-    f.leftArm.rotation.x-=reach*(.45+.23*Math.sin(stroke*15));
+    if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
   hold(f, held(), world.state.started, now, true);
+  if(activity.pet){
+    const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;
+    if(t>=1||sleeping||boat.mine||passage)activity.pet=null;
+    else if(t>=0)strokeBack(f,a,t);
+  }
   ride(world.state,world.peers,f,dt,now);
   afloat(dt,now,world.peers,f);
   const passenger=world.peers.get(ferry?.passenger)?.f;

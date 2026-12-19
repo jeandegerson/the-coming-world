@@ -137,6 +137,10 @@ export function react(id,event,now){
     a.until=now+12000;
     a.escape=a.u<.5?1:0;
   }else if(event==="pet"||event==="offer"){
+    if(event==="pet"&&(a.cat||a.dog)){
+      a.pauseAt=now-(a.delay||0);
+      a.resume=now+2600;
+    }
     a.until=now+2600;
     a.event=event;
   }
@@ -157,7 +161,9 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     if(far>74){if(root.isEnabled())root.setEnabled(false);continue;}
     if(far>28&&now<a.next)continue;
     a.next=now+155;
-    const t=now/1000+id*19.731,half=walk+rest,phase=t%(2*half),back=phase>=half;
+    // Pause for contact, then gradually rejoin the shared route.
+    a.delay=a.resume ? (now<=a.resume?now-a.pauseAt:(a.resume-a.pauseAt)*(1-ease((now-a.resume)/14000))):0;
+    const t=(now-a.delay)/1000+id*19.731,half=walk+rest,phase=t%(2*half),back=phase>=half;
     const time=phase%half,progress=clamp(time/walk),moving=time<walk;
     let u=back?1-progress:progress;
     const active=now<a.until;
