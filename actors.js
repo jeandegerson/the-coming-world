@@ -53,7 +53,7 @@ export function actors(dt, now) {
   }
 }
 export function portion(item, started, now) {
-  return ["fish","rod","gold"].includes(item.sku)
+  return ["log","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -63,7 +63,10 @@ export function portion(item, started, now) {
 export function prop(item, parent, p, fraction) {
   let root = Joint(parent, item.sku, p),
     sku = item.sku;
-  if (sku === "rod") {
+  if (sku==="log"){
+    Block("Split oak",V(),V(.51,.096,.1),T.timber,false,root);
+    for(const sign of [-1,1])Block("Cut end",V(sign*.256,0,0),V(.006,.083,.087),T.grain,false,root);
+  } else if (sku === "rod") {
     Form(root,"Hazel",T.grain,[-.23,.018,.018],[.28,.016,.016],[2.45,.006,.006]);
     Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
     for (const y of [.18,1.15,2.39])

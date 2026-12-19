@@ -76,7 +76,7 @@ export async function connect(current, callbacks) {
         world.peers.set(p.id, peer);
       }
       if (peer.samples.at(-1)?.t >= p.t) return;
-      if (!["rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
+      if (!["log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
@@ -87,7 +87,10 @@ export async function connect(current, callbacks) {
     })
     .on("broadcast",{event:"log"},({payload:p})=>{
       const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
-      if(last && performance.now()-peer.last<4000 && Number.isInteger(p.fire))events.fire(p.fire,last);
+      if(last?.item?.sku==="log" && performance.now()-peer.last<4000 && Number.isInteger(p.fire)){
+        events.fire(p.fire,last);
+        last.item=null;
+      }
     })
     .on("broadcast",{event:"bell"},({payload:p})=>{
       const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
@@ -142,7 +145,7 @@ function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
 }
 export function sendLog(fire){
-  if(!world.online)return;
+  if(!world.online || pose().item?.sku!=="log")return;
   const id=world.state.id;
   send("move",{...pose(),id,t:world.now()});
   send("log",{id,fire});

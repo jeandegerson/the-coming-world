@@ -92,8 +92,7 @@ function implement(f,kind){
     const size=kind==="apple"?.11:kind==="meal sack"?.31:.21;
     Oval(kind,hand,V(),V(size,size*.84,size),kind==="apple"?T.madder:T.grain);
   } else {
-    shaft(0,0,0,.055,.27,.052,kind==="taper"?T.linen:T.timber);
-    shaft(0,.084,0,.084,.092,.077,T.grain);
+    hand.empty=true;
   }
   return hand;
 }
@@ -189,7 +188,7 @@ export function routines(dt,now) {
     w.asleep=asleep;
     w.onSite=false;
     w.quiet=false;
-    w.carrying=carrying;
+    w.carrying=carrying && !w.kit.empty;
     w.kit.setEnabled(w.carrying);
     if(w.asleep){
       w.action="Sleeping";

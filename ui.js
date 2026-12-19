@@ -76,6 +76,7 @@ function button(parent, text, click) {
 }
 async function act(op, id) {
   if (busy) return;
+  if(activity.log && op!=="read")return note("Put down the log first");
   busy = true;
   choice = null;
   $("items").hidden = true;
@@ -128,7 +129,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, activity.log, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -174,7 +175,14 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.fire!=null)button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
+  if(a?.fire!=null){
+    const feeding=!!activity.log;
+    if(!i && !currentSeat())button(bar,feeding?"Add log":"Take firewood",()=>{
+      activity.wood(a.fire,feeding);
+      choose(null);
+    });
+    else note("Free your hands and stand first");
+  }
   else if(a?.ferry){
     const here=(a.ferry===1)===s.ferry?.east;
     button(bar,here?"Cross by ferry":"Call ferry",()=>enter(here?"cross":"summon"));
@@ -207,6 +215,7 @@ export function draw() {
       if(currentSeat())audio.cue("wood",.65);
       draw();
     });
+  if(activity.log)button(bar,"Put down log",()=>{activity.log=false;audio.cue("wood");choose(null);});
   if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
   else if (i) {
     if (i.sku==="rod") {

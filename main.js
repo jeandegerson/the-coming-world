@@ -126,7 +126,7 @@ const pose = () => ({
   yaw: boat.mine ? boat.yaw : facing,
   sleeping: world.state?.sleeping,
   aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
-  item: held(),
+  item: carried(),
   mount: world.state?.mount,
   loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
   leading:world.state?.leading,leadPos:activity.leadPos?.(),
@@ -163,6 +163,7 @@ function voices(sale=false){
 activity.sale=()=>voices(true);
 activity.shore=()=>land(p=>free(p));
 function inventory(s) {
+  if(s.hand || s.mount || s.leading || s.sleeping)activity.log=false;
   const wasAboard=boat.mine, wasSleeping=sleeping;
   syncBoat(s);
   if(s.ferry?.passenger===s.id && s.ferry.departed+9000>world.now() && !passage){
@@ -548,11 +549,20 @@ function addLog(id,from){
   if(d<6)audio.cue("wood",.68*(1-d/6));
   return true;
 }
-activity.feed=id=>{
+const billet={id:"firewood",sku:"log"};
+function carried(){return held() || (activity.log?billet:null);}
+activity.wood=(id,feed)=>{
   const fire=T.fires[id];
   if(!fire || B.Vector3.Distance(pos,fire.p)>2.6 || obstructed(pos.add(V(0,1.2,0)),fire.p,{}))return note("Move closer to the fire");
-  if(addLog(id,pos))sendLog(id);
-  else note("The log is still burning");
+  if(held() || mounted || sleeping || boat.mine || activity.leading)return note("Free your hands first");
+  if(!feed){
+    if(!activity.log){activity.log=true;audio.cue("wood",.55);}
+    return;
+  }
+  if(carried()!==billet || f.held!==billet.id)return;
+  if(!addLog(id,pos))return note("The log is still burning");
+  sendLog(id);
+  activity.log=false;
 };
 activity.ring=()=>{
   if(!stair?.landing || !T.onLanding(pos.x,pos.z))return;
@@ -781,7 +791,7 @@ function frame() {
     f.root.position=pos;f.root.rotation.y=facing=ferry.east?Math.PI/2:-Math.PI/2;
     T.Animate(f,0);
   }else walk(dt);
-  hold(f, held(), world.state.started, now, true);
+  hold(f, carried(), world.state.started, now, true);
   ride(world.state,world.peers,f,dt,now);
   afloat(dt,now,world.peers,f);
   const passenger=world.peers.get(ferry?.passenger)?.f;
