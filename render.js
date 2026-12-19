@@ -370,6 +370,10 @@ function reveal(pos,eye,height,dt){
            Math.abs(z-pos.z-dz*.5)>d+Math.abs(dz)*.5+1.5)continue;
         const mask=coverage(eye,x,y,z,w,h.y,d,part.tree);
         if(!mask)continue;
+        // Do not let a wall or roof force lap-height objects to fade.
+        // The upper two rows sample the shoulders and head. A low object
+        // can still obstruct those rays when the camera dips below it.
+        if(!part.tree && y+h.y<=pos.y+height+.12 && !(mask >> 9))continue;
         union|=mask;
         const target=part.tree||part;
         if(target.sample!==tick){

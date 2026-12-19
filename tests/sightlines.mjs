@@ -87,3 +87,27 @@ camera.position.set(60,2.6,4);
 for(let i=0;i<45;i++)shade(i,v(60,0,0),1.55,.033);
 assert.equal(amount(trunk),0);
 console.log("Partial market cover, mounted forest view and recovery passed");
+
+// A wall behind the table blocks every ray. It must not take the inn
+// furniture with it when it fades. Use the bench and board dimensions.
+const innPart=()=>R.building([81,0,2.25,2.74,2.2]);
+let endInn=innPart();
+R.Block("Inn wall",v(81,1.1,-2.65),v(4.5,2.2,.18),stone,true);
+endInn();
+R.bake();
+endInn=innPart();
+R.Block("Inn board",v(81,.735,-.78),v(2.16,.11,.81),stone,true);
+endInn();
+R.bake();
+endInn=innPart();
+R.Block("Inn trestle",v(81.986,.395,-.469),v(.105,.79,.105),stone);
+endInn();
+R.bake();
+for(const x of [81,82,83]){
+  camera.position.set(x,2.42,-4);
+  for(let i=0;i<50;i++)shade(i,v(81,0,0),.8,.033);
+  assert(amount(scene.getMeshByName("Inn wall"))>.97);
+  assert.equal(amount(scene.getMeshByName("Inn board")),0);
+  assert.equal(amount(scene.getMeshByName("Inn trestle")),0);
+}
+console.log("Seated inn furniture stays solid behind a fading wall");
