@@ -464,17 +464,22 @@ void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,
  vec2 dir=back/reach;
  float along=dot(offset,dir);
  float side=abs(dot(offset,vec2(-dir.y,dir.x)));
- // A camera can be inside a crown even when the trunk is behind the camera.
- float overhang=max(0.,along-reach);
- float gap=length(vec2(side,overhang))-color.a;
- float fade=smoothstep(0.,.24,along)*(1.-smoothstep(.38,1.02,gap))
-            *smoothstep(.12,.6,reach);
+ // Measure how far the crown extends into the sightline from either end.
+ // Soften tangential contact and keep a walking-length ramp on narrow trees.
+ float radius=max(.65,color.a);
+ float chord2=max(0.,radius*radius-side*side);
+ float halfChord=chord2/sqrt(chord2+.16);
+ float depth=min(along,reach-along)+halfChord;
+ float ramp=max(1.85,halfChord+min(1.05,.45*reach));
+ float across=1.-smoothstep(max(.48,radius-1.1),radius+.72,side);
+ float fade=smoothstep(-.12,ramp,depth)*across*smoothstep(.12,.85,reach);
  tint.a=0.;
 #ifdef VEIL
- if(fade<=.001)gl_Position=vec4(2.,2.,2.,1.);
- tint.a=-mix(1.,.075,fade);
+ if(fade<=.000001)gl_Position=vec4(2.,2.,2.,1.);
+ // Both sides of the crown blend. Compensate for the second layer.
+ tint.a=-(1.-.925*sqrt(fade));
 #else
- if(fade>.001)gl_Position=vec4(2.,2.,2.,1.);
+ if(fade>.000001)gl_Position=vec4(2.,2.,2.,1.);
 #endif
 #endif
 }`;
