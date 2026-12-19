@@ -1,4 +1,5 @@
 import {
+  building,
   V,
   Block,
   Oval,
@@ -378,6 +379,7 @@ export function buildCountry({
     const y = H(x, z),
       a = w / 2,
       b = d / 2;
+    const finishBuilding=open?null:building([x,z,a,b]);
     box("Cottage floor", x, y - 0.09, z, w, 0.18, d, paving);
     for (const s of [-1, 1]) {
       box("Sill", x + s * a, y + 0.15, z, 0.26, 0.56, d + 0.19, stone, true);
@@ -559,6 +561,7 @@ export function buildCountry({
         amber,
       );
     }
+    finishBuilding?.();
   }
   // Northwest orchard, with a cart shed, a beekeeper's room and straw skeps.
   hut(-39, 112, 5.3, 6, true, slate);

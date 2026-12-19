@@ -1,6 +1,7 @@
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
   V,
+  building,
   Joint,
   Block,
   Form,
@@ -816,6 +817,7 @@ function BuildMonasticRooms() {
   for (let z of [74.35, 91.9])
     Piece("West enclosure return", -22.14, 1.8, z, 0.4, 3.6, 2.53, stone, true);
   // Separate chapter-room front with a central doorway from the north walk.
+  const finishBuilding=building([-14.43,94.62,7.55,3.09]);
   for (let x of [-19, -9.85])
     Piece("Chapter room front", x, 1.46, 91.53, 7.5, 2.92, 0.22, stone, true);
   Piece(
@@ -871,6 +873,7 @@ function BuildMonasticRooms() {
       iron,
     );
   }
+  finishBuilding();
 }
 
 function CloisterPier(x, z) {
@@ -1046,6 +1049,7 @@ export function inChurch(x,z){
     (x>=-7.42 && x<=-4.65 && Math.abs(z-82.4)<1.23);
 }
 function Church() {
+  const finishBuilding=building([0,81,4.9,9],[4.04,71.135,1.57,1.25],[-4.04,71.135,1.57,1.25]);
   let coloredGlass = Surface("Dark stained glass", [65, 52, 62, 255], 2);
   Piece("Churchyard", 0, -0.09, 67.4, 12, 0.18, 8.8, paving, true);
   Piece("Nave pavement", 0, -0.067, 81, 10, 0.14, 18.4, paving, true);
@@ -1180,6 +1184,7 @@ function Church() {
     V(2.64, 2.64, 0.12),
     coloredGlass,
   );
+  finishBuilding();
 }
 
 function WoodAndMarket() {
@@ -1778,6 +1783,7 @@ export function indoorHeight(x,z,previous=0){
   return floorHeight(x,z);
 }
 function House(x, z, side, variant) {
+  const finishBuilding=building([x,z,2.25,2.74]);
   let height = 4.34 + (variant % 3) * 0.42;
   let width = 4.7,
     length = 5.7;
@@ -1912,6 +1918,7 @@ function House(x, z, side, variant) {
       timber,
     );
   }
+  finishBuilding();
 }
 
 function Window(x, y, z, side, w, h, lit=false) {
@@ -3167,6 +3174,7 @@ function Castle() {
 }
 
 function WestWing() {
+  const finishBuilding=building([-28.275,82.9,6.125,9.9]);
   const wood = Surface("Walnut", [88, 53, 33], 1),
     wool = Surface("Blanket", [81, 83, 83], 2);
   const wall = (x, z, w, d) =>
@@ -3351,6 +3359,7 @@ function WestWing() {
       ).rotation = rot(0, 0, 9 * s);
     RegisterSeat(Table(x, 87.47, 1.36, 0.38, 0.48), V(x, 0, 87.47), 180, 0.48);
   }
+  finishBuilding();
 }
 
 function Meadows() {

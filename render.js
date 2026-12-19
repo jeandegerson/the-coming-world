@@ -293,6 +293,42 @@ function nearbyTrees(pos){
 }
 // Spatially index individual pieces before batching. Only batches that actually
 // obscure the player need a second pass. Both passes share the original buffers.
+// Tie each building's scenery to its own footprint, including doors and trim.
+// The returned callback closes the range before the next building is built.
+const buildings=[];
+export function building(...rects){
+  const start=pending.length;
+  const owner={rects,contains(p){
+    return rects.some(([x,z,w,d])=>Math.abs(p.x-x)<w&&Math.abs(p.z-z)<d);
+  }};
+  buildings.push(owner);
+  return ()=>{
+    for(let i=start;i<pending.length;i++)pending[i].owner??=owner;
+  };
+}
+
+// Clip the camera arm against other buildings, including when the entire
+// building lies between the character and the proposed camera position.
+export function exteriorLimit(pos,back,limit){
+  for(const b of buildings){
+    if(b.contains(pos))continue;
+    for(const [x,z,w,d] of b.rects){
+      const u=x-pos.x,v=z-pos.z;
+      if(Math.abs(u)>w+limit+.26||Math.abs(v)>d+limit+.26)continue;
+      const a=w+.245,c=d+.245;
+      if(Math.abs(u)<=a&&Math.abs(v)<=c){
+        // In a doorway or flush with the wall, permit movement away from it.
+        if((Math.abs(u)>=w&&u*back.x>0)||(Math.abs(v)>=d&&v*back.z>0))return 0;
+        continue;
+      }
+      const ix=1/(back.x||1e-10),iz=1/(back.z||1e-10);
+      const near=Math.max(u*ix-a*Math.abs(ix),v*iz-c*Math.abs(iz));
+      const far=Math.min(u*ix+a*Math.abs(ix),v*iz+c*Math.abs(iz));
+      if(near>=0&&near<=far)limit=Math.min(limit,near);
+    }
+  }
+  return limit;
+}
 const streets=new Map(), fading=new Set(), dirty=new Set();
 function registerScenery(mesh,parts){
   const batch={mesh,count:0};
@@ -310,6 +346,7 @@ function registerScenery(mesh,parts){
 }
 let pass=0;
 function reveal(pos,eye,height,dt){
+  for(const b of buildings)b.inside=b.contains(pos);
   const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
   const r=height>1.5?.76:.51;
   const n=Math.ceil(Math.hypot(dx,dy,dz)*3)+1;
@@ -318,7 +355,7 @@ function reveal(pos,eye,height,dt){
       const list=streets.get(i*4096+j);
       if(!list)continue;
       for(const part of list){
-        if(part.tick===tick)continue;
+        if(part.tick===tick || (part.owner&&!part.owner.inside))continue;
         part.tick=tick;
         const {mid,h,parent}=part;
         let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
@@ -348,6 +385,7 @@ function reveal(pos,eye,height,dt){
   for(const part of fading){
     const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
     let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?19:9)));
+    if(part.owner&&!part.owner.inside)f=0;
     if(Math.abs(goal-f)<.003)f=goal;
     if(f===old)continue;
     if(!b.mask){
@@ -442,7 +480,7 @@ export function bake() {
     }
     if(candidate&&Number.isFinite(low.x)){
       const h=high.subtract(low).scale(.5);
-      if(h.x<55&&h.z<55)g.parts.push({mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
+      if(h.x<55&&h.z<55)g.parts.push({owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
     }
     // Tree vertices use the unused glow channel for the whole crown's reach.
     if(tree){
@@ -495,6 +533,7 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=null;
+  buildings.length=0;
   streets.clear();fading.clear();dirty.clear();
   veils.clear();cell=null;active=[];
   const makeMaterial=(trees,blend,scenery=false)=>new B.ShaderMaterial(

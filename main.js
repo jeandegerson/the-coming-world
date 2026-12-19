@@ -6,7 +6,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { exteriorLimit, V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors,
@@ -734,9 +734,16 @@ function view(dt) {
     }
   }
   boom = Math.min(desired, boom + dt * 6);
-  camera.position = pivot.add(back.scale(boom));
-  camera.rotation = V((under?Math.min(.14,pitch):pitch) - (1.6 * degree * boom) / 4.48, yaw, 0);
-  f.root.setEnabled(!!sleeping || boom > (seat ? 0.44 : 1.1));
+  const arm=exteriorLimit(pos,back,boom);
+  boom=arm;
+  const close=1-smooth(Math.min(1,arm/(mounted?3.65:2.68)));
+  // Raise the eye as the arm shortens, retaining third person in narrow lanes.
+  const target=pivot.add(V(0,-close*(mounted?.69:.49),0));
+  const lift=close*(mounted?3.14:2.17);
+  camera.position=target.add(back.scale(arm)).add(V(0,lift,0));
+  const tilt=Math.atan2(back.y*arm+lift,Math.max(.001,Math.cos(pitch)*arm));
+  camera.rotation=V(tilt-(1.6*degree*arm)/4.48,yaw,0);
+  f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
   const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
   audio.surroundings(pos,dry,flow,acousticSources,
