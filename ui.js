@@ -95,7 +95,7 @@ async function act(op, id) {
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
     if((op==="buy" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
-    if(op==="board" && boat.mine) note(boat.helm?"← → Turn the bow · ↑ Row · ↓ Reverse":"Aboard · passenger");
+
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
       note(goods.length ? goods.join(" · ") : "Empty chest");
@@ -183,11 +183,11 @@ export function draw() {
     const touch=event=>{choose(null);activity.touchAnimal(a.animal,event);};
     if(pet)button(bar,"Pet",()=>touch("pet"));
     if(!s.started&&food.includes(i?.sku))button(bar,"Feed",()=>touch("offer"));
-    else if(!pet)note(a.kind==="hen"?"Offer bread or strawberries":"Offer an apple or pear");
+    else if(!pet)a=choice=null;
   }
   else if(a?.fire!=null){
     if(i?.sku==="log" && !currentSeat())button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
-    else note("Hold a gathered log to feed the fire");
+    else a=choice=null;
   }
   else if(a?.ferry){
     const here=(a.ferry===1)===s.ferry?.east;

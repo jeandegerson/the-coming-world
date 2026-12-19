@@ -14,6 +14,8 @@ for(const a of animals){
     }
     updateAnimals(1800000000000+i*1000,.03,R.V(x+7,y,z),()=>{});
     assert(a.root.isEnabled()&&a.root.position.asArray().every(Number.isFinite));
+    for(const {hip,knee} of a.legs)assert(Number.isFinite(hip.rotation.x+knee.rotation.x));
+    assert(Number.isFinite(a.skull.rotation.x+a.head.rotation.y+a.body.position.y));
   }
 }
 const deer=animals.find(a=>a.deer);

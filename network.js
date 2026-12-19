@@ -222,7 +222,8 @@ export function request(op, target) {
   queue = queue
     .then(async () => {await rpc(op, target);return true;})
     .catch(async (e) => {
-      events.note(e.message?.slice(0, 72) || "Connection interrupted");
+      if(!/Hold a log first|Hold suitable food first|Equip a fishing rod/i.test(e.message))
+        events.note(e.message?.slice(0, 72) || "Connection interrupted");
       if (op !== "read") await rpc("read").catch(() => {});
     });
   return queue;

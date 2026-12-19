@@ -1,12 +1,13 @@
-import {Joint,V,Block,Oval,Surface,bake} from "./render.js";
+import {Joint,V,Form,Oval,Surface,bake} from "./render.js";
 import {floorHeight} from "./town.js";
 import {audio} from "./audio.js";
 
 export const animals=[];
-const ink=Surface("Raven",[31,34,43],2), cream=Surface("Fleece",[218,208,179],2),
-  russet=Surface("Russet",[160,86,45],2), tawny=Surface("Fawn",[164,119,77],2),
+const ink=Surface("Raven",[31,34,43],2), cream=Surface("Fleece",[193,181,153],2),
+  russet=Surface("Russet",[143,86,54],2), tawny=Surface("Fawn",[164,119,77],2),
   dark=Surface("Umber",[79,56,44],2), silver=Surface("Smoke",[130,131,137],2),
-  comb=Surface("Comb",[179,43,31],2), gold=Surface("Ochre",[215,148,54],2);
+  comb=Surface("Comb",[145,47,37],2), gold=Surface("Ochre",[178,129,67],2);
+const linen=Surface("Buff",[183,163,130],2),slate=Surface("Flight feathers",[49,51,59],2),umber=Surface("Tabby",[114,65,42],2);
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
 function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
@@ -15,43 +16,102 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
   const root=Joint(null,kind,V()),body=Joint(root,"Back",V()),legs=[],wings=[];
   root.scaling.setAll(size);
   const oval=(parent,p,s,m)=>Oval(kind,parent,V(...p),V(...s),m);
-  const box=(parent,p,s,m)=>Block(kind,V(...p),V(...s),m,false,parent);
-  const h=bird?.31:deer?.91:sheep?.63:.56, width=bird?.32:deer?.39:sheep?.61:.35;
-  const length=bird?.51:deer?1.16:sheep?1.08:.91;
-  const depth=bird?.35:deer?.54:sheep?.69:.44;
-  oval(body,[0,0,0],[width,depth,length],coat);
-  if(sheep)for(const i of [-1,1])oval(body,[0,.04,i*.26],[.62,.64,.61],coat);
-  if(cat||dog||deer)oval(body,[0,-.025,.24],[.34,.42,.39],cream);
-  const head=Joint(body,"Neck",V(0,.04,length*.33));
-  const face=sheep?dark:coat,ny=deer?.54:bird?.17:sheep?.06:.22,nz=deer?.25:.18;
-  oval(head,[0,ny*.51,nz*.46],[.24,ny+.17,.27],face).rotation.x=.38;
-  oval(head,[0,ny,nz],bird?[.21,.22,.23]:[.34,.34,.35],face);
-  const nose=bird?.14:cat?.155:.24;
-  box(head,[0,ny-.045,nz+nose],bird?[.075,.065,.15]:[.192,.142,cat?.106:.25],bird?hen?gold:ink:sheep?dark:cream);
-  if(!bird)oval(head,[0,ny-.004,nz+nose+(cat?.05:.12)],[.086,.066,.057],ink);
-  if(hen)for(let i=-1;i<=1;i++)oval(head,[0,ny+.113,nz+i*.048],[.05,.098,.064],comb);
+  // Longitudinal sections are measured from the hips towards the chest.
+  const section=(parent,m,...rings)=>{
+    const shape=Form(parent,kind,m,...rings);
+    shape.rotation.x=Math.PI/2;
+    return shape;
+  };
+  const h=deer?.94:sheep?.605:cat?.47:dog?.55:hen?.283:.224;
+  const w=deer?.198:sheep?.283:cat?.127:dog?.153:hen?.149:.102;
+  const l=deer?.605:sheep?.527:cat?.45:dog?.49:hen?.239:.224;
+  const d=deer?.256:sheep?.302:cat?.149:dog?.195:hen?.168:.113;
+  const face=sheep?dark:coat;
+  const hide=deer||dog?dark:cat?coat:ink;
+  section(body,coat,[-l,w*.32,d*.43,-d*.2],[-l*.76,w*.92,d*.93,-d*.08],
+    [-l*.39,w,d*.98],[0,w*(dog?.82:1),d*(dog?.83:1),dog?-.017:0],
+    [l*.44,w,d*1.05,d*.08],[l*.76,w*.83,d*.96],[l,w*.38,d*.56]);
+  if(sheep){
+    // Uneven shoulders, haunches and a short fringe of wool.
+    for(const i of [-1,1]){
+      oval(body,[0,.042,i*.287],[.556,.581,.51],coat);
+      for(let j=0;j<4;j++)
+        oval(body,[i*.18,-.108,j*.177-.26],[.186,.282,.248],coat);
+    }
+  }else if(!bird){
+    oval(body,[0,-d*.37,l*.57],[w*1.38,d*1.49,l*.84],cat&&coat===ink?silver:linen);
+    if(deer)oval(body,[0,.04,-.515],[.25,.289,.199],linen);
+    if(cat&&coat!==ink)for(let i=0;i<4;i++)
+      oval(body,[0,.078,-.26+.096*i],[.227,.142,.035],coat===silver?slate:umber);
+  }
+  const head=Joint(body,"Neck",V(0,.046,l*.65));
+  const up=deer?.52:sheep?.153:dog?.238:cat?.153:hen?.188:.088;
+  const reach=deer?.25:sheep?.255:dog?.207:cat?.149:hen?.098:.103;
+  const r=deer?.113:sheep?.122:dog?.116:cat?.117:hen?.067:.069;
+  Form(head,kind,sheep?coat:face,[-.09,w*.73,d*.75],[0,w*.81,d*.87],
+    [up*.58,r*1.05,r*1.27,reach*.58],[up,r*.78,r*.93,reach]);
+  const skull=Joint(head,"Poll",V(0,up,reach));
+  const muzzle=bird?crow?.206:.131:cat?.137:dog?.294:sheep?.247:.293;
+  section(skull,face,[-r*1.22,r*.46,r*.65],[-r*.52,r,r],[r*.24,r*.96,r*.95],
+    [r*.86,r*.7,r*.64,r*.18],[bird?r:muzzle*.91,r*.52,r*.43,r*.42]);
+  if(bird){
+    section(skull,hen?gold:slate,[.047,.044,.037],[.091,.031,.023,.006],[muzzle,.005,.006,.022]);
+    if(hen){
+      for(let i=0;i<4;i++)oval(skull,[0,.063+.014*Math.sin(i),-.063+i*.032],[.026,.06,.046],comb);
+      oval(skull,[0,-.064,.058],[.034,.076,.038],comb);
+    }
+  }else{
+    oval(skull,[0,-r*.48,muzzle*.74],[r*1.1,r*.87,muzzle*.5],cat?linen:face);
+    oval(skull,[0,-r*.28,muzzle*.94],[r*(cat?.36:.88),r*.53,r*.56],ink);
+    if(sheep)oval(skull,[0,.083,-.042],[.242,.145,.198],coat);
+  }
   for(const side of [-1,1]){
-    oval(head,[side*(bird?.085:.119),ny+.026,nz+(bird?.054:.105)],[.047,.044,.047],cat||crow?gold:ink);
+    oval(skull,[side*r*.83,r*.14,r*.49],[r*.24,r*.22,r*.27],ink);
     if(!bird){
-      const ear=oval(head,[side*.14,ny+(dog?.015:.14),nz-.034],[.108,deer?.27:.19,.108],dog?dark:face);
-      ear.rotation.z=-side*(sheep?1.24:dog?.12:.48);
+      const height=deer?.185:cat?.093:.136;
+      const ear=Form(skull,"Ear",dog?hide:face,[0,.042,.039],[height*.48,.05,.026,.005],[height,.009,.012,.014]);
+      ear.position=V(side*r*.62,r*.59,-r*.46);
+      ear.rotation.z=-side*(dog?2.51:sheep?1.72:deer?.89:.32);
+      ear.rotation.x=deer?-.3:-.09;
     }else{
-      const wing=Joint(body,"Wing",V(side*.125,.062,0));
-      oval(wing,[side*.21,0,-.052],[.48,.068,.32],crow?ink:dark);
+      const wing=Joint(body,"Wing",V(side*w*.81,.057,.038));
+      const span=crow?.444:.2;
+      oval(wing,[side*span*.33,0,-.065],[span*.89,.071,.305],crow?slate:coat);
+      for(let j=0;j<5;j++){
+        const feather=oval(wing,[side*span*(.58+.071*j),0,-.192+j*.044],[span*.59,.03,.078],crow?ink:dark);
+        feather.rotation.y=side*(.44-.06*j);
+      }
       wings.push(wing);
     }
-    const leg=h-depth*.24;
     for(const end of bird?[0]:[-1,1]){
-      const joint=Joint(body,"Step",V(side*width*.26,leg-h,end*length*.292));
-      box(joint,[0,-leg*.5,0],bird?[.033,leg,.035]:[.079,leg,.09],hen?gold:bird?ink:sheep?dark:coat);
-      box(joint,[0,-leg+.035,.024],[bird?.046:.09,.07,.142],hen?gold:cat?cream:ink);
-      legs.push([joint,side*(end||1)]);
+      const hip=Joint(body,"Haunch",V(side*w*.56,-d*.24,end*l*.64));
+      const leg=h-d*.24-.045,bone=leg*.515;
+      const knee=Joint(hip,"Hock",V(0,-bone,0));
+      const b=bird?.012:deer?.026:sheep?.035:cat?.031:.034;
+      const fur=bird?hen?gold:ink:sheep?dark:coat;
+      Form(hip,kind,coat,[-bone-.016,b*1.19,b*1.22],[-bone*.59,b*1.65,b*2.12],
+        [-.048,w*.46,d*(end<0?.79:.58)],[.085,w*.3,d*.39]);
+      Form(knee,kind,fur,[-bone,b*.85,b*.92],[-bone*.37,b*.79,b*.82],[.016,b*1.14,b*1.23]);
+      if(bird){
+        for(let j=-1;j<=1;j++)oval(knee,[j*.018,-bone-.014,.03],[.012,.018,.096],fur).rotation.y=j*.44;
+      }else if(cat||dog){
+        oval(knee,[0,-bone+.004,.026],[b*2.38,b*1.83,b*3.64],id%2?hide:linen);
+      }else{
+        Form(knee,kind,ink,[-bone-.032,b*1.31,b*1.94,.024],
+          [-bone+.009,b*1.25,b*1.64,.019],[-bone+.051,b*.89,b*.94]);
+      }
+      legs.push({hip,knee,bone,side,end});
     }
   }
-  const tail=Joint(body,"Tail",V(0,.06,-length*.42));
-  const l=cat?.59:dog?.49:bird?.31:.2;
-  oval(tail,[0,0,-l/2],bird?[.25,.085,l]:[.085,.095,l],deer?cream:hen?dark:coat);
-  animals.push({id,kind,x,z,dx,dz,walk,rest,y,dy,root,body,head,legs,wings,tail,h,cat,dog,deer,hen,crow,sheep,bird,until:0,flight:0});
+  const tail=Joint(body,"Tail",V(0,d*.43,-l*.84));
+  const tl=cat?.58:dog?.47:bird?.292:.205;
+  if(bird){
+    for(let j=-2;j<=2;j++)oval(tail,[.029*j,0,-tl*.45],[.066,.034,tl],crow?ink:dark).rotation.y=-j*.071;
+  }else{
+    const b=cat?.034:dog?.052:.065;
+    section(tail,deer?linen:coat,[-tl,.012,.014,-.07],[-tl*.72,b*.88,b*.84,-.016],[-tl*.35,b,b],[0,b,b]);
+  }
+  animals.push({id,kind,x,z,dx,dz,walk,rest,y,dy,root,body,head,skull,legs,wings,tail,h,cat,dog,deer,hen,crow,sheep,bird,until:0,flight:0});
 }
 export function populateAnimals(){
   add("cat",3,6,0,4,russet,.46,7,24);
@@ -97,7 +157,7 @@ export function updateAnimals(now,dt,pos,alarm){
       const left=(a.until-now)/1000;
       u+=(a.escape-u)*ease((12-left)/2.4)*ease(left/6);
     }
-    const speed=a.u==null?0:Math.abs(u-a.u)*Math.hypot(dx,dz)/Math.max(.001,(now-a.last)/1000);
+    const speed=a.u==null||now-a.last>500?0:Math.abs(u-a.u)*Math.hypot(dx,dz)/Math.max(.001,(now-a.last)/1000);
     a.u=u;a.last=now;
     const wander=(a.dog?.55:a.sheep?.24:0)*Math.sin(u*Math.PI*2+id);
     const px=x+dx*u+wander,pz=z+dz*u,air=a.crow?Math.sin(progress*Math.PI)*3:0;
@@ -105,24 +165,64 @@ export function updateAnimals(now,dt,pos,alarm){
     const dist=BABYLON.Vector3.Distance(pos,root.position);
     if(a.deer&&!active&&dist<5.5){react(id,"flee",now);alarm(id,"flee");}
     const turn=ease((time-half+1.1)/1.1);
-    let angle=Math.atan2(dx,dz)+(back?Math.PI:0)+turn*Math.PI;
-    if(a.deer&&active&&a.until-now>6000)angle=Math.atan2(dx,dz)+(a.escape?0:Math.PI);
+    let angle=Math.atan2(dx+(a.dog?.55:a.sheep?.24:0)*Math.PI*2*Math.cos(u*Math.PI*2+id),dz)+(back?Math.PI:0)+turn*Math.PI;
+    if(a.deer&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(root.isEnabled()?Math.min(1,dt*11):1);
     root.setEnabled(true);
-    const stride=clamp(speed*3),flap=a.crow&&moving;
-    const nap=(a.cat||a.dog)&&!active?ease((time-walk-2)/1.2)*ease((half-time-2)/1.3):0;
-    const step=u*Math.hypot(dx,dz)*(a.bird?22:a.cat?14:6);
-    body.position.y=a.h-.325*nap+.009*Math.sin(t*2)+.032*stride*Math.abs(Math.sin(step));
-    for(const [joint,sign] of a.legs)joint.rotation.x=nap*1.43+stride*sign*.56*Math.sin(step);
-    a.wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*(flap?Math.sin(t*22)*.95:-1.27));
-    tail.rotation.x=a.cat?1.13-nap:a.dog?.44:a.hen?.83:a.crow?.1:-.85;
-    tail.rotation.y=Math.sin(t*(active?10:2))*(a.dog&&active?.95:.21);
-    const nibble=active&&a.event==="offer",graze=(a.deer||a.sheep)&&!moving&&!active;
-    head.rotation.x=nibble?.93+.19*Math.sin(t*10):graze?1.72+.12*Math.sin(t*3):a.hen&&!moving?1.35*Math.max(0,Math.sin(t*6)):nap*.78-.12;
-    head.position.y=.04-(graze?(a.sheep?.33:.48):a.hen&&!moving?.126:0);
-    if(active&&a.event==="pet")head.rotation.x-=.45+.1*Math.sin(t*6);
-    head.rotation.y=.34*Math.sin(t*1.37)+.18*Math.sin(t*.52);
+    const elapsed=Math.min(.24,Math.max(.001,(now-(a.tick??now-16))/1000));
+    a.tick=now;
+    const blend=1-Math.exp(-elapsed*9);
+    const flap=a.crow?ease(air/.69):0;
+    const idle=ease((time-walk)/.86)*ease((half-time)/1.52);
+    const nap=(a.cat||a.dog)&&!active?ease((time-walk-2)/1.6)*ease((half-time-2)/1.5):0;
+    a.resting=(a.resting||0)+(nap-(a.resting||0))*blend;
+    const down=a.resting;
+    const running=a.deer&&speed>1.75;
+    const strideLength=(a.bird?.29:a.cat?.67:a.sheep?.76:running?1.98:a.deer?1.37:.96)*root.scaling.x;
+    const stride=clamp(speed/(a.bird?.26:.37))*(1-flap);
+    a.pace=(a.pace||0)+(stride-(a.pace||0))*blend;
+    a.cycle=((a.cycle||0)+speed*elapsed/strideLength)%1;
+    const step=a.cycle*Math.PI*2;
+    const heave=.004*Math.sin(t*2.27)+a.pace*(running?.065:.012)*Math.sin(step*2);
+    body.position.y=a.h+heave-down*(a.cat?.319:.365);
+    body.rotation.z=a.pace*.025*Math.sin(step);
+    body.rotation.x=(running?.08*Math.sin(step):0)+flap*.14*Math.cos(progress*Math.PI);
+    // Four-beat walk. The planted foot travels backwards at the body's speed.
+    for(const {hip,knee,bone,side,end} of a.legs){
+      const cycle=(a.cycle+(side<0?.5:0)+(end===1?(running?.49:.23):0))%1;
+      const stance=running?.43:.6;
+      const lift=clamp((cycle-stance)/(1-stance));
+      const arc=Math.sin(lift*Math.PI);
+      const sweep=(cycle<stance?cycle/stance:ease(1-lift))-.5;
+      const reach=sweep*stance*strideLength/root.scaling.x*a.pace;
+      const height=bone*1.94+heave-arc*bone*.34*a.pace;
+      const bend=Math.acos(clamp(Math.hypot(height,reach)/(2*bone)))*(end===1?-1:1);
+      const fold=Math.max(down,flap);
+      hip.rotation.x=(Math.atan2(reach,height)-bend)*(1-fold)+(end===1?1.36:-1.29)*fold;
+      knee.rotation.x=2*bend*(1-fold)+(end===1?-2.79:2.85)*fold;
+    }
+    for(let i=0;i<a.wings.length;i++){
+      const wing=a.wings[i],side=i?1:-1;
+      wing.scaling.x=a.crow?.31+.69*flap:.79;
+      wing.rotation.z=side*(-1.34*(1-flap)+flap*(.16+.86*Math.sin(t*24)));
+      wing.rotation.x=-.19*(1-flap);
+    }
+    const response=active?ease((a.until-now)/480)*ease((2600-a.until+now)/480):0;
+    tail.rotation.x=a.cat?.83-down*.87:a.dog?-.46+.51*response:a.hen?.71:a.crow?.03:-1.04;
+    tail.rotation.y=(a.cat?down*1.33:0)+Math.sin(t*(a.dog?6:1.68))*(a.dog?.16+.55*response:a.cat?.19:.047);
+    const graze=(a.deer||a.sheep)&&!active?idle*ease((Math.sin(.77*t)+.76)*2):0;
+    const peck=a.hen?idle*Math.pow(Math.max(0,Math.sin(t*5.1)),3):0;
+    const nibble=a.event==="offer"?response:0;
+    const pet=a.event==="pet"?response:0;
+    const lower=Math.max(graze,peck,nibble);
+    a.lower=(a.lower||0)+(lower-(a.lower||0))*(a.hen?1-Math.exp(-elapsed*25):blend);
+    const dip=a.lower;
+    head.rotation.x=dip*(a.deer?1.97:a.sheep?1.48:a.hen?1.96:1.24)+down*.89-.23*pet+.033*Math.sin(t*1.9)+.044*a.pace*Math.sin(step);
+    head.position.y=.046-dip*(a.deer?.207:a.sheep?.173:a.hen?.054:.124);
+    a.skull.rotation.x=.11-head.rotation.x*.59+dip*.27+.056*Math.sin(t*4.7)*dip;
+    head.rotation.y=.19*Math.sin(t*.86)+.12*Math.sin(t*1.7)+down*.92;
+    a.skull.rotation.y=.23*Math.tanh(3*Math.sin(t*(a.bird?2.8:.51)))*(1-down)*(1-dip);
     if(dist<17&&now>nextSound&&!a.deer&&!a.cat&&t%43<.38){
       audio.cue(kind,.53*(1-dist/17));nextSound=now+14000;
     }
