@@ -85,6 +85,10 @@ export async function connect(current, callbacks) {
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();
     })
+    .on("broadcast",{event:"log"},({payload:p})=>{
+      const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
+      if(last && performance.now()-peer.last<4000 && Number.isInteger(p.fire))events.fire(p.fire,last);
+    })
     .on("broadcast",{event:"bell"},({payload:p})=>{
       const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
       if(!last || ![-1,1].includes(p.side) || performance.now()-peer.last>4000 ||
@@ -136,6 +140,12 @@ export async function connect(current, callbacks) {
 }
 function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
+}
+export function sendLog(fire){
+  if(!world.online)return;
+  const id=world.state.id;
+  send("move",{...pose(),id,t:world.now()});
+  send("log",{id,fire});
 }
 export function sendBell(side){
   if(!world.online)return;

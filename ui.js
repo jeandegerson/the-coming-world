@@ -174,7 +174,8 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.ferry){
+  if(a?.fire!=null)button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
+  else if(a?.ferry){
     const here=(a.ferry===1)===s.ferry?.east;
     button(bar,here?"Cross by ferry":"Call ferry",()=>enter(here?"cross":"summon"));
   }

@@ -208,7 +208,7 @@ export function buildCountry({
   madder,
   RegisterSeat,
   sheet,
-  terrain: H, door,
+  terrain: H, door, fireplace,
 }) {
   const rng = new Random(704),
     r = () => rng.NextDouble(),
@@ -503,17 +503,7 @@ export function buildCountry({
     );
     if (!open) {
       box("Lintel", x, y + 2.57, z - b, 1.68, 0.54, 0.19, wood, true);
-      box(
-        "Chimney",
-        x + a - 0.7,
-        y + 2.43,
-        z + b - 0.82,
-        0.69,
-        5.1,
-        0.77,
-        stone,
-        true,
-      );
+      fireplace(x+a-.7,y,z+b-.82,0,5.05);
       box(
         "Bedstead",
         x - a + 0.81,

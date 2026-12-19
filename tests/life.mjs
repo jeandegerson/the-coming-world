@@ -189,3 +189,26 @@ for(const h of L.homes.filter(h=>h.cell)){
 }
 assert(T.inChurch(0,81)&&T.inChurch(4,71)&&!T.inChurch(-14,82));
 console.log("Five private cells, black habits and church boundary passed");
+for(const d of T.doors.filter(d=>d.reverse)){
+  const z=d.z+.67;
+  for(let j=0;j<=90;j++){
+    const angle=(90+d.side*j)*Math.PI/180;
+    for(let k=0;k<=20;k++){
+      const a=d.width*k/20;
+      const depth=-d.side*Math.cos(angle)*a;
+      if(depth>.84)assert(d.hinge.position.z-Math.sin(angle)*a-.09>z-1.43);
+    }
+  }
+}
+for(const stack of R.solids.filter(b=>b.name==="Chimney")){
+  assert(R.solids.some(b=>b.name==="Fireback" && Math.hypot(stack.p.x-b.p.x,stack.p.z-b.p.z)<.3));
+}
+assert(T.fires.length>5);
+for(const [i,f] of T.fires.entries()){
+  assert(T.feedLog(i,100));
+  T.burnLogs(650);
+  assert(f.log.isEnabled() && !T.feedLog(i,700));
+  T.burnLogs(12100);
+  assert(!f.log.isEnabled());
+}
+console.log("Door sweeps, connected stacks and log feeding passed");

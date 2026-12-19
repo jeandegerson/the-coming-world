@@ -4,7 +4,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
 import { V, solids, bake, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request, sendBell } from "./network.js";
+import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors,
   traveler,
@@ -463,6 +463,7 @@ function pick(x, y) {
     best = r;
     action = a;
   }
+  for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
@@ -539,6 +540,20 @@ function strike(side){
   audio.bell(side,B.Vector3.Distance(pos,bell.frame.position));
   return true;
 }
+function addLog(id,from){
+  const fire=T.fires[id];
+  if(!fire || Math.hypot(from.x-fire.p.x,from.z-fire.p.z)>2.6)return false;
+  if(!T.feedLog(id,performance.now()))return false;
+  const d=B.Vector3.Distance(pos,fire.p);
+  if(d<6)audio.cue("wood",.68*(1-d/6));
+  return true;
+}
+activity.feed=id=>{
+  const fire=T.fires[id];
+  if(!fire || B.Vector3.Distance(pos,fire.p)>2.6 || obstructed(pos.add(V(0,1.2,0)),fire.p,{}))return note("Move closer to the fire");
+  if(addLog(id,pos))sendLog(id);
+  else note("The log is still burning");
+};
 activity.ring=()=>{
   if(!stair?.landing || !T.onLanding(pos.x,pos.z))return;
   if(strike(stair.side))sendBell(stair.side);
@@ -750,6 +765,7 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
+  T.burnLogs(performance.now());
   T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
   voices();
@@ -792,6 +808,7 @@ async function run() {
       note,
       speech,
       bell: strike,
+      fire:addLog,
       status: (s) => ($("status").textContent = s),
     });
   } catch (e) {

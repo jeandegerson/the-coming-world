@@ -208,7 +208,7 @@ export function town() {
     madder,
     RegisterSeat,
     sheet,
-    terrain, door,
+    terrain, door, fireplace,
   });
 
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
@@ -267,7 +267,9 @@ export const doors=[];
 function door(id,x,y,z,side,home=null){
   const cell=home!=null && home>=19;
   const width=cell?1.46:side?1.59:1.5,height=cell?2.32:side?1.96:2.3;
-  const hinge=Joint(null,"Oak door",V(x-(side?0:width/2),y,z-(side?width/2:0)));
+  // Keep the stair-side jamb clear throughout the swing.
+  const reverse=!!side && !cell;
+  const hinge=Joint(null,"Oak door",V(x-(side?0:width/2),y,z+(side?(reverse?1:-1)*width/2:0)));
   const leaf=Block("Plank door",V(width/2,height/2,0),V(width,height,.09),timber,false,hinge);
   if(id)leaf.action={door:id};
   for(const s of [-1,1]){
@@ -275,8 +277,8 @@ function door(id,x,y,z,side,home=null){
     for(const h of [.27,height-.27])Block("Strap",V(.43,h,s*.06),V(.86,.075,.024),iron,false,hinge);
     Oval("Latch",hinge,V(width-.18,1,s*.085),V(.11,.12,.1),grain);
   }
-  hinge.rotation.y=side?-Math.PI/2:0;
-  doors.push({id,home,x,y,z,side,width,hinge,open:0});
+  hinge.rotation.y=side?(reverse?1:-1)*Math.PI/2:0;
+  doors.push({id,home,x,y,z,side,width,hinge,reverse,open:0});
 }
 export function updateDoors(dt,state,homes,player,peers){
   for(const d of doors){
@@ -296,13 +298,80 @@ export function updateDoors(dt,state,homes,player,peers){
       if(inside(player)||[...peers.values()].some(a=>inside(a.f?.root.position)))open=true;
     }
     d.open=approach(d.open,+open,dt*3.6);
-    hinge.rotation.y=(side?-1:0)*Math.PI/2+(side?-side:-1)*d.open*Math.PI/2;
+    hinge.rotation.y=(d.reverse?1:-1)*(side?1+side*d.open:d.open)*Math.PI/2;
   }
 }
 export function doorBlocks(p,r){
   return doors.some(d=>d.open<.82 && Math.abs(p.y-d.y)<1.7 &&
     Math.abs(p.x-d.x)<r+(d.side?.06:d.width/2) &&
     Math.abs(p.z-d.z)<r+(d.side?d.width/2:.06));
+}
+// Local depth points into the room. The hood and stack share the same axis.
+export const fires=[];
+export function feedLog(id,now){
+  const fire=fires[id];
+  if(!fire || (fire.start!=null && now-fire.start<12000))return false;
+  fire.start=now;
+  return true;
+}
+export function burnLogs(now){
+  for(const fire of fires){
+    if(fire.start==null)continue;
+    const t=(now-fire.start)/1000,log=fire.log;
+    const u=Math.min(1,t/.48);
+    log.position.copyFrom(fire.p);
+    log.position.y+=.19*(1-u*u);
+    log.scaling.setAll(Math.max(0,Math.min(1,(12-t)/5)));
+    log.setEnabled(t<12);
+    if(t>=12)fire.start=null;
+  }
+}
+function logFire(x,y,z,side,scale=1){
+  const bark=Surface("Charred oak",[64,37,24],1);
+  const ember=Surface("Coal fissures",[208,59,16],-1);
+  ember.Glow=.75;
+  const at=(u,v,h)=>V(x+(side?side*v:u)*scale,y+h*scale,z+(side?u:-v)*scale);
+  for(let j=0;j<3;j++){
+    const v=(j-1)*.114,h=.065+(j===1?.087:0);
+    const a=at(-.39+j*.023,v-.024,h),b=at(.35+j*.017,v+.024,h);
+    Beam("Split oak",a,b,.113*scale,bark);
+    for(const p of [a,b])Oval("End grain",null,p,V(.094,.094,.094).scale(scale),leather);
+    Beam("Glowing split",at(-.29,v+.059,h+.037),at(.23,v+.094,h+.04),.017*scale,ember);
+  }
+  const id=fires.length;
+  const p=at(0,.105,.23),log=Joint(null,"Fresh billet",p.clone());
+  log.rotation.y=side?Math.PI/2+.22:.22;
+  Block("Oak billet",V(),V(.69*scale,.096,.1),timber,false,log);
+  for(const s of [-1,1])Block("Cut end",V(s*.345*scale,0,0),V(.005,.078,.082),grain,false,log);
+  log.setEnabled(false);
+  fires.push({log,p});
+  const grate=Block("Grate",at(0,.04,.008),side?V(.32,.027,.66):V(.66,.027,.32),iron);
+  grate.action={fire:id};
+  for(let i=0;i<5;i++){
+    const p=at((i-2)*.144,.022*Math.sin(i*4),.16);
+    Pyramid("Embers",p.x,p.y,p.z,.117*scale,[.13,.29,.2,.34,.16][i]*scale,amber);
+  }
+}
+function fireplace(x,y,z,side,top,lit=true){
+  const part=(name,u,v,h,w,d,height,m,solid=false)=>Piece(name,
+    x+(side?side*v:u),y+h,z+(side?u:-v),side?d:w,height,side?w:d,m,solid);
+  part("Stone hearth",0,.04,.064,1.09,.83,.128,paving);
+  part("Fireback",0,-.212,.583,1,.18,.91,stone,true);
+  part("Soot",0,-.115,.56,.8,.025,.86,iron);
+  for(const sign of [-1,1]){
+    part("Hearth jamb",sign*.458,.06,.57,.136,.558,.89,stone,true);
+    part("Andiron",sign*.258,.103,.167,.049,.41,.08,iron);
+    part("Fire dog",sign*.258,.292,.26,.055,.061,.25,iron);
+  }
+  part("Mantel",0,.035,1.056,1.15,.762,.133,paving);
+  const offset=side?-.42:0;
+  for(let i=0;i<4;i++)part("Stepped hood",0,offset*(i+1)/4,1.18+i*.113,1.02-i*.111,.68-i*.047,.12,stone);
+  part("Chimney",0,offset,(top+1.56)/2,.645,.54,top-1.56,stone,true);
+  part("Coping",0,offset,top,.77,.67,.14,paving);
+  part("Flue mouth",0,offset,top+.074,.47,.37,.018,iron);
+  const fx=x+side*.102,fz=z-(side?0:.102);
+  if(lit)logFire(fx,y+.207,fz,side,.84);
+  else for(const v of [0,.12])part("Seasoned log",0,v,.256,.65,.107,.1,timber);
 }
 function Room(x, z, side, kind) {
   let books = kind == 0,
@@ -442,20 +511,6 @@ function Room(x, z, side, kind) {
         );
     }
   } else {
-    let stove = back + side * 0.48;
-    Piece("Fireback", stove, 1.05, z - 0.05, 0.65, 2.1, 1.66, stone, true);
-    Piece("Hearth", stove + side * 0.34, 0.59, z, 0.07, 1.1, 1.19, iron);
-    Piece("Mantel", stove, 1.22, z, 0.98, 0.15, 1.81, stone);
-    for (let j = 0; j < 6; j++)
-      Pyramid(
-        "Embers",
-        stove + side * 0.43,
-        0.08,
-        z - 0.4 + j * 0.16,
-        0.2,
-        0.22 + (j % 3) * 0.14,
-        amber,
-      );
     for (let i = 0; i < 5; i++) {
       let a = x - 0.82 + 0.3 * i;
       if (bakery)
@@ -1623,7 +1678,6 @@ function MillWalk() {
     amber,
   );
   Piece("Mill lintel", millX, 1.94, millZ - 1.64, 0.89, 0.13, 0.18, timber);
-  Piece("Chimney", millX + 0.8, 3.44, millZ + 0.93, 0.41, 1.01, 0.43, stone);
   for (let side of [-1, 1]) {
     let slope = Piece(
       "Mill shingles",
@@ -1799,12 +1853,8 @@ function House(x, z, side, variant) {
       );
     }
   }
-  Block(
-    "Chimney",
-    V(x - 0.9, height + 1.7, z + 1.5),
-    V(0.65, 2.15, 0.71),
-    stone,
-  );
+  if(!(variant===0 && side===1))
+    fireplace(x-side*1.83,0,z-(shop?0:.62),side,height+1.99,shop);
   for (let s = -1; s <= 1; s += 2) {
     Beam(
       "Upright",
@@ -3250,14 +3300,7 @@ function WestWing() {
       stone,
       true,
     );
-  for (let i = 0; i < 9; i++)
-    Oval(
-      "Embers",
-      null,
-      V(-25.94 + i * 0.235, 0.51, 80.62),
-      V(0.22, 0.17 + 0.17 * Math.sin(i) ** 2, 0.35),
-      amber,
-    );
+  for(const dx of [-.64,0,.64])logFire(-25+dx,.46,80.62,0,.77);
   Oval("Cauldron", null, V(-25, 1.02, 80.64), V(0.98, 0.78, 0.84), iron);
   Piece("Chain", -25, 1.64, 80.64, 0.055, 0.87, 0.055, iron);
   Table(-25, 84.42, 3.5, 0.91, 0.84);
