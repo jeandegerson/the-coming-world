@@ -177,7 +177,15 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.fire!=null){
+  if(a?.animal!=null){
+    const pet=a.kind==="cat"||a.kind==="dog";
+    const food=pet?["fish"]:a.kind==="hen"?["bread","strawberry"]:["apples","pear"];
+    const touch=event=>{choose(null);activity.touchAnimal(a.animal,event);};
+    if(pet)button(bar,"Pet",()=>touch("pet"));
+    if(!s.started&&food.includes(i?.sku))button(bar,"Feed",()=>touch("offer"));
+    else if(!pet)note(a.kind==="hen"?"Offer bread or strawberries":"Offer an apple or pear");
+  }
+  else if(a?.fire!=null){
     if(i?.sku==="log" && !currentSeat())button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
     else note("Hold a gathered log to feed the fire");
   }

@@ -1,3 +1,5 @@
+import {animals,populateAnimals,updateAnimals,react} from "./animals.js";
+import {sendAnimal} from "./network.js";
 import {berryPlants} from "./gather.js";
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
@@ -471,6 +473,17 @@ function project(p) {
     new B.Viewport(0, 0, innerWidth, innerHeight),
   );
 }
+activity.touchAnimal=async(id,event)=>{
+  const a=animals[id],p=a.root.position;
+  if(B.Vector3.Distance(pos,p)>2.35||obstructed(pos.add(V(0,1,0)),p.add(V(0,.38,0)),{}))
+    return note("Move closer");
+  if(event==="offer"&&!(await request("offer",String(id))))return;
+  facing=Math.atan2(p.x-pos.x,p.z-pos.z);
+  activity.stroke=performance.now();
+  react(id,event,world.now());
+  sendAnimal(id,event);
+  audio.cue(a.kind,.54);
+};
 function pick(x, y) {
   if(passage || stair)return;
   let best = Infinity,
@@ -496,6 +509,8 @@ function pick(x, y) {
   }
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
+  for(const a of animals)if(!a.deer&&!a.crow&&a.root.isEnabled())
+    test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
     test(r.position.add(V(0,h.worker.asleep?.85:1.14,0)),r.action);
@@ -828,6 +843,15 @@ function frame() {
     f.leftKnee.rotation.x+=bend*.58;
     f.rightKnee.rotation.x+=bend*.58;
   }
+  const stroke=(performance.now()-activity.stroke)/950;
+  if(stroke>=0&&stroke<1&&!seat&&!mounted&&!keys.moving&&!sleeping&&!boat.mine){
+    const reach=Math.sin(stroke*Math.PI);
+    f.body.rotation.x+=reach*.79;
+    f.body.position.y-=reach*.26;
+    f.leftKnee.rotation.x+=reach*.7;
+    f.rightKnee.rotation.x+=reach*.7;
+    f.leftArm.rotation.x-=reach*(.45+.23*Math.sin(stroke*15));
+  }
   hold(f, held(), world.state.started, now, true);
   ride(world.state,world.peers,f,dt,now);
   afloat(dt,now,world.peers,f);
@@ -835,6 +859,7 @@ function frame() {
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
+  updateAnimals(now,dt,pos,sendAnimal);
   view(dt);
   shade((now % 3600000) / 1000, pos);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
@@ -850,6 +875,7 @@ async function run() {
   buildBoat();
   bake();
   index();
+  populateAnimals();
   $("enter").textContent = "Connecting…";
   try {
     await connect(pose, {
@@ -858,6 +884,11 @@ async function run() {
       speech,
       bell: strike,
       fire:addLog,
+      animal:(id,event,p)=>{
+        const a=animals[id];
+        if(a&&Math.hypot(p.x-a.root.position.x,p.z-a.root.position.z)<7)
+          react(id,event,world.now());
+      },
       status: (s) => ($("status").textContent = s),
     });
   } catch (e) {

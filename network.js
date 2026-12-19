@@ -86,6 +86,11 @@ export async function connect(current, callbacks) {
       if (peer.samples.length > 32) peer.samples.shift();
       peer.last = performance.now();
     })
+    .on("broadcast",{event:"animal"},({payload:p})=>{
+      const peer=world.peers.get(p?.id),sample=peer?.samples.at(-1);
+      if(sample && performance.now()-peer.last<5000 && Number.isInteger(p.animal))
+        events.animal?.(p.animal,p.action,sample);
+    })
     .on("broadcast",{event:"log"},({payload:p})=>{
       const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
       if(last?.item?.sku==="log" && performance.now()-peer.last<4000 && Number.isInteger(p.fire)){
@@ -150,6 +155,12 @@ export function sendLog(fire,log){
   const id=world.state.id;
   send("move",{...pose(),item:log,id,t:world.now()});
   send("log",{id,fire});
+}
+export function sendAnimal(animal,action){
+  if(world.preview)return;
+  const id=world.state.id;
+  send("move",{...pose(),id,t:world.now()});
+  send("animal",{id,animal,action});
 }
 export function sendBell(side){
   if(!world.online)return;

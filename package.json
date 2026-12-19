@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/release.mjs && node tests/world.mjs && node tests/life.mjs && node tests/economy.mjs",
+    "test": "node tests/release.mjs && node tests/world.mjs && node tests/life.mjs && node tests/animals.mjs && node tests/economy.mjs",
     "test:mobile": "node tests/mobile.cjs"
   },
   "devDependencies": {

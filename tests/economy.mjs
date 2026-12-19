@@ -18,7 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors","gathering","woodland"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors","gathering","woodland","animals"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 const {rhythm}=await import("../rhythm.js");
 const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
  from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);
@@ -289,4 +289,11 @@ for(const node of nodes){
   assert.equal((await gather(1,"pickup",hand,x,z)).hand,hand);
 }
 console.log("Thirteen shared harvests, stowing, drops, pickup and firewood passed");
+const apple=(await play(1)).bag.find(i=>i.sku==="apples");
+await db.exec("update tcw.players set stamp=0");
+await play(1,"hold",apple.id,-33,-44);
+await assert.rejects(play(1,"offer","0",-33,-44),/closer/);
+const fed=await play(1,"offer","11",-33,-44);
+assert(!fed.hand && !fed.bag.some(v=>v.id===apple.id));
+await assert.rejects(play(1,"offer","11",-33,-44),/suitable/);
 await db.close();
