@@ -357,12 +357,47 @@ export const audio = {
         waterFilter.Q.value = 0.42;
         water.connect(waterFilter).connect(river).connect(master);
         water.start();
+        // Bowed unisons share the piano bus, including its echo and church fade.
+        const sections = [
+          [0,1,.72,.48,.23,.27,.17,.09,.08,.035,.03], // bass and cello
+          [0,1,.56,.41,.29,.14,.11,.06,.04,.025],   // viola
+          [0,1,.48,.32,.19,.15,.08,.06,.035,.02]    // violin
+        ].map(partials=>ctx.createPeriodicWave(new Float32Array(partials.length),new Float32Array(partials)));
+        function strings(midi,hz,start,velocity,length){
+          const section=midi<48?0:midi<60?1:2;
+          const peak=velocity*[.068,.062,.094][section];
+          const attack=Math.min(length*.32,[.38,.29,.21][section]);
+          const release=start+length*.73;
+          const end=start+length+.09;
+          const bow=ctx.createGain();
+          bow.gain.setValueAtTime(0,start);
+          bow.gain.linearRampToValueAtTime(peak,start+attack);
+          bow.gain.linearRampToValueAtTime(peak*.76,release);
+          bow.gain.linearRampToValueAtTime(0,end);
+          bow.connect(music);
+          // Slightly different intonation and vibrato speeds within each desk.
+          for(const side of [-1,1]){
+            const player=ctx.createOscillator();
+            player.setPeriodicWave(sections[section]);
+            player.frequency.value=hz;
+            const drift=Float32Array.from({length:Math.ceil(length*36)+6},(_,i)=>{
+              const t=i/36;
+              return side*3.6 + Math.min(1,t/.54)*(3+section)*Math.sin(t*(29+side*1.7)+midi);
+            });
+            player.detune.setValueCurveAtTime(drift,start,end-start);
+            player.connect(bow);
+            player.start(start);
+            player.stop(end);
+          }
+        }
+        let reprise=false;
         var playsLeft=Math.random()<.5?2:3;
         var track=0, phrase=0, silenceUntil=0, bar = 0,
           next = ctx.currentTime + 0.35,
           playing = -1;
         function note(bus, midi, start, velocity, length) {
           var hz = 440 * Math.pow(2, (midi - 69) / 12);
+          if(reprise && bus===music)strings(midi,hz,start,velocity,length);
           var partials = [1, 2.001, 3.008, 4.017];
           for (var h = 0; h < partials.length; h++) {
             var tone = ctx.createOscillator(),
@@ -474,7 +509,8 @@ export const audio = {
           }
           if(playing===0 && ++phrase===(pieces[track].bars?.length??chords.length)){
             phrase=0;
-            if(--playsLeft===0){
+            reprise=--playsLeft>0;
+            if(!reprise){
               next+=pieces[track].rest;
               silenceUntil=next;
               track=(track+1)%pieces.length;

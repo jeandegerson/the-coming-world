@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import {audio} from '../audio.js';
 let tick,unlock,ctx,events=[];
-const targets=[];
-const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(v,t){assert(v>0&&Number.isFinite(t))},setTargetAtTime(v,t,d){targets.push([v,d])}});
-const node=()=>({gain:param(),frequency:param(),delayTime:param(),detune:param(),Q:param(),connect(n){return n},start(t){if(t!==undefined) events.push([t,this.frequency.value])},stop(){}});
-globalThis.window={AudioContext:class{constructor(){ctx=this;this.state='running';this.sampleRate=44100;this.currentTime=0;this.createDelay=this.createGain=this.createBiquadFilter=this.createBufferSource=this.createOscillator=node}createBuffer(){return {getChannelData:()=>new Float32Array(10)}}resume(){return Promise.resolve()}}};
+const targets=[], bowed=[];
+const param=()=>({linearRampToValueAtTime(v,t){assert(Number.isFinite(v+t))},setValueCurveAtTime(a,t,d){assert(a.every(Number.isFinite)&&d>0)},setValueAtTime(){},exponentialRampToValueAtTime(v,t){assert(v>0&&Number.isFinite(t))},setTargetAtTime(v,t,d){targets.push([v,d])}});
+const node=()=>({gain:param(),frequency:param(),delayTime:param(),detune:param(),Q:param(),connect(n){return n},setPeriodicWave(w){this.wave=w},start(t){if(t!==undefined) (this.wave?bowed:events).push([t,this.frequency.value])},stop(){}});
+globalThis.window={AudioContext:class{constructor(){ctx=this;this.state='running';this.sampleRate=44100;this.currentTime=0;this.createDelay=this.createGain=this.createBiquadFilter=this.createBufferSource=this.createOscillator=node}createPeriodicWave(r,i){return i}createBuffer(){return {getChannelData:()=>new Float32Array(10)}}resume(){return Promise.resolve()}}};
 globalThis.document={addEventListener(k,f){if(k==='pointerup') unlock=f}};
 globalThis.setInterval=f=>{tick=f};
 Math.random=()=>process.argv[2]==="2"?.2:.8;
 audio.PrepareVillageAudio();unlock();
 for(let j=0;j<5400;j++){ctx.currentTime=j*.11;tick()}
+bowed.sort((a,b)=>a[0]-b[0]);
 events.sort((a,b)=>a[0]-b[0]);
 let starts=events.filter(([t],j)=>j===0||t-events[j-1][0]>7);
 const repeats=Number(process.argv[2]);
@@ -18,6 +19,9 @@ assert(starts.length>=4);
 for(let i=0;i<3;i++){
  const notes=events.filter(([t])=>t>=starts[i][0]&&t<starts[i+1][0]);
  assert.equal(notes.length,counts[i]*4*repeats);
+ const strings=bowed.filter(([t])=>t>=starts[i][0]&&t<starts[i+1][0]);
+ const expected=notes.slice(counts[i]*4).filter((_,j)=>j%4===0);
+ assert.deepEqual(strings,expected.flatMap(n=>[n,n]));
 }
 assert.equal(starts[0][1],starts[3][1]);
 console.log(repeats,"plays of each piece with silence between pieces passed");
@@ -49,12 +53,12 @@ assert.equal(scene.speakers.size,3);
 assert(stops.at(-1)<.4);
 console.log("Chat duration, range, replacement and overlap limits passed");
 audio.VillageSoundscape(2,0,true);
-const beforeChurch=events.length;
+const beforeChurch=events.length+bowed.length;
 for(let i=0;i<180;i++){ctx.currentTime+=.1;tick()}
-assert.equal(events.length,beforeChurch);
+assert.equal(events.length+bowed.length,beforeChurch);
 audio.VillageSoundscape(0,0,false);
 for(let i=0;i<1200;i++){ctx.currentTime+=.1;tick()}
-assert(events.length>beforeChurch);
+assert(events.length+bowed.length>beforeChurch);
 console.log("Silent church and playlist return passed");
 const origin={x:0,y:0,z:0};
 const level=open=>audio.indoorRain(origin,[{...origin,open}],[]);
