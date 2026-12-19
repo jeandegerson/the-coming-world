@@ -1,3 +1,4 @@
+import {finds} from "./gather.js";
 const url = "https://tiohseyhyuvczlslvnzj.supabase.co",
   key = "sb_publishable_Ybi6NO7xNEjeBXRm1L894Q_gcvvclcp";
 export const world = {
@@ -76,7 +77,7 @@ export async function connect(current, callbacks) {
         world.peers.set(p.id, peer);
       }
       if (peer.samples.at(-1)?.t >= p.t) return;
-      if (!["log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
+      if (!Object.hasOwn(finds,p.item?.sku) && !["log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
@@ -144,10 +145,10 @@ export async function connect(current, callbacks) {
 function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
 }
-export function sendLog(fire){
-  if(!world.online || pose().item?.sku!=="log")return;
+export function sendLog(fire,log){
+  if(!world.online || log?.sku!=="log")return;
   const id=world.state.id;
-  send("move",{...pose(),id,t:world.now()});
+  send("move",{...pose(),item:log,id,t:world.now()});
   send("log",{id,fire});
 }
 export function sendBell(side){
@@ -232,7 +233,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.yaw !== lastPose.yaw ||
+      p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >
@@ -243,7 +244,7 @@ export function publish(t) {
     lastSend = t;
     if (moving) atRest = t + 1250;
   }
-  if (t - saved > ((p.helm || p.leading || p.mount) && moving ? 2500 : p.aboard ? 9000 : 18000) || (atRest && t > atRest)) {
+  if (t - saved > ((p.helm || p.leading || p.mount) && moving ? 2500 : p.aboard ? 9000 : 10000) || (atRest && t > atRest)) {
     checkpoint();
     saved = t;
     atRest = 0;

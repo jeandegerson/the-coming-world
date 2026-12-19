@@ -1,3 +1,4 @@
+import {finds,specimen} from "./gather.js";
 import {homes,lieDown,routines} from "./life.js";
 import { V, rot, Joint, Surface, bake, Block, Form, Oval } from "./render.js";
 import * as T from "./town.js";
@@ -53,7 +54,7 @@ export function actors(dt, now) {
   }
 }
 export function portion(item, started, now) {
-  return ["log","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -66,6 +67,10 @@ export function prop(item, parent, p, fraction) {
   if (sku==="log"){
     Block("Split oak",V(),V(.51,.096,.1),T.timber,false,root);
     for(const sign of [-1,1])Block("Cut end",V(sign*.256,0,0),V(.006,.083,.087),T.grain,false,root);
+  } else if(finds[sku]){
+    specimen(root,sku,!!item.wild);
+    if(!parent && !item.wild && ["branch","feather","chamomile","flower"].includes(sku))root.rotation.x=Math.PI/2;
+    root.scaling.x=.22+.78*fraction;
   } else if (sku === "rod") {
     Form(root,"Hazel",T.grain,[-.23,.018,.018],[.28,.016,.016],[2.45,.006,.006]);
     Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
@@ -222,7 +227,7 @@ function animateItem(f, item, start, now, local) {
     }
     return;
   }
-  if (item.sku==="rod" || item.sku==="fish") {
+  if (item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
     const rod=item.sku==="rod", cast=rod && f.casting;
     f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
     const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;

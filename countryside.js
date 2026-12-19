@@ -636,14 +636,8 @@ export function buildCountry({
             V(0.69, 0.76 + r() * 0.43, 1.82),
             q % 3 ? leaf : sage,
           );
-          if (q % 2 === 0)
-            Oval(
-              "Juniper",
-              null,
-              V(a + 0.26, y + 0.77, c),
-              V(0.17, 0.31, 0.21),
-              lavender,
-            );
+          // Pickable bunches are supplied by the shared harvest.
+
         }
       }
     }

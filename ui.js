@@ -1,3 +1,4 @@
+import {finds} from "./gather.js";
 import {audio} from "./audio.js";
 import {homes} from "./life.js";
 import {boat} from "./skiff.js";
@@ -21,7 +22,7 @@ const icons = {
 function icon(k, f = 1) {
   return (
     '<svg viewBox="0 0 64 64" aria-hidden="true">' +
-    icons[k] +
+    (icons[k] || '<text x="32" y="49" text-anchor="middle" font-size="44">'+(finds[k]?.[1]||"·")+'</text>') +
     (f < 1
       ? '<rect fill="#130e0be0" x="' +
         (f * 56 + 4) +
@@ -53,7 +54,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -65,7 +66,7 @@ function label(i) {
           : "Half-eaten "
         : k === "ale"
           ? "Partly drunk "
-          : "Partly eaten ") + (k === "apples" ? "apple" : k);
+          : "Partly eaten ") + (finds[k]?.[0] || k);
 }
 function button(parent, text, click) {
   let b = document.createElement("button");
@@ -76,7 +77,7 @@ function button(parent, text, click) {
 }
 async function act(op, id) {
   if (busy) return;
-  if(activity.log && op!=="read")return note("Put down the log first");
+
   busy = true;
   choice = null;
   $("items").hidden = true;
@@ -92,6 +93,7 @@ async function act(op, id) {
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
+    if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
     if((op==="buy" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
     if(op==="board" && boat.mine) note(boat.helm?"← → Turn the bow · ↑ Row · ↓ Reverse":"Aboard · passenger");
     if(op==="read" && s.chest) {
@@ -123,13 +125,13 @@ export function draw() {
 
   if (
     a?.sku &&
-    !s[a.floor ? "floor" : "stock"].some((v) => (v.id || v) === a.id)
+    !(s[a.wild?"wild":a.floor ? "floor" : "stock"]||[]).some((v) => (v.id || v) === a.id)
   )
     a = choice = null;
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, activity.log, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -176,12 +178,8 @@ export function draw() {
     act(op,id);
   };
   if(a?.fire!=null){
-    const feeding=!!activity.log;
-    if(!i && !currentSeat())button(bar,feeding?"Add log":"Take firewood",()=>{
-      activity.wood(a.fire,feeding);
-      choose(null);
-    });
-    else note("Free your hands and stand first");
+    if(i?.sku==="log" && !currentSeat())button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
+    else note("Hold a gathered log to feed the fire");
   }
   else if(a?.ferry){
     const here=(a.ferry===1)===s.ferry?.east;
@@ -204,7 +202,7 @@ export function draw() {
     button(
       bar,
       a.floor
-        ? "Pick up " + label(a)
+        ? (a.wild?"Gather ":"Pick up ") + label(a)
         : "Buy " + a.label + " (" + a.price + " gold coins)",
       () => act(a.floor ? "pickup" : "buy", a.id),
     );
@@ -215,13 +213,13 @@ export function draw() {
       if(currentSeat())audio.cue("wood",.65);
       draw();
     });
-  if(activity.log)button(bar,"Put down log",()=>{activity.log=false;audio.cue("wood");choose(null);});
+
   if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
   else if (i) {
     if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["gold","fish"].includes(i.sku)) {
+    } else if (!["gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
       text.id = "timer";

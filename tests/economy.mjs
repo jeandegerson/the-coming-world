@@ -18,7 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors","gathering"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 const {rhythm}=await import("../rhythm.js");
 const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
  from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);
@@ -265,4 +265,28 @@ await db.exec("update tcw.places set expires=0 where berth is not null; update t
 assert.deepEqual((await play(5)).boat,upstream);
 assert.equal((await play(5,"board","",11.5,492)).boat.crew.length,1);
 console.log("Upstream position and heading survive idle time, expiry and reboarding");
+await db.exec("reset role;update tcw.players set stamp=0,hand=null,started=null;delete from tcw.places;update tcw.horses set rider=null");
+const gather=play;
+const harvest=await gather(1,"pickup","wild:94",-10,-11);
+assert.equal(harvest.bag.find(i=>i.id===harvest.hand).sku,"log");
+await assert.rejects(gather(2,"pickup","wild:94",-10,-11),/another/);
+await assert.rejects(gather(1,"start",harvest.hand,-10,-11),/Inedible/);
+await db.exec("reset role;update tcw.players set stamp=0");
+assert.equal((await gather(1,"feed","0",8,14)).hand,null);
+const fruit=await gather(2,"pickup","wild:1",-48,110);
+assert((await gather(2,"start",fruit.hand,-48,110)).started);
+const nodes=(await db.query("select distinct on(sku) * from tcw.gathering where ready=0 order by sku,id")).rows;
+assert.equal(nodes.length,13);
+for(const node of nodes){
+  await db.exec("update tcw.players set stamp=0");
+  const {x,z,id,sku}=node;
+  const got=await gather(1,"pickup",id,x,z);
+  assert.equal(got.bag.find(i=>i.id===got.hand).sku,sku);
+  const hand=got.hand;
+  assert.equal((await gather(1,"stow",hand,x,z)).hand,null);
+  assert.equal((await gather(1,"hold",hand,x,z)).hand,hand);
+  assert((await gather(1,"drop",hand,x,z)).floor.some(i=>i.id===hand));
+  assert.equal((await gather(1,"pickup",hand,x,z)).hand,hand);
+}
+console.log("Thirteen shared harvests, stowing, drops, pickup and firewood passed");
 await db.close();
