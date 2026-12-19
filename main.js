@@ -194,8 +194,10 @@ function inventory(s) {
     h.root.position.set(m.x,T.floorHeight(m.x,m.z),m.z);
     h.root.rotation.y=m.yaw;
   }
+  const lostMount=mounted && !s.mount && !landing;
   activity.leading=s.leading;
   mounted=s.mount;
+  if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
   refreshDrops(s);
   draw();
@@ -236,6 +238,26 @@ const bounds = T.canExplore;
 function hits(p, b, r) {
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
+// Restore authoritative horse positions before testing spawn collisions.
+function restoreHorseSpace(s){
+  for(const h of horses){
+    const m=s.horses?.find(v=>v.name===h.name);
+    if(!m)continue;
+    h.root.position.set(m.x,T.floorHeight(m.x,m.z),m.z);
+    h.root.rotation.y=m.yaw;
+  }
+  if(mounted || activity.leading || stair || sleeping || boat.mine)return;
+  const horse=horses.find(h=>Math.hypot(pos.x-h.root.position.x,pos.z-h.root.position.z)<.75);
+  if(!horse)return;
+  const q=horse.root.position;
+  if(Math.abs(T.indoorHeight(pos.x,pos.z,pos.y)-q.y)>.75)return;
+  for(const radius of [1.22,1.65,2.1])for(let i=0;i<16;i++){
+    const a=horse.root.rotation.y+Math.PI/2+(i%2)*Math.PI+Math.floor(i/2)*Math.PI/8;
+    const p=q.add(V(Math.sin(a)*radius,0,Math.cos(a)*radius));
+    if(free(p) && Math.abs(p.y-q.y)<.55 &&
+       free(B.Vector3.Lerp(q,p,.8))){pos=p;return;}
+  }
+}
 function free(p, walking = false, riding = mounted) {
   if(T.towerBase(p.x,p.z)){
     if(!walking || riding || activity.leading)return false;
@@ -257,7 +279,8 @@ function free(p, walking = false, riding = mounted) {
         hits(p,b,riding ? .5 : .257),
     ) &&
     !horses.some(h=>h.name!==mounted && h.name!==activity.leading &&
-      B.Vector3.DistanceSquared(p,h.root.position)<(riding ? 1.25 : .49)) &&
+      B.Vector3.DistanceSquared(p,h.root.position)<(riding ? 1.25 : .49) &&
+      (!walking || B.Vector3.DistanceSquared(p,h.root.position)<=B.Vector3.DistanceSquared(pos,h.root.position))) &&
     !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
     ![...world.peers.values()].some(
       (q) => q.f && B.Vector3.DistanceSquared(p, q.f.root.position) < 0.27,
@@ -858,6 +881,7 @@ async function run() {
   f = traveler(s.id);
   pos = V(s.x, s.loft?2.2:0, s.z);
   restoreTower(s);
+  restoreHorseSpace(s);
   facing=s.yaw;
   if(!sleeping && !boat.mine) yaw=s.yaw;
   if (!stair && !boat.mine && !sleeping && !free(pos))

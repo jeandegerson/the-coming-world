@@ -338,6 +338,7 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
+    if(trunk){root.start=g.colors.length;root.radius2=0;}
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
@@ -345,6 +346,7 @@ export function bake() {
       Vec.FromArrayToRef(data.positions, i, v);
       v.multiplyInPlace(s).rotateByQuaternionToRef(q, v);
       g.positions.push(v.x + p.x, v.y + p.y, v.z + p.z);
+      if(tree)root.radius2=Math.max(root.radius2,(v.x+p.x-anchor.x)**2+(v.z+p.z-anchor.z)**2);
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
       g.normals.push(v.x, v.y, v.z);
@@ -355,6 +357,11 @@ export function bake() {
         data.uvs?.[(i / 3) * 2] || 0,
         data.uvs?.[(i / 3) * 2 + 1] || 0,
       );
+    }
+    // Tree vertices use the unused glow channel for the whole crown's reach.
+    if(tree){
+      const radius=Math.sqrt(root.radius2);
+      for(let j=root.start+3;j<g.colors.length;j+=4)g.colors[j]=radius;
     }
   }
   for (let [key, g] of groups) {
@@ -457,11 +464,15 @@ void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,
  vec2 dir=back/reach;
  float along=dot(offset,dir);
  float side=abs(dot(offset,vec2(-dir.y,dir.x)));
- float fade=smoothstep(0.,.45,along)*smoothstep(0.,.55,reach-along)
-            *(1.-smoothstep(1.15,2.35,side));
+ // A camera can be inside a crown even when the trunk is behind the camera.
+ float overhang=max(0.,along-reach);
+ float gap=length(vec2(side,overhang))-color.a;
+ float fade=smoothstep(0.,.24,along)*(1.-smoothstep(.38,1.02,gap))
+            *smoothstep(.12,.6,reach);
+ tint.a=0.;
 #ifdef VEIL
  if(fade<=.001)gl_Position=vec4(2.,2.,2.,1.);
- tint.a=-mix(1.,.12,fade);
+ tint.a=-mix(1.,.075,fade);
 #else
  if(fade>.001)gl_Position=vec4(2.,2.,2.,1.);
 #endif
