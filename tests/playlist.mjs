@@ -83,3 +83,42 @@ audio.VillageSoundscape(0,.65,true,.9);
 assert(sheltered>0&&sheltered<gains()&&gains()<bank);
 audio.VillageSoundscape(0,0,false);
 assert.equal(gains(),0);
+
+// Repeat the simulation with the actual asset paths and a mock Web Audio decoder.
+const {readFileSync}=await import("node:fs");
+const loads=[],performances=[];
+globalThis.fetch=async path=>{
+  const id=Number(path.match(/distant-(\d)\.mp3$/)[1]);
+  const bytes=readFileSync(new URL("../"+path,import.meta.url));
+  assert(bytes.length>400000);
+  loads.push(id);
+  return {ok:true,arrayBuffer:async()=>({id})};
+};
+const Base=window.AudioContext;
+window.AudioContext=class extends Base{
+ constructor(){
+  super();
+  this.createBufferSource=()=>({...node(),start(t,offset){
+   if(t!==undefined)performances.push([this.buffer.id,t,offset]);
+  }});
+ }
+ async decodeAudioData(data){return data}
+};
+const sampled=(await import("../audio.js?sampled")).audio;
+events=[];bowed.length=0;
+sampled.PrepareVillageAudio();unlock();
+for(let i=0;i<16000;i++){ctx.currentTime=i*.11;tick();await Promise.resolve()}
+assert.equal(events.length,0);
+assert.equal(new Set(loads.slice(0,6)).size,6);
+for(let i=0;i<6;i++){
+ for(let j=0;j<repeats;j++){
+  const k=i*repeats+j;
+  const [id,t,offset]=performances[k];
+  assert.equal(id,loads[i]);assert.equal(offset,0);
+  const end=performances[k+1][1];
+  const voices=bowed.filter(([at])=>at>=t&&at<end);
+  assert.equal(voices.length,j?counts[id]*2:0);
+  if(j)assert.equal(voices[0][0],t);
+ }
+}
+console.log("Six sampled piano tracks, solo entrances and synced string repeats passed");

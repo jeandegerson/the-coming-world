@@ -467,9 +467,39 @@ export const audio = {
         var track=order[cursor], phrase=0, silenceUntil=0, bar = 0,
           next = ctx.currentTime + 0.35,
           playing = -1;
+        // Keep one decoded performance. The bar clock also drives the live string parts.
+        const piano=ctx.createGain();
+        piano.gain.value=.38;
+        piano.connect(music);
+        let recording=null, loading=false, source=null, offset=0, epoch=0;
+        async function loadPiano(){
+          recording=null;
+          if(!ctx.decodeAudioData)return;
+          loading=true;
+          const abort=new AbortController();
+          const timeout=setTimeout(()=>abort.abort(),15000);
+          try{
+            const response=await fetch("./music/distant-"+track+".mp3",{signal:abort.signal});
+            if(!response.ok)throw Error("Piano download failed");
+            recording=await ctx.decodeAudioData(await response.arrayBuffer());
+          }catch{
+            // Keep the original piano available if a download fails.
+            recording=null;
+          }finally{
+            clearTimeout(timeout);
+            loading=false;
+          }
+        }
+        function releasePiano(){
+          if(!source)return;
+          source.stop(ctx.currentTime+.16);
+          source=null;
+        }
+        loadPiano();
         function note(bus, midi, start, velocity, length) {
           var hz = 440 * Math.pow(2, (midi - 69) / 12);
           if(reprise && bus===music)strings(midi,hz,start,velocity,length);
+          if(bus===music && recording)return;
           var partials = [1, 2.001, 3.008, 4.017];
           for (var h = 0; h < partials.length; h++) {
             var tone = ctx.createOscillator(),
@@ -525,13 +555,23 @@ export const audio = {
         setInterval(function () {
           if (document.hidden || ctx.state !== "running") return;
           if (playing !== scene.mode) {
+            releasePiano();
             playing = scene.mode;
             bar = 0;
             next = Math.max(ctx.currentTime + .08,playing===0?silenceUntil:0);
           }
           if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
           if (next > ctx.currentTime + 0.24) return;
-          if (playing === 2) return;
+          if (playing === 2 || (playing===0 && loading)) return;
+          const barStart=next;
+          if(playing===0 && recording && (!source || Math.abs(next-epoch-offset)>.04)){
+            releasePiano();
+            source=ctx.createBufferSource();
+            source.buffer=recording;
+            source.connect(piano);
+            epoch=next-offset;
+            source.start(next,offset);
+          }
           if (playing === 1) {
             var harmony = rag[bar % rag.length],
               tune = melody[bar % melody.length];
@@ -579,8 +619,11 @@ export const audio = {
               );
             next += 3.77 + (phrase % 3 === 2 ? 0.21 : 0);
           }
+          if(playing===0)offset+=next-barStart;
           if(playing===0 && ++phrase===(pieces[track].bars?.length??chords.length)){
             phrase=0;
+            offset=0;
+            source=null; // let the recorded room tail decay across the repeat
             reprise=--playsLeft>0;
             if(!reprise){
               next+=pieces[track].rest;
@@ -590,6 +633,7 @@ export const audio = {
                 cursor=0;
               }
               track=order[cursor];
+              loadPiano();
               playsLeft=Math.random()<.5?2:3;
             }
           }
