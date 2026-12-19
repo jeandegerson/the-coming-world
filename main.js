@@ -116,7 +116,6 @@ let f,
   pitch = 4 * degree,
   facing = 0,
   boom = 4.48,
-  room = 0,
   seat = null,
   blend = 0,
   startSeat,
@@ -698,25 +697,9 @@ function view(dt) {
        Math.abs(Math.sin((boat.yaw-yaw)/2))<.21)) {
     yaw=turn(yaw,boat.yaw,1-Math.exp(-dt*6));
   }
-  let { x, z } = pos,
-    inside = !!stair ||
-      T.lofts.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
-      homes.some(h=>Math.abs(x-h.x)<2.42 && Math.abs(z-h.z)<2.89) ||
-      (pos.y > 0.2 && x < -20 && x > -22.3 && z >= 10 && z < 25) ||
-      (x < -22 && x > -34.6 && z > 72 && z < 94) ||
-      [
-        [-6.4, 6],
-        [6.5, 14],
-        [14, 31],
-        [-14, -1],
-        [56, 77],
-        [-32, 112],
-      ].some(([a, b]) => Math.abs(x - a) < 2.44 && Math.abs(z - b) < 2.86);
-  room +=
-    Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
-  let r = smooth(room);
-  camera.fov = (62 + 6 * r) * degree;
-  let pivot = pos.add(V(0, (mounted ? 2.17 : 1.46) - 0.29 * r - 0.36 * blend, 0)),
+  const {x,z}=pos;
+  camera.fov=62*degree;
+  let pivot=pos.add(V(0,(mounted?2.17:1.46)-.36*blend,0)),
     back = V(
       -Math.sin(yaw) * Math.cos(pitch),
       Math.sin(pitch),
@@ -725,7 +708,7 @@ function view(dt) {
   if(sleeping) pivot=pos.add(V(0,.89,0));
   const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
   if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
-  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - .94 * r : 4.48 - 1.78 * r;
+  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 : 4.48;
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
     if (p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15) {
@@ -739,10 +722,7 @@ function view(dt) {
   const close=1-smooth(Math.min(1,arm/(mounted?3.65:2.68)));
   // Raise the eye as the arm shortens, retaining third person in narrow lanes.
   const target=pivot.add(V(0,-close*(mounted?.69:.49),0));
-  // Stay below the next floor when backing up to an indoor wall.
-  const house=T.lofts.find(h=>Math.abs(x-h.x)<2.25&&Math.abs(z-h.z)<2.74);
-  const ceiling=house?(pos.y<.12?1.96:pos.y+1.98):inside&&!stair?pos.y+2.36:Infinity;
-  const lift=Math.min(close*(mounted?3.14:2.17),ceiling-target.y-back.y*arm);
+  const lift=close*(mounted?3.14:2.17);
   camera.position=target.add(back.scale(arm)).add(V(0,lift,0));
   const tilt=Math.atan2(back.y*arm+lift,Math.max(.001,Math.cos(pitch)*arm));
   camera.rotation=V(tilt-(1.6*degree*arm)/4.48,yaw,0);

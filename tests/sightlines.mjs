@@ -32,7 +32,7 @@ assert(amount(scene.getMeshByName("Behind player"))>.97);
 console.log("Wall and upper floor fades passed");
 
 // A closed facade must never disappear on approach, even if the camera
-// would otherwise sit inside the room. The same wall stays opaque from within.
+// would otherwise sit inside the room. Only an obstructing wall fades from within.
 const finish=R.building([14,31,2.25,2.74]);
 R.Block("Bakery facade",v(11.75,1.1,31),v(.22,2.2,5.7),stone,true);
 finish();
@@ -40,7 +40,13 @@ R.bake();
 const facade=scene.getMeshByName("Bakery facade");
 camera.position.set(10,1.5,31);
 for(let i=0;i<28;i++)shade(i,v(13,0,31),1,.033);
+assert(amount(facade)>.97);
+camera.position.set(16.48,1.46,31);
+for(let i=0;i<42;i++)shade(i,v(12,0,31),1,.033);
 assert.equal(amount(facade),0);
+camera.position.set(8.52,1.46,31);
+for(let i=0;i<28;i++)shade(i,v(13,0,31),1,.033);
+assert(amount(facade)>.97);
 shade(30,v(11.36,0,31),1,.033);
 assert.equal(amount(facade),0);
 for(const eye of [v(11.36,1.7,35),v(15,1.7,31),v(7,1.7,31)]){
@@ -58,8 +64,7 @@ for(const p of [v(11.36,0,31),v(16.65,0,31),v(14,0,27.85),v(14,0,34.15)]){
 for(let i=0;i<360;i++){
   const dir=v(Math.cos(i*Math.PI/180),0,Math.sin(i*Math.PI/180));
   const p=v(12.15,0,31);
-  const eye=p.add(dir.scale(R.exteriorLimit(p,dir,3)));
-  assert(Math.abs(eye.x-14)<2.02&&Math.abs(eye.z-31)<2.51);
+  assert.equal(R.exteriorLimit(p,dir,4.48),4.48);
 }
 console.log("Exterior opacity, camera orbits and doorway exit passed");
 

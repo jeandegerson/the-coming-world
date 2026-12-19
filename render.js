@@ -291,20 +291,14 @@ export function building(...rects){
   };
 }
 
-// Clip the camera arm against other buildings, including when the entire
-// building lies between the character and the proposed camera position.
+// Only street views need a perimeter stop. Indoors the lens can orbit
+// outside the room, even across the narrow gap between adjacent houses.
+function indoors(pos){
+  return buildings.some(b=>b.contains(pos));
+}
 export function exteriorLimit(pos,back,limit){
+  if(indoors(pos))return limit;
   for(const b of buildings){
-    if(b.contains(pos)){
-      // Keep the lens on the occupied side of the perimeter.
-      for(const [x,z,w,d] of b.rects){
-        if(Math.abs(pos.x-x)>=w||Math.abs(pos.z-z)>=d)continue;
-        if(Math.abs(back.x)>.00001)limit=Math.min(limit,Math.max(0,w-.24-(pos.x-x)*Math.sign(back.x))/Math.abs(back.x));
-        if(Math.abs(back.z)>.00001)limit=Math.min(limit,Math.max(0,d-.24-(pos.z-z)*Math.sign(back.z))/Math.abs(back.z));
-        break;
-      }
-      continue;
-    }
     for(const [x,z,w,d] of b.rects){
       const u=x-pos.x,v=z-pos.z;
       if(Math.abs(u)>w+limit+.26||Math.abs(v)>d+limit+.26)continue;
@@ -366,7 +360,7 @@ function coverage(eye,x,y,z,w,h,d,round){
 }
 let pass=0;
 function reveal(pos,eye,height,dt){
-  for(const b of buildings)b.inside=b.contains(pos);
+  const inside=indoors(pos);
   const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
   const span=height>1.5?.43:.29, length=Math.hypot(dx,dz)||1;
   hits.length=0;
@@ -382,7 +376,7 @@ function reveal(pos,eye,height,dt){
       const list=streets.get(i*4096+j);
       if(!list)continue;
       for(const part of list){
-        if(part.tick===tick || (part.owner&&!part.owner.inside))continue;
+        if(part.tick===tick || (part.owner&&!inside))continue;
         part.tick=tick;
         const {mid,h,parent}=part;
         let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
@@ -420,7 +414,7 @@ function reveal(pos,eye,height,dt){
   for(const part of fading){
     const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
     let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?10:6)));
-    if(part.owner&&!part.owner.inside)f=0;
+    if(part.owner&&!inside)f=0;
     if(Math.abs(goal-f)<.003)f=goal;
     if(f===old){if(!f)fading.delete(part);continue;}
     if(!b.mask){
@@ -490,8 +484,7 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
-    const shell=o.owner&&(parent||/wall|pier|facade|plaster|gable|roof|lime wash|surround|door|window|lintel|shutter|enclosure|west range|spire|infill/i.test(name));
-    const candidate=!shell && (!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
+    const candidate=(!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
     const low=candidate?V(Infinity,Infinity,Infinity):null,high=candidate?V(-Infinity,-Infinity,-Infinity):null;
     if(trunk)root.group={start:base,fade:0};
     if (solid && !action?.sku)
