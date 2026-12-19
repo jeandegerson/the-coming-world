@@ -458,7 +458,7 @@ canvas.onpointermove = (e) => {
     if(boat.mine) lookUntil=performance.now()+1450;
     yaw += (e.clientX - a.u) * 0.004;
     pitch = Math.max(
-      (stair?-65:-22) * degree,
+      (boat.mine?-9:stair?-65:-22) * degree,
       Math.min((stair?66:42) * degree, pitch + (e.clientY - a.v) * 0.004),
     );
   }
@@ -758,21 +758,20 @@ function view(dt) {
   }
   const {x,z}=pos;
   camera.fov=62*degree;
-  let under=0;
-  if(boat.mine)for(const bridge of T.crossings)
-    under=Math.max(under,smooth((15-Math.abs(bridge.z-z))/7));
-  const tilt=pitch-under*Math.max(0,pitch-.14);
-  const range=sleeping?2.35:boat.mine?6.2-2.5*under:mounted?5.85:seat?3.5:4.48;
-  const height=sleeping?.89:mounted?2.17:1.46-.36*smooth(blend)-.19*under;
+  // Keep the sailing orbit fixed through both bridges. Scenery fades
+  // independently. The -9 degree input limit clears even the rising river.
+  const tilt=pitch;
+  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:seat?3.5:4.48;
+  const height=sleeping?.89:mounted?2.17:1.46-.36*smooth(blend);
   const ease=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-ease)+range*ease;
   followHeight=(followHeight??height)*(1-ease)+height*ease;
   const pivot=(rising?f.root.position:pos).add(V(0,followHeight,0));
   const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
   let desired=followRange;
-  for (let d = 0.06; d <= desired; d += 0.08) {
+  for (let d = 0.06; !boat.mine && d <= desired; d += 0.08) {
     const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
-    if (pivot.y+back.y*d < (boat.mine ? T.waterLevel(pz) : T.floorHeight(px,pz)) + 0.15) {
+    if (pivot.y+back.y*d < T.floorHeight(px,pz) + 0.15) {
       desired = Math.max(0, d - 0.12);
       break;
     }
