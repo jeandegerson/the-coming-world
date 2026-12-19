@@ -94,7 +94,7 @@ function textures(scene) {
   return tex;
 }
 let scene,
-  mat,
+  mat, canopy, veil,
   pending = [];
 export const solids = [],
   targets = [];
@@ -277,7 +277,22 @@ export function lightPixels(){
   }
   return pixels;
 }
+// Two passes share tree geometry. Only nearby cells need the blended pass.
+const veils=new Map();
+let active=[],cell;
+function nearbyTrees(pos){
+  const x=Math.floor(pos.x/26), z=Math.floor(pos.z/26), key=x+"/"+z;
+  if(cell===key)return;
+  cell=key;
+  for(const mesh of active)mesh.setEnabled(false);
+  active=[];
+  for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
+    const mesh=veils.get("trees/"+i+"/"+j);
+    if(mesh){mesh.setEnabled(true);active.push(mesh);}
+  }
+}
 export function bake() {
+  let root=null;
   const before=lamps.length;
   let groups = new Map();
   for (let o of pending) {
@@ -285,7 +300,13 @@ export function bake() {
     if(name==="Forest trunk")forestCells.add(roofKey(p.x,p.z));
     if(!parent)addRoof(name,p,s,o.rotation);
     if(m.Glow && !parent)registerLamp(name,p);
-    let key = action
+    // Tree builders emit the trunk first, followed by its branches and fruit.
+    const trunk=/^(Forest trunk|Coppice trunk|Ash trunk|Pear trunk|Orchard trunk|Pine trunk|Fir trunk|Spruce bole|Scots pine)$/.test(name);
+    if(trunk)root=o;
+    else if(!/^(Forest crown|Silver fir|Beech|Fir|Fir branches|River fir|Woodland spruce|Bough|Ash canopy|Pear crown|Hanging pear)$/.test(name)
+      && !(name==="Juniper" && root && /^(Orchard|Ash) trunk$/.test(root.name) && p.y>root.position.y))root=null;
+    const tree=!!root, anchor=root?.position;
+    let key = tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
       ? o
       : parent ||
         (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
@@ -309,6 +330,7 @@ export function bake() {
         uvs: [],
         colors: [],
         uvs2: [],
+        roots: [],
         parent,
         o,
       });
@@ -316,7 +338,6 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
-    const tree=!!o.grove || /trunk|bole|^Fir$|Fir branches|Bough|Juniper|Woodland spruce|Silver fir|Beech|Pear crown|Ash canopy|River fir|Underwood/i.test(name);
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
@@ -327,7 +348,8 @@ export function bake() {
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
       g.normals.push(v.x, v.y, v.z);
-      g.colors.push(...m.color, tree ? -1 : (m.Glow || 0));
+      g.colors.push(...m.color, m.Glow || 0);
+      if(tree)g.roots.push(anchor.x,anchor.z);
       g.uvs2.push(m.WorldScale || 0, m.River ? -1 : m.layer);
       g.uvs.push(
         data.uvs?.[(i / 3) * 2] || 0,
@@ -340,8 +362,17 @@ export function bake() {
       data = new D();
     for (let k of ["positions", "indices", "normals", "uvs", "uvs2", "colors"])
       data[k] = g[k];
+    if(g.roots.length)data.uvs3=g.roots;
     data.applyToMesh(mesh);
-    mesh.material = mat;
+    mesh.material = g.roots.length?canopy:mat;
+    if(g.roots.length){
+      const transparent=mesh.clone("Foreground trees",null,true);
+      transparent.material=veil;
+      transparent.isPickable=false;
+      transparent.freezeWorldMatrix();
+      transparent.setEnabled(false);
+      veils.set(key,transparent);
+    }
     mesh.parent = g.parent;
     mesh.isPickable = !!g.o.action;
     if (g.o.action) {
@@ -361,7 +392,7 @@ export function bake() {
     else{
       lightMap=B.RawTexture.CreateRGBATexture(pixels,512,512,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
       lightMap.wrapU=lightMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-      mat.setTexture("lightMap",lightMap);
+      for(const material of [mat,canopy,veil])material.setTexture("lightMap",lightMap);
     }
   }
   pending = [];
@@ -370,19 +401,26 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=null;
-  mat = new B.ShaderMaterial(
+  veils.clear();cell=null;active=[];
+  const makeMaterial=(trees,blend)=>new B.ShaderMaterial(
     "Town dusk",
     scene,
     { vertexSource: vertex, fragmentSource: fragment },
     {
-      attributes: ["position", "normal", "uv", "uv2", "color"],
+      attributes: ["position", "normal", "uv", "uv2", "color",...(trees?["uv3"]:[])],
+      defines: blend?["#define TREES","#define VEIL"]:trees?["#define TREES"]:[],
+      needAlphaBlending:!!blend,
       uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
       samplers: ["grain","lightMap"],
     },
   );
-  mat.backFaceCulling = false;
+  mat=makeMaterial(false,false);
+  canopy=makeMaterial(true,false);
+  veil=makeMaterial(true,true);
+  veil.disableDepthWrite=true;
   const grain=textures(scene);
-  mat.setTexture("grain",grain);
+  const materials=[mat,canopy,veil];
+  for(const material of materials){material.backFaceCulling=false;material.setTexture("grain",grain);}
   const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:44,diameter:2},scene);
   paintSky(sky);
   sky.isPickable=false;
@@ -395,17 +433,40 @@ export function renderer(s) {
   const rain=drizzle(scene);
   return (time, pos) =>{
     rain(time,pos,scene.activeCamera.position);
-    return mat
+    nearbyTrees(pos);
+    for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
       .setFloat("clock", time);
+    return mat;
   };
 }
 const vertex = `precision highp float;
 attribute vec3 position,normal;attribute vec2 uv,uv2;attribute vec4 color;
 uniform mat4 world,worldViewProjection;
 varying vec4 tint,coords;varying vec3 P,N;
-void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);}`;
+#ifdef TREES
+attribute vec2 uv3;
+uniform vec3 walker,eye;
+#endif
+void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);
+#ifdef TREES
+ // All parts use the same trunk position, including offset boughs.
+ vec2 back=eye.xz-walker.xz, offset=uv3-walker.xz;
+ float reach=max(length(back),.001);
+ vec2 dir=back/reach;
+ float along=dot(offset,dir);
+ float side=abs(dot(offset,vec2(-dir.y,dir.x)));
+ float fade=smoothstep(0.,.45,along)*smoothstep(0.,.55,reach-along)
+            *(1.-smoothstep(1.15,2.35,side));
+#ifdef VEIL
+ if(fade<=.001)gl_Position=vec4(2.,2.,2.,1.);
+ tint.a=-mix(1.,.12,fade);
+#else
+ if(fade>.001)gl_Position=vec4(2.,2.,2.,1.);
+#endif
+#endif
+}`;
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
 uniform sampler2D lightMap;
@@ -415,18 +476,6 @@ vec3 sampleTint(vec2 uv){
  return tint.rgb*(l<.5?1.:l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
 void main(){
  vec3 normal=normalize(N),axis=abs(normal);float scale=coords.z,glow=max(0.,tint.a);
- // Negative alpha marks foliage and trunks within the existing opaque batches.
- if(tint.a<-.5){
-   vec3 ray=walker+vec3(0.,1.35,0.)-eye;
-   float len2=dot(ray,ray);
-   float t=dot(P-eye,ray)/max(len2,.001);
-   if(len2>1. && t>=0. && t<1.){
-     float radius=mix(.82,1.72,t);
-     float edge=length(P-eye-t*ray)/radius;
-     float grainMask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
-     if(edge<.76 || smoothstep(.76,1.22,edge)<grainMask)discard;
-   }
- }
  vec2 uv=scale>0.?(axis.y>max(axis.x,axis.z)?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
  vec3 color=sampleTint(uv);
 if(scale>0.) {
@@ -494,7 +543,7 @@ if(coords.w<0.){
 }
 result+=warmth*vec3(.16,.072,.023)*step(coords.w,-.1);
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
-gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),1.);}`;
+gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),tint.a<0.?-tint.a:1.);}`;
 // Paint the sky once, then let the rasterizer interpolate the palette.
 function paintSky(sky){
   const points=sky.getVerticesData("position"),colors=[];
