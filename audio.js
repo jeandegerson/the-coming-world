@@ -522,10 +522,11 @@ export const audio = {
       scene.inn.gain.setTargetAtTime(place === 1 ? 0.5 : 0, now, 0.55);
 
     }
-    if (Math.abs(scene.flow - flow) > 0.025) {
-      scene.flow = flow;
+    const riverLevel=flow*(place===0?.029:.008)*(.36+.64*exposure);
+    if (scene.riverLevel==null || Math.abs(scene.riverLevel-riverLevel)>.0005 || (!riverLevel && scene.riverLevel)) {
+      scene.riverLevel=riverLevel;
       scene.river.gain.setTargetAtTime(
-        (place === 0 ? 0.029 : 0.008) * flow,
+        riverLevel,
         now,
         0.65,
       );

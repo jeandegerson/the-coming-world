@@ -76,7 +76,12 @@ export async function connect(current, callbacks) {
         peer = { samples: [] };
         world.peers.set(p.id, peer);
       }
-      if (peer.samples.at(-1)?.t >= p.t) return;
+      const previous=peer.samples.at(-1);
+      if(previous?.t>=p.t)return;
+      if(previous && (p.t-previous.t>3200 || Math.hypot(p.x-previous.x,p.z-previous.z)>4)){
+        peer.samples.length=0;
+        peer.rejoined=true;
+      }
       if (!Object.hasOwn(finds,p.item?.sku) && !["log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
@@ -133,6 +138,7 @@ export async function connect(current, callbacks) {
       world.online = status === "SUBSCRIBED";
       events.status(world.online ? "" : "Reconnecting…");
       if (world.online) {
+        lastPose=null;
         channel.track({ id: world.state.id });
         request("read");
         lastSend = 0;
@@ -143,7 +149,7 @@ export async function connect(current, callbacks) {
   }, 30000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) checkpoint();
-    else request("read");
+    else {lastPose=null;lastSend=0;request("read");}
   });
   window.addEventListener("online", () => request("read"));
 }
@@ -176,7 +182,7 @@ export async function say(text) {
   const result = await channel.send(
     { type: "broadcast", event: "say", payload: { id, text } },
     { timeout: 4500 },
-  );
+  ).catch(()=> "error");
   if (result !== "ok") return false;
   events.speech(world.state.id, text);
   return true;
@@ -199,7 +205,7 @@ async function rpc(op, target = "") {
   if (error) throw error;
   if (Date.now() - before < 3000)
     world.offset = data.now - (Date.now() + before) / 2;
-  if (!world.state || op !== "read") lastSave = a;
+  if (op==="save") lastSave=a;
   if(op==="save"){
     try{
       const key="tcw.stair."+data.id;
@@ -214,19 +220,30 @@ async function rpc(op, target = "") {
     if (["cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
+// Keep one unsent checkpoint and one pending refresh. Always capture the
+// latest pose when execution starts. Never merge inventory or trade actions.
+const pending=new Map();
 export function request(op, target) {
   if (world.preview) {
     events.note("Offline preview · trading needs a connection");
     return Promise.resolve();
   }
+  const merge=op==="save" || op==="read";
+  if(merge && pending.get(op)===queue)return queue;
   queue = queue
-    .then(async () => {await rpc(op, target);return true;})
+    .then(async () => {
+      if(merge && pending.get(op)===result)pending.delete(op);
+      await rpc(op,target);
+      return true;
+    })
     .catch(async (e) => {
       if(!/Hold a log first|Hold suitable food first|Equip a fishing rod/i.test(e.message))
         events.note(e.message?.slice(0, 72) || "Connection interrupted");
       if (op !== "read") await rpc("read").catch(() => {});
     });
-  return queue;
+  const result=queue;
+  if(merge)pending.set(op,result);
+  return result;
 }
 function checkpoint() {
   let p = pose();
@@ -245,7 +262,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >
@@ -269,7 +286,9 @@ export function interpolate(samples, now) {
     b = samples[1] || a,
     dt = Math.max(1, b.t - a.t);
   let f = Math.min(1 + Math.min(110 / dt, 1), Math.max(0, (t - a.t) / dt));
-  if (dt > 450 || b.seat || a.seat) f = Math.min(1, f);
+  if (dt > 450 || b.seat || a.seat || b.mount!==a.mount || b.aboard!==a.aboard) f = Math.min(1, f);
+  // The first move after an idle heartbeat must not crawl over the idle interval.
+  if(dt>450)f=Math.min(1,Math.max(0,1+(t-b.t)/120));
   const d = b.yaw - a.yaw;
   return {
     ...b,

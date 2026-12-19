@@ -42,10 +42,15 @@ export function actors(dt, now) {
     let f = peer.f,
       r = f.root;
     let prev = r.position;
-    r.position = Vec.Lerp(prev, v, 1 - Math.exp(-dt * 19));
+    // Rejoin at the confirmed location after a long gap or a teleport.
+    const reset=peer.rejoined || Vec.DistanceSquared(prev,v)>16;
+    r.position = reset?v:Vec.Lerp(prev,v,1-Math.exp(-dt*19));
+    peer.rejoined=false;
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
-    T.Animate(f, p.aboard ? 0 : clamp(Vec.Distance(prev, r.position) / dt / 2.25));
-    if (p.seat) T.PoseSeated(f, p.seat);
+    T.Animate(f, reset||p.aboard ? 0 : clamp(Vec.Distance(prev,r.position)/dt/2.25));
+    if(p.seat)peer.seatHeight=p.seat;
+    peer.sitting=reset?+!!p.seat:clamp((peer.sitting||0)+(p.seat?1:-1)*dt*2.2);
+    if(peer.sitting&&!p.aboard&&!p.mount)T.PoseSeated(f,peer.seatHeight,smooth(peer.sitting));
     peer.afloat=p.aboard?p:null;
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);

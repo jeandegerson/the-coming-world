@@ -523,3 +523,15 @@ for(const [x,y,z] of [[-.96,1.44,87.31],[-25,.51,80.62],[4,1.85,60],[-113,.32,18
 }
 assert.equal(spill(113,0,149),0);
 console.log("Altar candles, hearth, lantern, kiln and unlit tarn passed");
+
+const sitter=A.traveler("a0f10000");
+for(const h of new Set(T.seats.map(s=>s.height))){
+  for(let j=0;j<=40;j++){
+    T.PoseSeated(sitter,h,A.smooth(j/40));
+    for(const foot of sitter.boots){
+      const p=B.Vector3.TransformCoordinates(R.V(0,-.072,0),foot.computeWorldMatrix(true));
+      assert(Math.abs(p.y)<.001,"Sole height at seat "+h+": "+p.y);
+    }
+  }
+}
+console.log("Boot contact through all seat heights passed");

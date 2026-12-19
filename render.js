@@ -226,10 +226,13 @@ function drizzle(scene){
   mesh.alpha=.135;
   const data=new Float32Array(drops.length*6);
   const wrap=(a,c,n)=>a+n*Math.round((c-a)/n);
+  let lastRain=-1;
   return (time,pos,eye)=>{
     const dry=sheltered(pos.x,pos.y+.5,pos.z)||sheltered(eye.x,eye.y,eye.z);
-    mesh.setEnabled(!dry);
-    if(dry)return;
+    if(mesh.isEnabled()===dry)mesh.setEnabled(!dry);
+    if(dry){lastRain=-1;return;}
+    if(time>=lastRain && time-lastRain<.031)return;
+    lastRain=time;
     let i=0;
     for(const drop of drops){
       const x=wrap(drop[0],eye.x,18),z=wrap(drop[2],eye.z,18);
@@ -631,9 +634,10 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
                     color = mix(color, weather,.24);
                     color *= mix(vec3(.68,.63,.59),vec3(1.16,1.04,.94),smoothstep(.17,.52,value));
                 }
-                if(P.y < .09){
+                // Contact shadow follows elevated ground and cannot stain walls.
+                if(axis.y>.68 && abs(P.y-walker.y)<.3){
                     vec2 foot=(P.xz-walker.xz)*vec2(1.55,1.2);
-                    color*=.38+.62*smoothstep(0.,.9,dot(foot,foot));
+                    color*=1.-.53*(1.-smoothstep(0.,.9,dot(foot,foot)))*(1.-smoothstep(.09,.3,abs(P.y-walker.y)));
                 }
                 if (scale < .2)
                 {

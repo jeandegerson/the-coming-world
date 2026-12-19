@@ -45,13 +45,17 @@ camera.maxZ = 170;
 camera.inputs.clear();
 const touchDisplay = matchMedia("(pointer: coarse)").matches;
 if (touchDisplay) engine.maxFPS = 60;
-let resolution = Math.min(
+const pixelLimit = () => Math.min(
   devicePixelRatio,
   touchDisplay ? 1.35 : 1.55,
-  Math.sqrt((touchDisplay ? 1250000 : 1800000) / (innerWidth * innerHeight)),
+  Math.sqrt((touchDisplay ? 1250000 : 1800000) / Math.max(1,innerWidth * innerHeight)),
 );
+let ceiling=pixelLimit(),resolution=ceiling;
 function resize() {
-  engine.setHardwareScalingLevel(1 / resolution);
+  ceiling=pixelLimit();
+  resolution=Math.min(resolution,ceiling);
+  if(Math.abs(engine.getHardwareScalingLevel()-1/resolution)>.0001)
+    engine.setHardwareScalingLevel(1 / resolution);
   engine.resize();
 }
 resize();
@@ -118,7 +122,7 @@ let f,
   boom = 4.48,
   seat = null,
   blend = 0,
-  startSeat,
+  startSeat, rising,
   dist = 0;
 let passage=null;
 const pose = () => ({
@@ -140,6 +144,15 @@ const drops = new Map();
 let mounted=null, landing=null, reeling=false;
 let sleeping=null;
 let listenAfter=0;
+function voiceDistance(point,distance){
+  if(!point||!pos||distance>=9)return distance;
+  const blocked=obstructed(pos.add(V(0,1.35,0)),point.add(V(0,1.35,0)),{});
+  return blocked?9-(9-distance)*.55:distance;
+}
+function nearbyVoice(w){
+  const p=w.f.root.position;
+  return voiceDistance(p,B.Vector3.Distance(p,pos));
+}
 function voices(sale=false){
   const now=performance.now();
   if(!sale && now<listenAfter) return;
@@ -148,7 +161,7 @@ function voices(sale=false){
     B.Vector3.DistanceSquared(w.f.root.position,pos)<(sale?25:81));
   if(sale){
     const w=nearby.find(w=>w.onSite && [0,2,3,4,17].includes(w.i));
-    if(w) audio.murmur(w.i,B.Vector3.Distance(w.f.root.position,pos));
+    if(w) audio.murmur(w.i,nearbyVoice(w));
     return;
   }
   for(const w of nearby){
@@ -156,8 +169,8 @@ function voices(sale=false){
     const other=nearby.find(v=>v!==w && v.onSite && !v.moving && v.action!=="At prayer" &&
       B.Vector3.DistanceSquared(v.f.root.position,w.f.root.position)<10.56);
     if(!other) continue;
-    audio.murmur(w.i,B.Vector3.Distance(w.f.root.position,pos));
-    audio.murmur(other.i,B.Vector3.Distance(other.f.root.position,pos),1.28+Math.random()*.5);
+    audio.murmur(w.i,nearbyVoice(w));
+    audio.murmur(other.i,nearbyVoice(other),1.28+Math.random()*.5);
     listenAfter=now+12000+Math.random()*18000;
     break;
   }
@@ -169,7 +182,7 @@ function inventory(s) {
   const wasAboard=boat.mine, wasSleeping=sleeping;
   syncBoat(s);
   if(s.ferry?.passenger===s.id && s.ferry.departed+9000>world.now() && !passage){
-    passage={x:s.x};seat=null;blend=0;releaseInput();choose(null);
+    passage={x:s.x};rising=null;seat=null;blend=0;releaseInput();choose(null);
   }
   sleeping=homes.find(h=>h.id===s.sleeping);
   if((wasAboard && !boat.mine) || (wasSleeping && !sleeping)){
@@ -207,8 +220,9 @@ let lastPatch;
 function refreshDrops(s){
   lastPatch=pos.clone();
   const visible=s.floor.concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
+  const ids=new Set(visible.map(i=>i.id));
   for (let [id, root] of drops)
-    if (!visible.some((i) => i.id === id)) {
+    if (!ids.has(id)) {
       root.dispose();
       drops.delete(id);
     }
@@ -259,6 +273,16 @@ function restoreHorseSpace(s){
        free(B.Vector3.Lerp(q,p,.8))){pos=p;return;}
   }
 }
+// If a passer-by overlaps us, permit only steps that increase separation.
+function blockedByPerson(p,walking){
+  const blocks=q=>{
+    const d=B.Vector3.DistanceSquared(p,q);
+    return d<.27 && (!walking || d<=B.Vector3.DistanceSquared(pos,q));
+  };
+  for(const r of T.people)if(blocks(r.position))return true;
+  for(const peer of world.peers.values())if(peer.f && blocks(peer.f.root.position))return true;
+  return false;
+}
 function free(p, walking = false, riding = mounted) {
   if(T.towerBase(p.x,p.z)){
     if(!walking || riding || activity.leading)return false;
@@ -282,10 +306,7 @@ function free(p, walking = false, riding = mounted) {
     !horses.some(h=>h.name!==mounted && h.name!==activity.leading &&
       B.Vector3.DistanceSquared(p,h.root.position)<(riding ? 1.25 : .49) &&
       (!walking || B.Vector3.DistanceSquared(p,h.root.position)<=B.Vector3.DistanceSquared(pos,h.root.position))) &&
-    !T.people.some((r) => B.Vector3.DistanceSquared(p, r.position) < 0.27) &&
-    ![...world.peers.values()].some(
-      (q) => q.f && B.Vector3.DistanceSquared(p, q.f.root.position) < 0.27,
-    )
+    !blockedByPerson(p,walking)
   );
 }
 activity.leadPos=()=>{
@@ -316,6 +337,7 @@ activity.stepDown=(ok)=>{
 };
 function stand() {
   if (!seat) return;
+  const from=pos.clone();
   if (startSeat && free(startSeat)) pos = startSeat;
   else
     for (let i = 0; i < 32; i++) {
@@ -326,6 +348,7 @@ function stand() {
         break;
       }
     }
+  rising={from,height:seat.height,weight:smooth(blend),time:0};
   seat = null;
   blend = 0;
   draw();
@@ -334,7 +357,9 @@ ui({
   currentSeat: () => seat,
   stand,
   sit: (a) => {
-    if (B.Vector3.Distance(a.position, pos) > 3.6) return note("Move closer");
+    if (B.Vector3.Distance(a.position, pos) > 3.6 ||
+        obstructed(pos.add(V(0,1.15,0)),a.position.add(V(0,1.15,0)),a))
+      return note("Move closer");
     if (
       [...world.peers.values()].some(
         (q) =>
@@ -344,6 +369,7 @@ ui({
     )
       return note("Seat occupied");
     stand();
+    rising=null;
     startSeat = pos.clone();
     seat = a;
     blend = 0;
@@ -630,6 +656,7 @@ function walk(dt) {
   if (!$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
+  if(boat.mine || sleeping || mounted || passage)rising=null;
   if(boat.mine || sleeping) {
     if(boat.helm) row(x,z,dt);
     T.Animate(f,0);
@@ -643,6 +670,7 @@ function walk(dt) {
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
   if (len > 0.09 && seat) stand();
   if (seat) {
+    if(f.stroking)T.Animate(f,0);
     blend = Math.min(1, blend + dt * 1.9);
     pos = B.Vector3.Lerp(startSeat, seat.position, smooth(blend));
     facing = turn(facing, seat.heading * degree, dt * 10);
@@ -676,15 +704,16 @@ function walk(dt) {
     if (len <= 0.09) keys.moving = false;
     let delta = B.Vector3.Distance(pos, before);
     dist += delta;
-    if (dist > 0.78) {
-      dist -= 0.78;
+    const stepLength=mounted?.78:Math.PI*2.25/9.5;
+    if (dist > stepLength) {
+      dist -= stepLength;
       let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(
-        (b) => b.p.y + b.h.y <= 0.22 && hits(pos, b, 0),
+        (b) => Math.abs(b.p.y+b.h.y-pos.y)<.22 && hits(pos, b, 0),
       );
       if(mounted)audio.cue("hoof");
       else audio.VillageFootstep(
         (pos.y > 0 && pos.x < -20 && pos.x > -22.3 && pos.z < 25) ||
-          ground?.name === "Floorboard"
+          /Floorboard|Loft floor|Upper landing|Oak stair|Plank|Jetty|Timber deck/i.test(ground?.name)
           ? 2
           : !ground || ground.name === "Ground"
             ? 1
@@ -708,8 +737,18 @@ function walk(dt) {
   if(f.casting) facing=Math.atan2(target.x-pos.x,target.z-pos.z);
   facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   f.root.position = pos;
+  if(rising){
+    rising.time+=dt;
+    const t=rising.time/.46;
+    if(t>=1)rising=null;
+    else {
+      f.root.position=B.Vector3.Lerp(rising.from,pos,smooth(t));
+      T.PoseSeated(f,rising.height,rising.weight*(1-smooth(t)));
+    }
+  }
   f.root.rotation.y = facing;
 }
+let followHeight,followRange;
 function view(dt) {
   if(boat.mine && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
@@ -719,19 +758,21 @@ function view(dt) {
   }
   const {x,z}=pos;
   camera.fov=62*degree;
-  let pivot=pos.add(V(0,(mounted?2.17:1.46)-.36*blend,0)),
-    back = V(
-      -Math.sin(yaw) * Math.cos(pitch),
-      Math.sin(pitch),
-      -Math.cos(yaw) * Math.cos(pitch),
-    );
-  if(sleeping) pivot=pos.add(V(0,.89,0));
-  const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
-  if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
-  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 : 4.48;
+  let under=0;
+  if(boat.mine)for(const bridge of T.crossings)
+    under=Math.max(under,smooth((15-Math.abs(bridge.z-z))/7));
+  const tilt=pitch-under*Math.max(0,pitch-.14);
+  const range=sleeping?2.35:boat.mine?6.2-2.5*under:mounted?5.85:seat?3.5:4.48;
+  const height=sleeping?.89:mounted?2.17:1.46-.36*smooth(blend)-.19*under;
+  const ease=1-Math.exp(-9*dt);
+  followRange=(followRange??range)*(1-ease)+range*ease;
+  followHeight=(followHeight??height)*(1-ease)+height*ease;
+  const pivot=(rising?f.root.position:pos).add(V(0,followHeight,0));
+  const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
+  let desired=followRange;
   for (let d = 0.06; d <= desired; d += 0.08) {
-    let p = pivot.add(back.scale(d));
-    if (p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15) {
+    const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
+    if (pivot.y+back.y*d < (boat.mine ? T.waterLevel(pz) : T.floorHeight(px,pz)) + 0.15) {
       desired = Math.max(0, d - 0.12);
       break;
     }
@@ -739,7 +780,7 @@ function view(dt) {
   boom = Math.min(desired, boom + dt * 6);
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
   camera.position=pivot.add(back.scale(boom));
-  camera.rotation=V((under?Math.min(.14,pitch):pitch)-(1.6*degree*boom)/4.48,yaw,0);
+  camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
   const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
@@ -769,8 +810,7 @@ window.addEventListener("item-animation-error", () =>
   note("Item animation paused. Stow the item to reset it."),
 );
 // Lower only the 3D buffer under sustained load. Keep the interface sharp.
-const mobile = matchMedia("(pointer: coarse)").matches,
-  ceiling = resolution;
+const mobile = touchDisplay;
 let frameTime = 0,
   count = 0;
 function tune() {
@@ -803,7 +843,7 @@ engine.onContextRestoredObservable.add(() => {
   $("recovery").hidden = true;
 });
 function playFrame() {
-  if (contextLost || failures >= 3) return;
+  if (document.hidden || contextLost || failures >= 3) return;
   try {
     frame();
     tune();
@@ -860,7 +900,8 @@ function frame() {
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   updateAnimals(now,dt,pos,sendAnimal,yaw,horses);
   view(dt);
-  shade((now % 3600000) / 1000, pos,mounted?1.55:sleeping?.62:seat?.8:1.04,dt);
+  const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
+  shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
   scene.render();
@@ -880,7 +921,7 @@ async function run() {
     await connect(pose, {
       inventory,
       note,
-      speech,
+      speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d)),
       bell: strike,
       fire:addLog,
       animal:(id,event,p)=>{

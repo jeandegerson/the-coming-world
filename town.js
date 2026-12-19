@@ -2072,7 +2072,7 @@ export function CreateFigure(label, wool, identity = 0) {
     wool,
     hands: [], boots: [],
     phase: 0,
-    stride: 0,
+    stride: 0, breath:Math.abs(portrait)*2.39,
   };
   let monk = label == "Sacristan" || label.endsWith("monk");
   const npc=label!=="Traveler", variant=Math.abs(portrait);
@@ -2379,7 +2379,7 @@ export function Animate(f, amount) {
     liftR = Math.max(0, swing);
   f.body.position = V(
     0.019 * swing,
-    0.86 - 0.061 * a * a + 0.003 * Math.sin(Time.time * 2),
+    0.86 - 0.061 * a * a,
     0,
   );
   f.body.rotation = rot(3 * f.stride, -a * 4, swing * 2);
@@ -2390,7 +2390,9 @@ export function Animate(f, amount) {
   if (f.riding) { f.leftElbow.rotation = rot(-16,0,0); f.riding=false; }
   f.leftArm.rotation = rot(-a * 21 + 4, 0, -6);
   f.rightArm.rotation = rot(a * 21 + 4, 0, 6);
-  f.cape.rotation = rot(7 * f.stride + 3 * b, 3 * a, -2 * swing);
+  const breath=Math.sin(Time.time*1.48+f.breath)*(1-f.stride);
+  f.leftArm.position.y=f.rightArm.position.y=.46+.004*breath;
+  f.cape.rotation = rot(7*f.stride+2*Math.sin(2*f.phase-.52)*f.stride+.52*breath,3*a,-2*swing);
 }
 function Chair(x, z, heading) {
   let seat = { position: V(x, 0, z), heading, height: 0.46 };
@@ -2426,11 +2428,16 @@ function Chair(x, z, heading) {
 export function PoseSeated(figure, seatHeight, blend = 1) {
   figure.stride = 0;
   figure.body.position = V(0, lerp(0.86, seatHeight + 0.16, blend), 0);
-  figure.body.rotation = rot(5, 0, 0);
-  figure.leftLeg.rotation = figure.rightLeg.rotation = rot(-84 * blend, 0, 0);
-  figure.leftKnee.rotation = figure.rightKnee.rotation = rot(87 * blend, 0, 0);
-  figure.leftArm.rotation = rot(-19 * blend, 0, -8);
-  figure.rightArm.rotation = rot(-19 * blend, 0, 8);
+  for(const ankle of figure.boots)ankle.rotation.x=0;
+  // Lean forward while shifting weight, then settle back on the bench.
+  figure.body.rotation = rot(5*blend+16*Math.sin(Math.PI*blend), 0, 0);
+  // Solve the thigh angle from the seat, leaving the shin upright.
+  const pitch=figure.body.rotation.x;
+  const knee=Math.acos(Math.min(1,Math.max(0,(figure.body.position.y-.06*Math.cos(pitch)-.436)/.364)));
+  figure.leftLeg.rotation = figure.rightLeg.rotation = V(-knee-pitch,0,0);
+  figure.leftKnee.rotation = figure.rightKnee.rotation = V(knee,0,0);
+  figure.leftArm.rotation = rot(-31 * blend, 0, -8+12*blend);
+  figure.rightArm.rotation = rot(-31 * blend, 0, 8-12*blend);
   figure.cape.rotation = V(0, 0, 0);
 }
 
