@@ -563,6 +563,7 @@ function pick(x, y) {
   )
     action = exact.pickedMesh.metadata;
   if(action?.door && pos.y>1.8)return;
+  if(action?.waymark)return note(action.waymark);
   choose(action);
 }
 function obstructed(from, to, a) {

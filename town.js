@@ -1,3 +1,4 @@
+import {buildMarches, marchHeight} from "./marches.js";
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
   V,
@@ -2006,6 +2007,7 @@ function SpawnResident(lane, phase, garment) {
 
 function Highlands() {
   Valley();
+  buildMarches({sheet,earth,timber,stone,iron,amber,RegisterSeat});
   Block("Gallery floor", V(-16, -0.09, 19), V(3, 0.18, 6), paving, true);
   for (let s = -1; s <= 1; s += 2) {
     Block(
@@ -2770,6 +2772,7 @@ const ascent = (z) => clamp((z - 92) / 38);
 export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
 const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
+  if(x>=64 && z>=224 && z<=1056)return marchHeight(x,z);
   if(x < -4){
     const rise=24*smoothStep((-x-70)/43)*smoothStep((z-68)/94);
     return valleyY(z)+countryHeight(x,z)+rise;
@@ -2792,6 +2795,7 @@ export function canExplore(p) {
   const bank = Math.abs(x - RiverCenter(z));
   return (
     (z >= -138 && z <= 226 && x >= -165 && x <= 165) ||
+    (z>226 && z<=942 && x>=68 && x<=165) ||
     (z > 100 && z <= 147 && x >= -70 && x <= 0) ||
     bank <= riverWidth(z) + 9 ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)
@@ -2853,8 +2857,9 @@ function Valley() {
         ),
       ];
       for (let side of [-1, 1]) {
+        const cut=side>0 && start>=224 && start<1056;
         const expanded=z>=-224 && z<=304;
-        if(expanded){
+        if(expanded && !cut){
           if(side<0)for(let col=-80;col>=-180;col-=4)row.unshift(V(col,terrain(col,z)-.08,z));
           else row.push(V(177,y-.08,z));
         }
@@ -2864,12 +2869,12 @@ function Valley() {
             edge + side * i * 20,
             terrain(edge,z) -
               0.08 +
-              (i === 0 ? 0 : i * (5 + noise(z * 0.027, i + side * 5) * 15)),
+              (i === 0 || (side>0 && (z===224 || z===1056)) ? 0 : i * (5 + noise(z * 0.027, i + side * 5) * 15)),
             z,
           ),
         );
         if (side < 0) row.unshift(...hills.reverse());
-        else row.push(...hills);
+        else if(!cut)row.push(...hills);
         if (z <= 1600) {
           const bx = x + side * w;
           banks[(side + 1) / 2].push([

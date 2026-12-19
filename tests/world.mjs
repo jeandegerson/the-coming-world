@@ -241,7 +241,7 @@ assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
 assert.equal(T.stock.length, 64);
 assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 28);
+assert.equal(T.seats.length, 31);
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 5);
@@ -535,3 +535,27 @@ for(const h of new Set(T.seats.map(s=>s.height))){
   }
 }
 console.log("Boot contact through all seat heights passed");
+
+const {trailX}=await import("../marches.js");
+const obstacles=R.solids.filter(b=>b.p.z>=165 && b.p.x>75);
+function checkClear(x,z,r,h){
+  const y=T.indoorHeight(x,z);
+  assert(T.canExplore({x,z}),"Out of bounds at "+[x,z]);
+  const hit=obstacles.find(b=>Math.abs(x-b.p.x)<b.h.x+r &&
+    Math.abs(z-b.p.z)<b.h.z+r && b.p.y+b.h.y>y+.24 && b.p.y-b.h.y<y+h);
+  assert(!hit,"Blocked by "+hit?.name+" at "+[x,z]);
+  return y;
+}
+let previous=0;
+for(let z=170;z<=940;z+=.25){
+  const x=z<184?114+(z-170)/7:z<202?116-(z-184)/2:z<224?107+5*(z-202)/22:trailX(z);
+  const y=checkClear(x,z,.5,2.72);
+  assert(Math.abs(y-previous)<.18);
+  previous=y;
+}
+for(const [x,z] of [[100,569],[101,616],[104,836.5]]){
+  for(let a=112;a>=x;a-=.2)checkClear(a,z-1,.257,1.68);
+  for(let b=z-1;b<=z+4;b+=.2)checkClear(x,b,.257,1.68);
+  assert(R.sheltered(x,T.floorHeight(x,z)+1,z+3));
+}
+console.log("Tarn to High Pass mounted clearance, inn, church and keep access passed");
