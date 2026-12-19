@@ -122,3 +122,44 @@ for(let i=0;i<6;i++){
  }
 }
 console.log("Six sampled piano tracks, solo entrances and synced string repeats passed");
+
+// Drive natural endings and a mid-piece exit through the real soundscape switch.
+const innStarts=[];
+globalThis.fetch=async path=>{
+ const data=readFileSync(new URL("../"+path,import.meta.url));
+ assert(data.length>400000);
+ return {ok:true,arrayBuffer:async()=>({path,duration:data.length/14000})};
+};
+ctx.createBufferSource=()=>({...node(),start(t,offset){
+ if(this.buffer.path)innStarts.push({node:this,t,offset,path:this.buffer.path});
+}});
+async function step(seconds){
+ ctx.currentTime+=seconds;
+ tick();
+ await new Promise(resolve=>setImmediate(resolve));
+}
+audioSwitch(1);
+function audioSwitch(mode){sampled.VillageSoundscape(mode,0,true)}
+await step(.11);await step(.11);
+assert.equal(innStarts.length,1);
+await step(5);
+audioSwitch(0);await step(.11);
+innStarts[0].node.onended();
+audioSwitch(1);await step(.11);await step(.11);
+assert.equal(innStarts[1].path,innStarts[0].path);
+assert(Math.abs(innStarts[1].offset-5)<.2);
+for(let i=1;i<7;i++){
+ const {node,t,offset}=innStarts[i];
+ ctx.currentTime=t+node.buffer.duration-offset;
+ node.onended();
+ await step(.1);await step(.1);
+ assert.equal(innStarts.length,i+1);
+ await step(7);
+ assert.notEqual(innStarts[i].path,innStarts[i+1].path);
+}
+for(const i of [1,4])assert.equal(new Set(innStarts.slice(i,i+3).map(s=>s.path)).size,3);
+audioSwitch(2);await step(.11);
+innStarts.at(-1).node.onended();
+await step(10);
+assert.equal(innStarts.length,8);
+console.log("Inn playlist, re-entry, pauses and church exit passed");

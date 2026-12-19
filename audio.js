@@ -96,8 +96,8 @@ export const pieces=[
   ]}
 ];
 // Shuffle complete performances. Keep the last piece away from the next opening.
-function shuffle(previous=[]){
-  const order=pieces.map((_,i)=>i);
+function shuffle(previous=[],pool=pieces){
+  const order=pool.map((_,i)=>i);
   for(let i=order.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [order[i],order[j]]=[order[j],order[i]];
@@ -108,6 +108,69 @@ function shuffle(previous=[]){
   }
   if(order.every((n,i)=>previous[i]===n))order.push(order.shift());
   return order;
+}
+// Each visit resumes the same performance. Only decode a rag while in the inn.
+const rags=["The Inn Rag","Last Orders","The Empty Chair"];
+function innPlayer(ctx,bus){
+  let order=shuffle([],rags), index=0, offset=0, after=0;
+  let pending,buffer,active,retry=0;
+  function advance(){
+    offset=0;
+    buffer=null;
+    after=ctx.currentTime+3+Math.random()*4;
+    if(++index===order.length){
+      order=shuffle(order,rags);
+      index=0;
+    }
+  }
+  async function load(){
+    const request=pending=new AbortController();
+    const timeout=setTimeout(()=>request.abort(),15000);
+    try{
+      const res=await fetch("./music/inn-"+order[index]+".mp3",{signal:request.signal});
+      if(!res.ok)throw Error("Inn recording unavailable");
+      const decoded=await ctx.decodeAudioData(await res.arrayBuffer());
+      if(request===pending)buffer=decoded;
+    }catch{
+      if(request===pending)retry=ctx.currentTime+30;
+    }finally{
+      clearTimeout(timeout);
+      if(request===pending)pending=null;
+    }
+  }
+  return {
+    leave(){
+      pending?.abort();
+      pending=null;
+      buffer=null;
+      if(!active)return;
+      const {node,gain,epoch}=active;
+      active=null;
+      offset=Math.max(0,ctx.currentTime-epoch);
+      gain.gain.setTargetAtTime(0,ctx.currentTime,.07);
+      node.stop(ctx.currentTime+.35);
+      if(offset>=node.buffer.duration-.35)advance();
+    },
+    tick(){
+      if(!ctx.decodeAudioData || retry>ctx.currentTime)return false;
+      if(active || pending)return true;
+      if(!buffer){load();return true}
+      if(ctx.currentTime<after)return true;
+      const node=ctx.createBufferSource(),gain=ctx.createGain();
+      gain.gain.value=.38;
+      node.buffer=buffer;
+      node.connect(gain).connect(bus);
+      const start=ctx.currentTime+.04;
+      active={node,gain,epoch:start-offset};
+      node.onended=()=>{
+        if(active?.node!==node)return;
+        active=null;
+        advance();
+      };
+      node.start(start,offset);
+      return true;
+    }
+  };
 }
 export function pianoBar(track,index,play){
   const {pulse,beats,bars}=pieces[track];
@@ -542,6 +605,7 @@ export const audio = {
         };
         Module["villageAudio"] = scene;
         ctx.resume().catch(function () {});
+        const innMusic=innPlayer(ctx,inn);
         var rag = [
           [57, 64, 67, 69],
           [55, 62, 65, 67],
@@ -556,10 +620,12 @@ export const audio = {
           if (document.hidden || ctx.state !== "running") return;
           if (playing !== scene.mode) {
             releasePiano();
+            if(playing===1)innMusic.leave();
             playing = scene.mode;
             bar = 0;
             next = Math.max(ctx.currentTime + .08,playing===0?silenceUntil:0);
           }
+          if(playing===1 && innMusic.tick())return;
           if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
           if (next > ctx.currentTime + 0.24) return;
           if (playing === 2 || (playing===0 && loading)) return;
