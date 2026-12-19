@@ -282,7 +282,7 @@ export function lightPixels(){
 const buildings=[];
 export function building(...rects){
   const start=pending.length;
-  const owner={rects,contains(p){
+  const owner={rects,storey:rects[0][4],upper:[],contains(p){
     return rects.some(([x,z,w,d])=>Math.abs(p.x-x)<w&&Math.abs(p.z-z)<d);
   }};
   buildings.push(owner);
@@ -291,31 +291,6 @@ export function building(...rects){
   };
 }
 
-// Only street views need a perimeter stop. Indoors the lens can orbit
-// outside the room, even across the narrow gap between adjacent houses.
-function indoors(pos){
-  return buildings.some(b=>b.contains(pos));
-}
-export function exteriorLimit(pos,back,limit){
-  if(indoors(pos))return limit;
-  for(const b of buildings){
-    for(const [x,z,w,d] of b.rects){
-      const u=x-pos.x,v=z-pos.z;
-      if(Math.abs(u)>w+limit+.26||Math.abs(v)>d+limit+.26)continue;
-      const a=w+.245,c=d+.245;
-      if(Math.abs(u)<=a&&Math.abs(v)<=c){
-        // In a doorway or flush with the wall, permit movement away from it.
-        if((Math.abs(u)>=w&&u*back.x>0)||(Math.abs(v)>=d&&v*back.z>0))return 0;
-        continue;
-      }
-      const ix=1/(back.x||1e-10),iz=1/(back.z||1e-10);
-      const near=Math.max(u*ix-a*Math.abs(ix),v*iz-c*Math.abs(iz));
-      const far=Math.min(u*ix+a*Math.abs(ix),v*iz+c*Math.abs(iz));
-      if(near>=0&&near<=far)limit=Math.min(limit,near);
-    }
-  }
-  return limit;
-}
 const streets=new Map(), fading=new Set(), dirty=new Set();
 function registerScenery(mesh,parts){
   const batch={mesh,count:0};
@@ -360,7 +335,7 @@ function coverage(eye,x,y,z,w,h,d,round){
 }
 let pass=0;
 function reveal(pos,eye,height,dt){
-  const inside=indoors(pos);
+
   const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
   const span=height>1.5?.43:.29, length=Math.hypot(dx,dz)||1;
   hits.length=0;
@@ -376,7 +351,7 @@ function reveal(pos,eye,height,dt){
       const list=streets.get(i*4096+j);
       if(!list)continue;
       for(const part of list){
-        if(part.tick===tick || (part.owner&&!inside))continue;
+        if(part.tick===tick)continue;
         part.tick=tick;
         const {mid,h,parent}=part;
         let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
@@ -406,15 +381,28 @@ function reveal(pos,eye,height,dt){
   if(blockedTime>=.10)obscured=true;
   if(obscured)for(const part of hits){
     const n=count(part.mask);
-    if(n<2)continue;
+    if(n<2&&!part.owner)continue;
     part.seen=tick;
-    part.goal=Math.min(1,(n-1)/8);
+    part.goal=part.owner?1:Math.min(1,(n-1)/8);
     fading.add(part);
+  }
+  // Clear the whole loft together, including the off-axis planks and furniture
+  // that a ray to the torso alone would miss. Restore it on the ascent.
+  for(const house of buildings){
+    if(!house.storey||!house.contains(pos))continue;
+    const level=house.storey;
+    const amount=Math.max(0,Math.min(1,(level-pos.y)/.65,(eye.y-level+.38)/.32));
+    if(amount<=0)continue;
+    for(const part of house.upper){
+      part.goal=part.seen===tick?Math.max(part.goal,amount):amount;
+      part.seen=tick;
+      fading.add(part);
+    }
   }
   for(const part of fading){
     const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
     let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?10:6)));
-    if(part.owner&&!inside)f=0;
+
     if(Math.abs(goal-f)<.003)f=goal;
     if(f===old){if(!f)fading.delete(part);continue;}
     if(!b.mask){
@@ -427,7 +415,8 @@ function reveal(pos,eye,height,dt){
     if(!old)b.count++;
     if(!f){b.count--;fading.delete(part);}
     part.fade=f;
-    b.mask.fill(f,part.start*2,part.end*2);
+    // Fully clear architectural layers so stacked surfaces cannot accumulate haze.
+    b.mask.fill(part.owner?-f:f,part.start*2,part.end*2);
     dirty.add(b);
   }
   for(const b of dirty){
@@ -510,7 +499,12 @@ export function bake() {
     if(candidate&&Number.isFinite(low.x)){
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
-      if(h.x<55&&h.z<55)g.parts.push({tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
+      if(h.x<55&&h.z<55){
+        const part={tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0};
+        g.parts.push(part);
+        if(o.owner?.storey&&!parent&&part.mid.y-h.y>=o.owner.storey-.23&&name!=="Oak stair")
+          o.owner.upper.push(part);
+      }
     }
   }
   for (let [key, g] of groups) {
@@ -602,10 +596,10 @@ attribute vec2 uv3;
 void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);
 #ifdef SCENERY
 #ifdef VEIL
- if(uv3.x<=0.)gl_Position=vec4(2.,2.,2.,1.);
- tint.a=-(1.-.975*sqrt(uv3.x));
+ if(uv3.x==0. || uv3.x<=-1.)gl_Position=vec4(2.,2.,2.,1.);
+ tint.a=-(1.-(uv3.x<0.?1.:.975)*sqrt(abs(uv3.x)));
 #else
- if(uv3.x>0.)gl_Position=vec4(2.,2.,2.,1.);
+ if(uv3.x!=0.)gl_Position=vec4(2.,2.,2.,1.);
 #endif
 #endif
 }`;

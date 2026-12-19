@@ -12,7 +12,7 @@ R.bake();
 R.Block("Loft floor",v(0,2.22,0),v(6,.12,6),stone,true);
 R.bake();
 const wall=scene.getMeshByName("Near wall"),floor=scene.getMeshByName("Loft floor");
-function amount(m){return m.getVerticesData("uv3")?.[0]||0;}
+function amount(m){return Math.abs(m.getVerticesData("uv3")?.[0]||0);}
 shade(0,v(),1,.016);
 assert.equal(amount(wall),0);
 for(let i=0;i<6;i++)shade(i,v(),1,.016);
@@ -33,8 +33,12 @@ console.log("Wall and upper floor fades passed");
 
 // A closed facade must never disappear on approach, even if the camera
 // would otherwise sit inside the room. Only an obstructing wall fades from within.
-const finish=R.building([14,31,2.25,2.74]);
+const finish=R.building([14,31,2.25,2.74,2.2]);
 R.Block("Bakery facade",v(11.75,1.1,31),v(.22,2.2,5.7),stone,true);
+R.bake();
+R.Block("Upper boards",v(14,2.14,31),v(4.5,.12,5.4),stone,true);
+R.bake();
+R.Block("Distant upstairs chair",v(15.4,2.6,32.5),v(.4,.8,.4),stone);
 finish();
 R.bake();
 const facade=scene.getMeshByName("Bakery facade");
@@ -44,29 +48,24 @@ assert(amount(facade)>.97);
 camera.position.set(16.48,1.46,31);
 for(let i=0;i<42;i++)shade(i,v(12,0,31),1,.033);
 assert.equal(amount(facade),0);
-camera.position.set(8.52,1.46,31);
-for(let i=0;i<28;i++)shade(i,v(13,0,31),1,.033);
-assert(amount(facade)>.97);
-shade(30,v(11.36,0,31),1,.033);
+// Walking beside a wall leaves it opaque. Looking through it to the
+// character in the alley clears it without changing the eye position.
+const lane=v(11.36,0,31);
+camera.position.set(11.36,1.7,35);
+for(let i=0;i<42;i++)shade(i,lane,1,.033);
 assert.equal(amount(facade),0);
-for(const eye of [v(11.36,1.7,35),v(15,1.7,31),v(7,1.7,31)]){
-  camera.position.copyFrom(eye);
-  for(let i=0;i<20;i++)shade(i,v(11.36,0,31),1,.033);
-  assert.equal(amount(facade),0);
-}
-for(const p of [v(11.36,0,31),v(16.65,0,31),v(14,0,27.85),v(14,0,34.15)]){
-  for(let i=0;i<360;i++){
-    const dir=v(Math.cos(i*Math.PI/180),0,Math.sin(i*Math.PI/180));
-    const eye=p.add(dir.scale(R.exteriorLimit(p,dir,5.85)));
-    assert(Math.abs(eye.x-14)>2.48||Math.abs(eye.z-31)>2.97);
-  }
-}
-for(let i=0;i<360;i++){
-  const dir=v(Math.cos(i*Math.PI/180),0,Math.sin(i*Math.PI/180));
-  const p=v(12.15,0,31);
-  assert.equal(R.exteriorLimit(p,dir,4.48),4.48);
-}
-console.log("Exterior opacity, camera orbits and doorway exit passed");
+camera.position.set(15.84,1.7,31);
+for(let i=0;i<36;i++)shade(i,lane,1,.033);
+assert(amount(facade)>.99);
+camera.position.set(14,3.9,26.9);
+for(let i=0;i<40;i++)shade(i,v(14,0,31),1,.033);
+const boards=scene.getMeshByName("Upper boards"),chair=scene.getMeshByName("Distant upstairs chair");
+assert.equal(amount(boards),1);
+assert.equal(amount(chair),1);
+for(let i=0;i<45;i++)shade(i,v(14,2.2,31),1,.033);
+assert.equal(amount(boards),0);
+assert.equal(amount(chair),0);
+console.log("Passage occlusion, upper floor cutaway and restoration passed");
 
 R.Block("Market post",v(40,1,-2),v(.09,2,.09),stone,true);
 R.bake();

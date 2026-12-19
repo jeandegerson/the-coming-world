@@ -1783,7 +1783,7 @@ export function indoorHeight(x,z,previous=0){
   return floorHeight(x,z);
 }
 function House(x, z, side, variant) {
-  const finishBuilding=building([x,z,2.25,2.74]);
+  const finishBuilding=building([x,z,2.25,2.74,2.2]);
   let height = 4.34 + (variant % 3) * 0.42;
   let width = 4.7,
     length = 5.7;
