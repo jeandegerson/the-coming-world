@@ -504,8 +504,8 @@ assert.equal(scheduled, 11);
 assert.equal(stopped, scheduled);
 console.log("bite and sip filters and audio cancellation passed");
 const {pieces,pianoBar}=await import("../audio.js");
-assert.equal(pieces.length,3);
-for(let t=1;t<3;t++){
+assert.equal(pieces.length,6);
+for(let t=1;t<pieces.length;t++){
   let notes=0,duration=0;
   pieces[t].bars.forEach((_,i)=>{
     duration+=pianoBar(t,i,(pitch,offset,gain,length)=>{

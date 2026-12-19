@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {audio} from '../audio.js';
+import {audio,pieces,pianoBar} from '../audio.js';
 let tick,unlock,ctx,events=[];
 const targets=[], bowed=[];
 const param=()=>({linearRampToValueAtTime(v,t){assert(Number.isFinite(v+t))},setValueCurveAtTime(a,t,d){assert(a.every(Number.isFinite)&&d>0)},setValueAtTime(){},exponentialRampToValueAtTime(v,t){assert(v>0&&Number.isFinite(t))},setTargetAtTime(v,t,d){targets.push([v,d])}});
@@ -9,21 +9,31 @@ globalThis.document={addEventListener(k,f){if(k==='pointerup') unlock=f}};
 globalThis.setInterval=f=>{tick=f};
 Math.random=()=>process.argv[2]==="2"?.2:.8;
 audio.PrepareVillageAudio();unlock();
-for(let j=0;j<5400;j++){ctx.currentTime=j*.11;tick()}
+for(let j=0;j<31000;j++){ctx.currentTime=j*.11;tick()}
 bowed.sort((a,b)=>a[0]-b[0]);
 events.sort((a,b)=>a[0]-b[0]);
 let starts=events.filter(([t],j)=>j===0||t-events[j-1][0]>7);
 const repeats=Number(process.argv[2]);
-const counts=[64,114,113];
-assert(starts.length>=4);
-for(let i=0;i<3;i++){
+const counts=pieces.map((piece,t)=>{
+ if(!t)return 64;
+ let count=0;
+ piece.bars.forEach((_,i)=>pianoBar(t,i,()=>count++));
+ return count;
+});
+assert(starts.length>=13);
+const ids=starts.map(([,hz])=>[45,38,39,41,47,37].indexOf(Math.round(69+12*Math.log2(hz/440))));
+for(let i=0;i<12;i++){
+ const id=ids[i];
+ assert.notEqual(id,ids[i+1]);
  const notes=events.filter(([t])=>t>=starts[i][0]&&t<starts[i+1][0]);
- assert.equal(notes.length,counts[i]*4*repeats);
+ assert.equal(notes.length,counts[id]*4*repeats);
  const strings=bowed.filter(([t])=>t>=starts[i][0]&&t<starts[i+1][0]);
- const expected=notes.slice(counts[i]*4).filter((_,j)=>j%4===0);
+ const expected=notes.slice(counts[id]*4).filter((_,j)=>j%4===0);
  assert.deepEqual(strings,expected.flatMap(n=>[n,n]));
 }
-assert.equal(starts[0][1],starts[3][1]);
+const first=ids.slice(0,6), second=ids.slice(6,12);
+assert.notDeepEqual(first,second);
+for(const cycle of [first,second])assert.deepEqual(cycle.sort(),[0,1,2,3,4,5]);
 console.log(repeats,"plays of each piece with silence between pieces passed");
 for(const dry of [false,true,true,false]) audio.VillageSoundscape(0,0,dry);
 assert.deepEqual(targets.filter(([,d])=>d===.55),[[.007,.55],[.007*.24,.55],[.007,.55]]);
