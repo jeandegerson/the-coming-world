@@ -58,12 +58,6 @@ const Module = {};
 // Filtered grains of the existing noise buffer. Each tuple gives frequency,
 // peak gain, duration, delay, resonance and optional final frequency.
 const cues={
-  hen:[[880,.058,.112,0,12,560],[760,.053,.13,.17,11,480]],
-  dog:[[320,.078,.24,0,7,165],[740,.037,.17,.01,5,370]],
-  cat:[[460,.046,.33,0,19,745],[735,.044,.36,.29,20,390]],
-  sheep:[[988,.039,.82,0,52],[1548,.018,.55,.012,45],[993,.026,.55,.45,50]],
-  crow:[[1070,.055,.36,0,8,690],[1610,.034,.31,.014,7,965]],
-
   cloth:[[740,.026,.29],[1270,.017,.19,.11]],
   bag:[[620,.033,.21],[1830,.023,.095,.12]],
   wood:[[184,.086,.15,0,4],[510,.029,.08,.016]],
@@ -83,7 +77,58 @@ const actions={buy:"coins",rod:"coins",hold:"bag",pickup:"bag",stow:"bag",drop:"
   sleep:"cloth",wake:"cloth",sitboat:"wood",standboat:"wood",board:"wood",leave:"splash",
   mount:"saddle",dismount:"saddle",lead:"saddle",release:"saddle",uncast:"splash",
   fish:"splash",cross:"oar",read:"open"};
+// Duration, onset/peak/release pitch, tremolo, breath, audible range.
+const calls={
+  cat:[.67,345,542,258,5,.035,13],dog:[.26,182,284,97,26,.24,29],
+  hen:[.145,435,665,247,17,.13,14],sheep:[.91,206,297,194,9,.08,28],
+  crow:[.49,458,612,331,32,.24,36],deer:[.35,118,173,85,19,.54,17],
+  horse:[1.16,329,702,213,8,.13,33],purr:[1.6,49,54,46,24,.32,4],
+  snort:[.54,83,116,58,17,.78,10]
+};
+// Render each short call once. Vary the pitch and spacing on playback.
+function voiceBuffer(ctx,kind){
+  const [duration,low,peak,end,rate,air]=calls[kind];
+  const hz=22050,b=ctx.createBuffer(1,Math.ceil(hz*duration),hz),out=b.getChannelData(0);
+  let phase=0,breath=0,slow=0;
+  for(let i=0;i<out.length;i++){
+    const t=i/hz,u=t/duration,v=Math.sin(6.283*rate*t);
+    const f=u<.22?low+(peak-low)*Math.sin(u*7.14):peak+(end-peak)*((u-.22)/.78)**1.32;
+    phase+=6.283*f/hz*(1+v*(kind==="horse"?.092:.032)+air*.42*(Math.random()-.5));
+    breath+=.46*((Math.random()*2-1)-breath);
+    slow+=.095*(breath-slow);
+    const rough=kind==="crow"||kind==="dog"||kind==="deer";
+    const vowel=.38*Math.sin(phase)+.26*Math.sin(phase*2)+.19*Math.sin(phase*3+.6)
+      +.105*Math.sin(phase*4)+.058*Math.sin(phase*5)+ (rough?.17*Math.sin(phase*1.51):0);
+    const amp=Math.min(1,t/.023)*(1-u)**.62*(.8+v*(kind==="purr"?.6:.17));
+    out[i]=Math.tanh(amp*((1-air)*vowel+air*(breath-slow)*1.74));
+  }
+  return b;
+}
 export const audio = {
+  animal(kind,distance,pan=0,deliberate=false,scene=Module.villageAudio){
+    if(!scene||scene.context.state!=="running"||!Object.hasOwn(calls,kind))return;
+    const ctx=scene.context,t=ctx.currentTime,range=calls[kind][6];
+    if(distance>=range||t<(scene.nextAnimal??0)&&!deliberate||t<(scene.nextTouch??0))return;
+    scene.nextAnimal=t+8+Math.random()*7;
+    scene.nextTouch=t+1.2;
+    const bank=scene.calls??=new Map();
+    if(!bank.has(kind))bank.set(kind,voiceBuffer(ctx,kind));
+    const gain=ctx.createGain();
+    gain.gain.value=(kind==="purr"?.22:.14)*(1-distance/range)**1.4;
+    if(ctx.createStereoPanner){
+      const stereo=ctx.createStereoPanner();
+      stereo.pan.value=Math.max(-.77,Math.min(.77,pan));
+      gain.connect(stereo).connect(scene.master);
+    }else gain.connect(scene.master);
+    const repeats=kind==="hen"?3:kind==="crow"&&Math.random()<.5?2:1;
+    for(let j=0;j<repeats;j++){
+      const src=ctx.createBufferSource();
+      src.buffer=bank.get(kind);
+      src.playbackRate.value=.88+Math.random()*.22;
+      src.connect(gain);
+      src.start(t+j*(kind==="hen"?.22:.79)*(1+Math.random()*.15));
+    }
+  },
   bell(side,distance,scene=Module.villageAudio){
     if(!scene || scene.context.state!=="running" || !(distance<165))return;
     const ctx=scene.context,t=ctx.currentTime+.19;

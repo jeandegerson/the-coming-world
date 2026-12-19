@@ -482,7 +482,7 @@ activity.touchAnimal=async(id,event)=>{
   activity.stroke=performance.now();
   react(id,event,world.now());
   sendAnimal(id,event);
-  audio.cue(a.kind,.54);
+  audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
 };
 function pick(x, y) {
   if(passage || stair)return;
@@ -503,7 +503,7 @@ function pick(x, y) {
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
       return;
-    if (obstructed(camera.position, p, a)) return;
+    if (obstructed(pos.add(V(0,1.25,0)), p, a)) return;
     best = r;
     action = a;
   }
@@ -527,7 +527,7 @@ function pick(x, y) {
   if (
     exact.hit &&
     (exact.pickedMesh.metadata.board ? reachBoat : B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 && Math.abs(exact.pickedPoint.y-pos.y)<1.95) &&
-    !obstructed(camera.position, exact.pickedPoint, exact.pickedMesh.metadata)
+    !obstructed(pos.add(V(0,1.25,0)), exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
   if(action?.door && pos.y>1.8)return;
@@ -715,8 +715,8 @@ function view(dt) {
   room +=
     Math.sign(+inside - room) * Math.min(Math.abs(+inside - room), dt * 3.8);
   let r = smooth(room);
-  camera.fov = (62 + 16 * r) * degree;
-  let pivot = pos.add(V(0, (mounted ? 2.17 : 1.46) + 0.1 * r - 0.36 * blend, 0)),
+  camera.fov = (62 + 6 * r) * degree;
+  let pivot = pos.add(V(0, (mounted ? 2.17 : 1.46) - 0.29 * r - 0.36 * blend, 0)),
     back = V(
       -Math.sin(yaw) * Math.cos(pitch),
       Math.sin(pitch),
@@ -725,15 +725,10 @@ function view(dt) {
   if(sleeping) pivot=pos.add(V(0,.89,0));
   const under=boat.mine && T.crossings.some(b=>Math.abs(b.z-z)<9);
   if(under) {pivot.y=pos.y+1.27;back.y=Math.min(.14,back.y);}
-  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - 1.85 * r : 4.48 * (1 - r);
+  let desired = sleeping ? 2.35 : boat.mine ? (under?3.7:6.2) : mounted ? 5.85 : seat ? 3.5 - .94 * r : 4.48 - 1.78 * r;
   for (let d = 0.06; d <= desired; d += 0.08) {
     let p = pivot.add(back.scale(d));
-    if (
-      T.doorBlocks(p,.08) || p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15 ||
-      grid
-        .get(key(p.x, p.z))
-        ?.some((b) => !b.tree && Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
-    ) {
+    if (p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15) {
       desired = Math.max(0, d - 0.12);
       break;
     }
@@ -859,9 +854,9 @@ function frame() {
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
-  updateAnimals(now,dt,pos,sendAnimal);
+  updateAnimals(now,dt,pos,sendAnimal,yaw,horses);
   view(dt);
-  shade((now % 3600000) / 1000, pos);
+  shade((now % 3600000) / 1000, pos,mounted?1.55:sleeping?.62:seat?.8:1.04,dt);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
   scene.render();

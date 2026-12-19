@@ -94,7 +94,7 @@ function textures(scene) {
   return tex;
 }
 let scene,
-  mat, canopy, veil,
+  mat, canopy, veil, solidPass, glass,
   pending = [];
 export const solids = [],
   targets = [];
@@ -291,6 +291,85 @@ function nearbyTrees(pos){
     if(mesh){mesh.setEnabled(true);active.push(mesh);}
   }
 }
+// Spatially index individual pieces before batching. Only batches that actually
+// obscure the player need a second pass. Both passes share the original buffers.
+const streets=new Map(), fading=new Set(), dirty=new Set();
+function registerScenery(mesh,parts){
+  const batch={mesh,count:0};
+  for(const part of parts){
+    part.batch=batch;
+    const p=part.parent?.position||part.mid;
+    const pad=part.parent?2:0;
+    for(let i=Math.floor((p.x-part.h.x-pad)/8);i<=Math.floor((p.x+part.h.x+pad)/8);i++)
+      for(let j=Math.floor((p.z-part.h.z-pad)/8);j<=Math.floor((p.z+part.h.z+pad)/8);j++){
+        const k=i*4096+j;
+        if(!streets.has(k))streets.set(k,[]);
+        streets.get(k).push(part);
+      }
+  }
+}
+let pass=0;
+function reveal(pos,eye,height,dt){
+  const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
+  const r=height>1.5?.76:.51;
+  const n=Math.ceil(Math.hypot(dx,dy,dz)*3)+1;
+  for(let i=Math.floor((Math.min(pos.x,eye.x)-2)/8);i<=Math.floor((Math.max(pos.x,eye.x)+2)/8);i++)
+    for(let j=Math.floor((Math.min(pos.z,eye.z)-2)/8);j<=Math.floor((Math.max(pos.z,eye.z)+2)/8);j++){
+      const list=streets.get(i*4096+j);
+      if(!list)continue;
+      for(const part of list){
+        if(part.tick===tick)continue;
+        part.tick=tick;
+        const {mid,h,parent}=part;
+        let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
+        if(parent){
+          const c=Math.cos(parent.rotation.y),s=Math.sin(parent.rotation.y);
+          x=parent.position.x+c*mid.x+s*mid.z;
+          z=parent.position.z+c*mid.z-s*mid.x;
+          y+=parent.position.y;
+          w=Math.abs(c)*h.x+Math.abs(s)*h.z;
+          d=Math.abs(c)*h.z+Math.abs(s)*h.x;
+        }
+        if(y+h.y<pos.y+.12||Math.abs(x-pos.x-dx*.5)>w+Math.abs(dx)*.5+1.5||
+           Math.abs(z-pos.z-dz*.5)>d+Math.abs(dz)*.5+1.5)continue;
+        let amount=0;
+        for(let k=1;k<=n;k++){
+          const t=k/n;
+          const gap=Math.max(Math.abs(pos.x+dx*t-x)-w,Math.abs(pos.z+dz*t-z)-d);
+          const vertical=Math.abs(pos.y+height+dy*t-y)-h.y;
+          const edge=Math.max(0,Math.min(1,(r+.57-gap)/.75,
+            ((1-t)*height*.9+.14-vertical)/.14));
+          amount=Math.max(amount,edge*edge*(3-2*edge)*Math.min(1,t*n/2.5));
+          if(amount===1)break;
+        }
+        if(amount>.002){part.seen=tick;part.goal=amount;fading.add(part);}
+      }
+    }
+  for(const part of fading){
+    const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
+    let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?19:9)));
+    if(Math.abs(goal-f)<.003)f=goal;
+    if(f===old)continue;
+    if(!b.mask){
+      b.mask=new Float32Array(b.mesh.getTotalVertices()*2);
+      b.mesh.setVerticesData("uv3",b.mask,true,2);
+      b.ghost=b.mesh.clone("Foreground scenery",b.mesh.parent,true);
+      b.ghost.isPickable=false;
+      b.ghost.material=glass;
+    }
+    if(!old)b.count++;
+    if(!f){b.count--;fading.delete(part);}
+    part.fade=f;
+    b.mask.fill(f,part.start*2,part.end*2);
+    dirty.add(b);
+  }
+  for(const b of dirty){
+    b.mesh.material=b.count?solidPass:mat;
+    b.ghost.setEnabled(b.count>0 && b.mesh.isEnabled());
+    b.mesh.updateVerticesData("uv3",b.mask);
+  }
+  dirty.clear();
+}
 export function bake() {
   let root=null;
   const before=lamps.length;
@@ -330,7 +409,7 @@ export function bake() {
         uvs: [],
         colors: [],
         uvs2: [],
-        roots: [],
+        roots: [],parts: [],
         parent,
         o,
       });
@@ -338,6 +417,8 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
+    const candidate=!tree && (!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
+    const low=candidate?V(Infinity,Infinity,Infinity):null,high=candidate?V(-Infinity,-Infinity,-Infinity):null;
     if(trunk){root.start=g.colors.length;root.radius2=0;}
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
@@ -346,6 +427,7 @@ export function bake() {
       Vec.FromArrayToRef(data.positions, i, v);
       v.multiplyInPlace(s).rotateByQuaternionToRef(q, v);
       g.positions.push(v.x + p.x, v.y + p.y, v.z + p.z);
+      if(candidate){low.minimizeInPlace(v);high.maximizeInPlace(v);}
       if(tree)root.radius2=Math.max(root.radius2,(v.x+p.x-anchor.x)**2+(v.z+p.z-anchor.z)**2);
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
@@ -357,6 +439,10 @@ export function bake() {
         data.uvs?.[(i / 3) * 2] || 0,
         data.uvs?.[(i / 3) * 2 + 1] || 0,
       );
+    }
+    if(candidate&&Number.isFinite(low.x)){
+      const h=high.subtract(low).scale(.5);
+      if(h.x<55&&h.z<55)g.parts.push({mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0});
     }
     // Tree vertices use the unused glow channel for the whole crown's reach.
     if(tree){
@@ -381,6 +467,7 @@ export function bake() {
       veils.set(key,transparent);
     }
     mesh.parent = g.parent;
+    if(g.parts.length)registerScenery(mesh,g.parts);
     mesh.isPickable = !!g.o.action;
     if (g.o.action) {
       g.o.mesh = mesh;
@@ -399,7 +486,7 @@ export function bake() {
     else{
       lightMap=B.RawTexture.CreateRGBATexture(pixels,512,512,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
       lightMap.wrapU=lightMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-      for(const material of [mat,canopy,veil])material.setTexture("lightMap",lightMap);
+      for(const material of [mat,canopy,veil,solidPass,glass])material.setTexture("lightMap",lightMap);
     }
   }
   pending = [];
@@ -408,14 +495,15 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=null;
+  streets.clear();fading.clear();dirty.clear();
   veils.clear();cell=null;active=[];
-  const makeMaterial=(trees,blend)=>new B.ShaderMaterial(
+  const makeMaterial=(trees,blend,scenery=false)=>new B.ShaderMaterial(
     "Town dusk",
     scene,
     { vertexSource: vertex, fragmentSource: fragment },
     {
-      attributes: ["position", "normal", "uv", "uv2", "color",...(trees?["uv3"]:[])],
-      defines: blend?["#define TREES","#define VEIL"]:trees?["#define TREES"]:[],
+      attributes: ["position", "normal", "uv", "uv2", "color",...(trees||scenery?["uv3"]:[])],
+      defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):blend?["#define TREES","#define VEIL"]:trees?["#define TREES"]:[],
       needAlphaBlending:!!blend,
       uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
       samplers: ["grain","lightMap"],
@@ -424,9 +512,11 @@ export function renderer(s) {
   mat=makeMaterial(false,false);
   canopy=makeMaterial(true,false);
   veil=makeMaterial(true,true);
-  veil.disableDepthWrite=true;
+  solidPass=makeMaterial(false,false,true);
+  glass=makeMaterial(false,true,true);
+  glass.disableDepthWrite=veil.disableDepthWrite=true;
   const grain=textures(scene);
-  const materials=[mat,canopy,veil];
+  const materials=[mat,canopy,veil,solidPass,glass];
   for(const material of materials){material.backFaceCulling=false;material.setTexture("grain",grain);}
   const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:44,diameter:2},scene);
   paintSky(sky);
@@ -438,7 +528,8 @@ export function renderer(s) {
   dusk.disableDepthWrite=true;
   sky.material=dusk;
   const rain=drizzle(scene);
-  return (time, pos) =>{
+  return (time, pos,height=1.05,dt=.033) =>{
+    reveal(pos,scene.activeCamera.position,height,dt);
     rain(time,pos,scene.activeCamera.position);
     nearbyTrees(pos);
     for(const material of materials)material
@@ -452,11 +543,22 @@ const vertex = `precision highp float;
 attribute vec3 position,normal;attribute vec2 uv,uv2;attribute vec4 color;
 uniform mat4 world,worldViewProjection;
 varying vec4 tint,coords;varying vec3 P,N;
+#ifdef SCENERY
+attribute vec2 uv3;
+#endif
 #ifdef TREES
 attribute vec2 uv3;
 uniform vec3 walker,eye;
 #endif
 void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);
+#ifdef SCENERY
+#ifdef VEIL
+ if(uv3.x<=0.)gl_Position=vec4(2.,2.,2.,1.);
+ tint.a=-(1.-.975*sqrt(uv3.x));
+#else
+ if(uv3.x>0.)gl_Position=vec4(2.,2.,2.,1.);
+#endif
+#endif
 #ifdef TREES
  // All parts use the same trunk position, including offset boughs.
  vec2 back=eye.xz-walker.xz, offset=uv3-walker.xz;

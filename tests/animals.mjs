@@ -23,3 +23,21 @@ let fled=false;
 updateAnimals(1800000041000,.03,deer.root.position.clone(),()=>fled=true);
 assert(fled);
 console.log("Animal routes, animations and deer alert passed");
+
+// Exercise the generated audio without requiring a sound device.
+const {audio}=await import("../audio.js");
+const ctx={
+  state:"running",currentTime:1,
+  createBuffer:(_,length)=>{const samples=new Float32Array(length);return {getChannelData:()=>samples};},
+  createBufferSource:()=>({playbackRate:{},connect(){},start(){}}),
+  createGain:()=>({gain:{},connect(){}})
+};
+const mix={context:ctx};
+for(const name of ["cat","dog","sheep","crow","hen","deer","horse","snort","purr"]){
+  audio.animal(name,1,0,false,mix);
+  const data=mix.calls.get(name).getChannelData(0);
+  assert(data.every(n=>Number.isFinite(n)&&Math.abs(n)<1));
+  assert(data.some(n=>Math.abs(n)>.05));
+  ctx.currentTime+=20;
+}
+console.log("Animal voices passed");

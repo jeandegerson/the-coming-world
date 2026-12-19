@@ -141,8 +141,16 @@ export function react(id,event,now){
     a.event=event;
   }
 }
-let nextSound=0;
-export function updateAnimals(now,dt,pos,alarm){
+
+export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
+  const pan=(p,d)=>((p.x-pos.x)*Math.cos(yaw)-(p.z-pos.z)*Math.sin(yaw))/Math.max(1,d);
+  for(const h of horses){
+    const p=h.root.position,d=BABYLON.Vector3.Distance(pos,p);
+    if(d<29&&now>=(h.callAt??0)){
+      if(h.callAt)audio.animal(d<8?"snort":"horse",d,pan(p,d));
+      h.callAt=now+7000+Math.random()*41000;
+    }
+  }
   for(const a of animals){
     const {root,x,z,dx,dz,walk,rest,id,body,head,tail,kind}=a;
     const far=Math.hypot(x+dx/2-pos.x,z+dz/2-pos.z);
@@ -163,7 +171,7 @@ export function updateAnimals(now,dt,pos,alarm){
     const px=x+dx*u+wander,pz=z+dz*u,air=a.crow?Math.sin(progress*Math.PI)*3:0;
     root.position.set(px,a.crow?a.y+a.dy*u+air:floorHeight(px,pz),pz);
     const dist=BABYLON.Vector3.Distance(pos,root.position);
-    if(a.deer&&!active&&dist<5.5){react(id,"flee",now);alarm(id,"flee");}
+    if(a.deer&&!active&&dist<5.5){react(id,"flee",now);alarm(id,"flee");audio.animal("deer",dist,pan(root.position,dist),true);}
     const turn=ease((time-half+1.1)/1.1);
     let angle=Math.atan2(dx+(a.dog?.55:a.sheep?.24:0)*Math.PI*2*Math.cos(u*Math.PI*2+id),dz)+(back?Math.PI:0)+turn*Math.PI;
     if(a.deer&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
@@ -223,8 +231,9 @@ export function updateAnimals(now,dt,pos,alarm){
     a.skull.rotation.x=.11-head.rotation.x*.59+dip*.27+.056*Math.sin(t*4.7)*dip;
     head.rotation.y=.19*Math.sin(t*.86)+.12*Math.sin(t*1.7)+down*.92;
     a.skull.rotation.y=.23*Math.tanh(3*Math.sin(t*(a.bird?2.8:.51)))*(1-down)*(1-dip);
-    if(dist<17&&now>nextSound&&!a.deer&&!a.cat&&t%43<.38){
-      audio.cue(kind,.53*(1-dist/17));nextSound=now+14000;
+    if(!a.deer&&dist<32&&now>=(a.callAt??0)){
+      if(a.callAt&&down<.5)audio.animal(kind,dist,pan(root.position,dist));
+      a.callAt=now+(a.callAt?22000:2700)+Math.random()*(a.callAt?48000:16000);
     }
   }
 }
