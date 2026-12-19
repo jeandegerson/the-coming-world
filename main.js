@@ -680,7 +680,7 @@ function view(dt) {
   audio.VillageSoundscape(
     Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
       ? 1
-      : Math.abs(x) < 4.71 && z > 72.8 && z < 89.6
+      : T.inChurch(x,z)
         ? 2
         : 0,
     flow,dry,

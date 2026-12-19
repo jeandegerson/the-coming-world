@@ -24,7 +24,7 @@ for(const [id,paths] of Object.entries(trips)){
 }
 const actions=L.folk.map(()=>new Set());
 import {outerPaths} from "../countryside.js";
-assert.equal(T.doors.length,25);
+assert.equal(T.doors.length,30);
 assert.equal(T.doors.filter(d=>d.id).length,6);
 assert(!T.canExplore({x:113,z:149}));
 assert(T.canExplore({x:113,z:138}));
@@ -174,3 +174,18 @@ owner.position=R.V(0,0,0);
 T.updateDoors(1,{},L.homes,outside,new Map());
 assert.equal(privateDoor.open,0);
 console.log("Residents control private thresholds");
+for(const h of L.homes.filter(h=>h.cell)){
+ const d=T.doors.find(d=>d.home===L.homes.indexOf(h));
+ assert(d && !d.id && d.z===h.z);
+ assert(Math.max(...h.worker.f.wool.color)<.13);
+ const p=R.V(d.x,0,d.z);
+ for(const [x,blocked] of [[-27,true],[-29,false],[-32.74,true]]){
+   h.worker.f.root.position=R.V(x,0,d.z);
+   T.updateDoors(1,{},L.homes,R.V(0,0,0),new Map());
+   assert.equal(T.doorBlocks(p,.26),blocked);
+ }
+ T.updateDoors(1,{},L.homes,R.V(-31,0,d.z),new Map());
+ assert(!T.doorBlocks(p,.26));
+}
+assert(T.inChurch(0,81)&&T.inChurch(4,71)&&!T.inChurch(-14,82));
+console.log("Five private cells, black habits and church boundary passed");

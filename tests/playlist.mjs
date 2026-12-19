@@ -48,3 +48,11 @@ audio.chat(160,"hi",0,scene);
 assert.equal(scene.speakers.size,3);
 assert(stops.at(-1)<.4);
 console.log("Chat duration, range, replacement and overlap limits passed");
+audio.VillageSoundscape(2,0,true);
+const beforeChurch=events.length;
+for(let i=0;i<180;i++){ctx.currentTime+=.1;tick()}
+assert.equal(events.length,beforeChurch);
+audio.VillageSoundscape(0,0,false);
+for(let i=0;i<1200;i++){ctx.currentTime+=.1;tick()}
+assert(events.length>beforeChurch);
+console.log("Silent church and playlist return passed");

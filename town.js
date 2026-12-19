@@ -265,7 +265,8 @@ export function ferryPosition(state,now){
 }
 export const doors=[];
 function door(id,x,y,z,side,home=null){
-  const width=side?1.59:1.5,height=side?1.96:2.3;
+  const cell=home!=null && home>=19;
+  const width=cell?1.46:side?1.59:1.5,height=cell?2.32:side?1.96:2.3;
   const hinge=Joint(null,"Oak door",V(x-(side?0:width/2),y,z-(side?width/2:0)));
   const leaf=Block("Plank door",V(width/2,height/2,0),V(width,height,.09),timber,false,hinge);
   if(id)leaf.action={door:id};
@@ -289,7 +290,9 @@ export function updateDoors(dt,state,homes,player,peers){
     // An occupied threshold stays clear until visitors can leave safely.
     if(w && !id){
       const h=homes[home];
-      const inside=p=>p && Math.abs(p.x-h.x)<(side?2.23:2.6) && Math.abs(p.z-h.z)<(side?2.9:h.z-z-.01);
+      const inside=p=>p && (h.cell
+        ? p.x>=-34.4 && p.x<x && Math.abs(p.z-z)<1.93
+        : Math.abs(p.x-h.x)<(side?2.23:2.6) && Math.abs(p.z-h.z)<(side?2.9:h.z-z-.01));
       if(inside(player)||[...peers.values()].some(a=>inside(a.f?.root.position)))open=true;
     }
     d.open=approach(d.open,+open,dt*3.6);
@@ -341,6 +344,23 @@ function Room(x, z, side, kind) {
       1.27,
       linen,
     );
+  // Keep the approach to the stairs and doorway clear.
+  const shelf=x+side*.65;
+  Piece("Hanging shelf",shelf,1.48,z+2.46,1.57,.065,.32,timber);
+  for(const sign of [-1,1])
+    Piece("Shelf corbel",shelf+sign*.56,1.36,z+2.54,.081,.2,.16,timber);
+  for(let n=0;n<5;n++){
+    const u=shelf+(n-2)*.281;
+    const h=.16+.047*(Math.abs(Math.round(x+z)+n)%4);
+    if(books || (kind===null && n<2)){
+      Piece("Book spine",u,1.515+h/2,z+2.46,.213,h,.235,n%2?madder:leather);
+      Piece("Gilt band",u,1.54,z+2.338,.204,.016,.012,grain);
+    }else{
+      const jar=Form(null,"Glazed crock",bakery?linen:[sage,leather,grain][n%3],
+        R(0,.074,.074),R(h*.39,.113,.113),R(h*.86,.058,.058),R(h,.069,.069));
+      jar.position=V(u,1.513,z+2.46);
+    }
+  }
   if (kind===null) {
     const id=homes.length, cloth=[sage,madder,grain,spruce,leather][id%5];
     const bx=x-side*1.45, bz=z+1.15;
@@ -683,7 +703,7 @@ function Monastery() {
     );
 
   BuildMonasticRooms();
-  let habit = Surface("Monastic wool", [54, 48, 44, 255], 2);
+  let habit = Surface("Black monastic wool", [29, 28, 32], 2);
   let route = [
     V(-7.7, 0, 74.28),
     V(-21, 0, 74.28),
@@ -966,6 +986,10 @@ function bellTower(s){
   Oval("Rope knot",rope,V(0,-.98,0),V(.097,.18,.097),grain);
   bells.set(s,{frame,rope});
 }
+export function inChurch(x,z){
+  return towerBase(x,z) || (Math.abs(x)<4.85 && z>=72 && z<=90) ||
+    (x>=-7.42 && x<=-4.65 && Math.abs(z-82.4)<1.23);
+}
 function Church() {
   let coloredGlass = Surface("Dark stained glass", [65, 52, 62, 255], 2);
   Piece("Churchyard", 0, -0.09, 67.4, 12, 0.18, 8.8, paving, true);
@@ -1071,22 +1095,7 @@ function Church() {
         );
     }
     Taper(s * 0.96, 1.08, 87.31, 0.32);
-    for (let j = 0; j < 8; j++) {
-      let a = j * 0.26;
-      let h = 0.65 + j * 0.24;
-      Piece(
-        "Organ pipe",
-        s * (3.98 - a),
-        2.05 + h / 2,
-        89.38,
-        0.21,
-        h,
-        0.29,
-        linen,
-      );
-      Piece("Pipe mouth", s * (3.98 - a), 2.22, 89.22, 0.14, 0.053, 0.04, iron);
-    }
-    Piece("Organ case", s * 3, 1.03, 89.23, 2.17, 2.06, 0.82, timber, true);
+
   }
   for (let i = -10; i <= 10; i++) {
     let h = 3.2 * (1 - Math.abs(i) / 11);
@@ -1737,6 +1746,12 @@ function House(x, z, side, variant) {
   Beam("Stair string",V(x+side*1.32,.03,z-1.46),V(x-side*1.3,2.23,z-1.46),.09,timber);
   Piece("Gallery rail",x+side*.54,3.01,z-1.42,3.28,.085,.09,timber,true);
   for(let j=0;j<7;j++) Piece("Baluster",x+side*(-1.07+j*.53),2.61,z-1.42,.06,.83,.06,timber);
+  const shade=[sage,madder,grain,spruce][variant%4];
+  Piece("Woven wall hanging",x,3.45,z+2.643,1.36,1.83,.031,shade);
+  for(const sign of [-1,1]){
+    Piece("Border",x+sign*.565,3.45,z+2.622,.056,1.83,.014,linen);
+    Piece("Woven lozenge",x,3.45+sign*.32,z+2.618,.36,.36,.018,variant%2?linen:leather).rotation.z=Math.PI/4;
+  }
   Piece("Wool runner",x,2.226,z+.7,1.46,.018,2.42,variant%2?sage:madder);
   Piece("Window seat",x+side*1.88,2.42,z+.62,.52,.44,1.61,timber,true);
   let over = width / 2 + 0.35;
@@ -1926,7 +1941,7 @@ function SpawnResident(lane, phase, garment) {
       : role == 1
         ? [At(lane, 44), At(2, 35), At(1.4, 31), At(4.5, 31), At(5.55, 30.15)]
         : [At(lane, 7), At(-2.3, 12), At(-2.7, 17), At(-2.2, 20), At(-0.8, 23)];
-  let figure = CreateFigure("Townsfolk", Surface("Wool", garment, 2));
+  let figure = CreateFigure(["Scribe","Seamstress","Porter"][role], Surface("Wool", garment, 2));
   figure.root.position = route[0];
   residents.push({ figure, phase, route, role });
   people.push(figure.root);
@@ -1985,7 +2000,7 @@ function Highlands() {
     Block("Flame", V(x, 1 + h, 17.44), V(0.029, 0.078, 0.029), amber);
   }
 
-  let monk = CreateFigure("Sacristan", Surface("Habit", [39, 34, 36, 255], 2));
+  let monk = CreateFigure("Sacristan", Surface("Black monastic wool", [29, 28, 32], 2));
   monk.root.position = V(1.2, 0, 86.05);
   monk.root.rotation = V(0, 0, 0);
   people.push(monk.root);
@@ -2003,19 +2018,28 @@ export function CreateFigure(label, wool, identity = 0) {
     stride: 0,
   };
   let monk = label == "Sacristan" || label.endsWith("monk");
+  const npc=label!=="Traveler", variant=Math.abs(portrait);
+  const longDress=["Innkeeper","Seamstress","Fruit seller","Farmer","Weaver"].includes(label);
+  const apron=["Baker","Innkeeper","Miller","Cheesemonger","Seamstress"].includes(label);
+  const trim=monk?Surface("Black scapular",[19,19,22],2):[sage,linen,madder,spruce,grain,leather][variant%6];
+  const hem=monk?-.81:longDress?-.69:npc?-.19-.09*(variant%4):-.28;
+  if(npc){
+    const width=.87+.058*(variant%6);
+    f.root.scaling=V(width,.94+.022*((variant*3)%7),width);
+  }
   let b = (f.body = Joint(f.root, "Pelvis", V(0, 0.86, 0)));
   Form(
     b,
     "Gathered tunic",
     wool,
-    R(monk ? -0.81 : -0.28, 0.26, 0.22),
+    R(hem, longDress?.31:.26, .22),
     R(-0.05, 0.194, 0.145),
     R(0.12, 0.16, 0.118),
     R(0.33, 0.204, 0.14, 0.008),
     R(0.48, 0.212, 0.124),
     R(0.55, 0.083, 0.093),
   );
-  Form(b, "Girdle", leather, R(0.07, 0.18, 0.135), R(0.117, 0.173, 0.13));
+  Form(b, "Girdle", monk?trim:leather, R(0.07, 0.18, 0.135), R(0.117, 0.173, 0.13));
   Form(
     b,
     "Collar",
@@ -2024,9 +2048,21 @@ export function CreateFigure(label, wool, identity = 0) {
     R(0.61, 0.078, 0.078),
   );
   ShapeHead(f, portrait, monk);
+  if(monk){
+    Form(b,"Folded cowl",wool,R(.27,.16,.123,-.1),R(.44,.24,.16,-.065),R(.57,.135,.13,-.04));
+    Block("Scapular",V(0,-.17,.176),V(.205,1.18,.025),trim,false,b).rotation.x=.085;
+  }else if(npc){
+    Form(b,"Woven hem",trim,R(hem+.012,longDress?.314:.264,.224),R(hem+.05,longDress?.305:.257,.217));
+    if(apron){
+      Block("Apron",V(0,(hem+.13)/2,.189),V(.29,.066-hem,.025),label==="Baker"?leather:linen,false,b).rotation.x=.11;
+    }else{
+      Block("Belt purse",V(.152,.005,.113),V(.112,.14,.076),leather,false,b);
+      Oval("Clasp",b,V(.089,.43,.159),V(.057,.057,.022),grain);
+    }
+  }
   let cloth =
-    label == "Traveler" ? Surface("Umber mantle", [102, 83, 60, 255], 2) : wool;
-  let mantleLength = monk ? 0.81 : 0.45 + 0.27 * repeat(portrait * 0.38197, 1);
+    label == "Traveler" ? Surface("Umber mantle", [102, 83, 60, 255], 2) : monk?wool:trim;
+  let mantleLength = monk ? 1.16 : apron?.25:0.45 + 0.27 * repeat(portrait * 0.38197, 1);
   Form(
     b,
     "Shoulder cape",
@@ -2041,7 +2077,7 @@ export function CreateFigure(label, wool, identity = 0) {
     "Folded wool",
     cloth,
     R(-mantleLength, 0.244, 0.048, -0.142),
-    R(-0.4, 0.203, 0.059, -0.073),
+    R(-Math.min(.4,mantleLength*.72), 0.203, 0.059, -0.073),
     R(0, 0.178, 0.052),
   );
   for (let s = -1; s <= 1; s += 2) {
@@ -2060,7 +2096,7 @@ export function CreateFigure(label, wool, identity = 0) {
       elbow,
       "Cuff",
       wool,
-      R(-0.243, 0.054, 0.055),
+      R(-0.243, monk?.112:.054, monk?.105:.055),
       R(-0.114, 0.082, 0.077),
       R(0.024, 0.072, 0.076),
     );
@@ -2155,15 +2191,20 @@ function ShapeHead(figure, id, monk) {
       ? PortraitTint([61, 75, 80, 255])
       : leather;
   let eyeWhite = PortraitTint([172, 153, 137, 255]);
-  let jaw = 0.046 + face * 0.009,
-    nose = 0.115 + (face % 3) * 0.015;
+  const local=figure.root.name!=="Traveler";
+  const build=local ? PortraitIndex(id,19349663,7)-3 : 0;
+  const profile=local ? PortraitIndex(id,83492791,5)-2 : 0;
+  h.scaling.x+=build*.026;
+  h.scaling.y-=build*.019;
+  let jaw = 0.046 + face * 0.009 + build*.004,
+    nose = 0.115 + (face % 3) * 0.015 + profile*.006;
   Form(
     h,
     "Jaw and cheekbones",
     flesh,
     R(-0.066, 0.042, 0.07, 0.031),
     R(-0.038, jaw, 0.082, 0.034),
-    R(0.009, 0.085, 0.091, 0.026),
+    R(0.009, 0.085+build*.003, 0.091, 0.026),
     R(0.065, 0.086, 0.097, 0.017),
     R(0.128, 0.076, 0.086),
     R(0.157, 0.046, 0.053),
@@ -2172,7 +2213,7 @@ function ShapeHead(figure, id, monk) {
     h,
     "Nasal bridge",
     flesh,
-    R(0.007, 0.019, 0.027, nose),
+    R(0.007, 0.019+build*.002, 0.027, nose),
     R(0.025, 0.021, 0.035, nose),
     R(0.071, 0.011, 0.024, 0.107),
   );
@@ -2184,11 +2225,11 @@ function ShapeHead(figure, id, monk) {
     lips,
   );
   for (let side = -1; side <= 1; side += 2) {
-    let x = side * (0.037 + face * 0.002);
+    let x = side * (0.037 + face * 0.002 + profile*.002);
     let z = 0.108 - face * 0.001;
     Oval("Eye", h, V(x, 0.061, z), V(0.029, 0.012, 0.009), eyeWhite);
     Oval("Iris", h, V(x, 0.061, z + 0.005), V(0.012, 0.012, 0.007), iris);
-    Oval("Brow", h, V(x, 0.083, z), V(0.038, 0.009, 0.012), hair).rotation =
+    Oval("Brow", h, V(x, 0.083+profile*.003, z), V(0.038, 0.009, 0.012), hair).rotation =
       rot(0, side * 13, side * (face - 1) * 7);
     Oval("Ear", h, V(side * 0.084, 0.024, 0), V(0.029, 0.052, 0.037), flesh);
   }
@@ -2230,6 +2271,16 @@ function ShapeHead(figure, id, monk) {
         R(0.122, 0.105, 0.114, -0.006),
         R(0.17, 0.075, 0.09, -0.018),
       );
+  }
+  const role=figure.root.name;
+  if(["Innkeeper","Fruit seller","Seamstress","Weaver","Farmer"].includes(role)){
+    Form(h,"Linen veil",linen,R(-.171,.147,.095,-.094),R(.033,.109,.088,-.035),R(.144,.106,.124),R(.204,.073,.085));
+    return;
+  }
+  if(["Miller","Fisherman","Forester","Beekeeper"].includes(role)){
+    Form(h,"Broad felt brim",leather,R(.113,.184,.19),R(.136,.174,.181),R(.15,.103,.11),R(.225,.071,.077));
+    Form(h,"Tapered beard",hair,R(-.153,.032,.027,.098),R(-.057,.078,.064,.067),R(-.022,.073,.051,.056));
+    return;
   }
   if (face == 0 || face == 3) {
     Oval(
@@ -3093,6 +3144,7 @@ function WestWing() {
   }
   doors(-22.15, 73, 92.8, [77, 82.4, 88.6]);
   doors(-30, 73, 92.8, [75, 79, 83, 87, 91]);
+  for(let i=0;i<5;i++)door(null,-30,0,75+4*i,1,19+i);
   wall(-34.4, 82.9, 0.4, 20);
   wall(-28.25, 73, 12.45, 0.36);
   wall(-32.185, 92.8, 4.58, 0.36);
@@ -3144,6 +3196,9 @@ function WestWing() {
     Oval("Bolster", null, V(-33.54, 0.62, z - 1.16), V(0.51, 0.24, 0.8), linen);
     Table(-33.43, z + 1.28, 1.24, 0.61, 0.76);
     Taper(-33.7, 0.76, z + 1.29, 0.23);
+    Piece("Psalter binding",-33.18,.792,z+1.25,.38,.061,.29,leather);
+    for(const sign of [-1,1])Piece("Vellum",-33.18+.087*sign,.83,z+1.25,.17,.034,.265,linen).rotation.z=sign*.12;
+    Piece("Bookmark",-33.18,.837,z+1.09,.022,.012,.18,madder);
     Piece("Prayer cross", -32.16, 1.65, z + 1.84, 0.07, 0.65, 0.09, wood);
     Piece("Prayer cross", -32.16, 1.77, z + 1.84, 0.41, 0.07, 0.09, wood);
     Piece("Cell light", -34.17, 2.03, z, 0.08, 1.22, 0.66, amber);

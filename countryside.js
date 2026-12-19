@@ -556,6 +556,10 @@ export function buildCountry({
         wood,
         true,
       );
+      for(let k=0;k<3;k++){
+        box("Folded towels",x+a-.54,y+.94+k*.065,z+.084,.59,.062,.43,k===1?sage:linen);
+        Oval("Wooden bowl",null,V(x+a-.49,y+.946+k*.06,z-1.15),V(.39,.114,.39),wood);
+      }
       box("Candle", x + a - 0.6, y + 1.09, z - 0.67, 0.1, 0.37, 0.1, linen);
       Oval(
         "Flame",

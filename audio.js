@@ -251,11 +251,15 @@ export const audio = {
         sway.start();
         var music = ctx.createGain();
         music.gain.value = 0.54;
-        music.connect(master);
+        // Gate the complete score, including delayed reflections, at the church door.
+        const score=ctx.createGain();
+        score.gain.value=1;
+        score.connect(master);
+        music.connect(score);
         var delay = ctx.createDelay(0.6);
         var echo = ctx.createGain();
         echo.gain.value = 0.15;
-        music.connect(delay).connect(echo).connect(master);
+        music.connect(delay).connect(echo).connect(score);
         delay.delayTime.value = 0.28;
         var chords = [
           [45, 55, 59, 60, 64],
@@ -278,9 +282,8 @@ export const audio = {
           [65, 64, 59],
         ];
         var inn = ctx.createGain(),
-          church = ctx.createGain(),
           river = ctx.createGain();
-        inn.gain.value = church.gain.value = river.gain.value = 0;
+        inn.gain.value = river.gain.value = 0;
         function distant(bus, frequency, seconds, wet) {
           var filter = ctx.createBiquadFilter();
           filter.type = "lowpass";
@@ -290,11 +293,10 @@ export const audio = {
           reflection.delayTime.value = seconds;
           tail.gain.value = wet;
           bus.connect(filter);
-          filter.connect(master);
-          filter.connect(reflection).connect(tail).connect(master);
+          filter.connect(score);
+          filter.connect(reflection).connect(tail).connect(score);
         }
         distant(inn, 1050, 0.32, 0.27);
-        distant(church, 760, 0.74, 0.51);
         var water = ctx.createBufferSource(),
           waterFilter = ctx.createBiquadFilter();
         water.buffer = noise;
@@ -308,33 +310,30 @@ export const audio = {
         var track=0, phrase=0, silenceUntil=0, bar = 0,
           next = ctx.currentTime + 0.35,
           playing = -1;
-        function note(bus, midi, start, velocity, length, organ) {
+        function note(bus, midi, start, velocity, length) {
           var hz = 440 * Math.pow(2, (midi - 69) / 12);
-          var partials = organ ? [1, 2, 3, 4] : [1, 2.001, 3.008, 4.017];
+          var partials = [1, 2.001, 3.008, 4.017];
           for (var h = 0; h < partials.length; h++) {
             var tone = ctx.createOscillator(),
               envelope = ctx.createGain();
             var peak =
               velocity *
-              (organ ? [0.68, 0.24, 0.085, 0.035] : [0.58, 0.24, 0.1, 0.035])[
+              [0.58, 0.24, 0.1, 0.035][
                 h
               ];
             tone.frequency.value = hz * partials[h];
-            if (organ) tone.detune.value = h % 2 === 0 ? -2 : 2;
             envelope.gain.setValueAtTime(0.0001, start);
             envelope.gain.exponentialRampToValueAtTime(
               peak,
-              start + (organ ? 0.39 : 0.008),
+              start + 0.008,
             );
-            if (organ) envelope.gain.setValueAtTime(peak, start + length - 0.8);
-            else
               envelope.gain.exponentialRampToValueAtTime(
                 Math.max(0.00011, peak * 0.21),
                 start + 0.15,
               );
             envelope.gain.exponentialRampToValueAtTime(
               0.0001,
-              start + (organ ? length : length / (1 + h * 0.18)),
+              start + length / (1 + h * 0.18),
             );
             tone.connect(envelope).connect(bus);
             tone.start(start);
@@ -346,8 +345,8 @@ export const audio = {
           master: master,
           noise: noise,
           music: music,
+          score,
           inn: inn,
-          church: church,
           rain,
           river: river,
           mode: 0,
@@ -365,16 +364,6 @@ export const audio = {
           [55, 59, 62, 65],
           [52, 56, 62, 65],
         ];
-        var organBars = [
-          [38, 57, 62, 65],
-          [41, 60, 65, 69],
-          [36, 55, 62, 64],
-          [43, 58, 62, 67],
-          [34, 53, 57, 62],
-          [41, 57, 60, 65],
-          [36, 55, 58, 64],
-          [38, 57, 62, 65],
-        ];
         setInterval(function () {
           if (document.hidden || ctx.state !== "running") return;
           if (playing !== scene.mode) {
@@ -384,20 +373,8 @@ export const audio = {
           }
           if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
           if (next > ctx.currentTime + 0.24) return;
-          if (playing === 2) {
-            var verse = organBars[bar % organBars.length];
-            verse.forEach(function (midi, index) {
-              note(
-                church,
-                midi,
-                next + index * 0.105,
-                index === 0 ? 0.076 : 0.05,
-                5.4 - index * 0.09,
-                true,
-              );
-            });
-            next += 5.05;
-          } else if (playing === 1) {
+          if (playing === 2) return;
+          if (playing === 1) {
             var harmony = rag[bar % rag.length],
               tune = melody[bar % melody.length];
             for (var beat = 0; beat < 4; beat++) {
@@ -409,11 +386,10 @@ export const audio = {
                   when,
                   0.11,
                   0.6,
-                  false,
                 );
               else
                 harmony.slice(1).forEach(function (midi) {
-                  note(inn, midi, when, 0.054, 0.56, false);
+                  note(inn, midi, when, 0.054, 0.56);
                 });
             }
             tune.forEach(function (midi, index) {
@@ -423,19 +399,18 @@ export const audio = {
                 next + [0.15, 0.655, 1.37][index],
                 0.073 - index * 0.009,
                 0.56,
-                false,
               );
             });
             next += 1.82;
           } else if(track){
             next+=pianoBar(track,phrase,(pitch,offset,gain,duration)=>
-              note(music,pitch,next+offset,gain,duration,false));
+              note(music,pitch,next+offset,gain,duration));
           } else {
             var chord = chords[phrase],
               line = melody[phrase];
-            note(music, chord[0], next, 0.13, 3.1, false);
+            note(music, chord[0], next, 0.13, 3.1);
             for (var n = 1; n < chord.length; n++)
-              note(music, chord[n], next + 0.19 + n * 0.035, 0.086, 3.3, false);
+              note(music, chord[n], next + 0.19 + n * 0.035, 0.086, 3.3);
             for (var m = 0; m < line.length; m++)
               note(
                 music,
@@ -443,7 +418,6 @@ export const audio = {
                 next + [0.83, 1.66, 2.52][m],
                 0.106 - m * 0.014,
                 2.2,
-                false,
               );
             next += 3.77 + (phrase % 3 === 2 ? 0.21 : 0);
           }
@@ -482,9 +456,10 @@ export const audio = {
     }
     if (scene.mode !== place) {
       scene.mode = place;
+      scene.score.gain.setTargetAtTime(place===2?0:1,now,place===2 ? .045 : .3);
       scene.music.gain.setTargetAtTime(place === 0 ? 0.54 : 0, now, 0.65);
       scene.inn.gain.setTargetAtTime(place === 1 ? 0.5 : 0, now, 0.55);
-      scene.church.gain.setTargetAtTime(place === 2 ? 0.48 : 0, now, 0.72);
+
     }
     if (Math.abs(scene.flow - flow) > 0.025) {
       scene.flow = flow;
