@@ -1,3 +1,4 @@
+import {berryPlants} from "./gather.js";
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
@@ -196,7 +197,13 @@ function inventory(s) {
   activity.leading=s.leading;
   mounted=s.mount;
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
-  const visible=s.floor.concat((s.wild||[]).map(i=>({...i,wild:true,remaining:40000})));
+  refreshDrops(s);
+  draw();
+}
+let lastPatch;
+function refreshDrops(s){
+  lastPatch=pos.clone();
+  const visible=s.floor.concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
   for (let [id, root] of drops)
     if (!visible.some((i) => i.id === id)) {
       root.dispose();
@@ -213,7 +220,6 @@ function inventory(s) {
       o.metadata = { ...i, floor: true };
       drops.set(i.id, o);
     }
-  draw();
 }
 const grid = new Map(),
   key = (x, z) => Math.floor(x / 5) + 100 * Math.floor(z / 5);
@@ -688,7 +694,7 @@ function view(dt) {
       T.doorBlocks(p,.08) || p.y < (boat.mine ? T.waterLevel(p.z) : T.floorHeight(p.x, p.z)) + 0.15 ||
       grid
         .get(key(p.x, p.z))
-        ?.some((b) => Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
+        ?.some((b) => !b.tree && Math.abs(p.y - b.p.y) < b.h.y + 0.11 && hits(p, b, 0.15))
     ) {
       desired = Math.max(0, d - 0.12);
       break;
@@ -808,11 +814,13 @@ function frame() {
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   view(dt);
   shade((now % 3600000) / 1000, pos);
+  if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
   scene.render();
 }
 async function run() {
   T.town();
+  berryPlants(T.floorHeight);
   stable();
   household();
   populate(trips);

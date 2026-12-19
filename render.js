@@ -316,8 +316,9 @@ export function bake() {
       base = g.positions.length / 3,
       q = Q.FromEulerVector(o.rotation),
       v = V();
+    const tree=!!o.grove || /trunk|bole|^Fir$|Fir branches|Bough|Juniper|Woodland spruce|Silver fir|Beech|Pear crown|Ash canopy|River fir|Underwood/i.test(name);
     if (solid && !action?.sku)
-      solids.push({ name, p, h: s.scale(0.5), seat: action });
+      solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
     for (let i = 0; i < data.positions.length; i += 3) {
       Vec.FromArrayToRef(data.positions, i, v);
@@ -326,7 +327,7 @@ export function bake() {
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
       g.normals.push(v.x, v.y, v.z);
-      g.colors.push(...m.color, m.Glow || 0);
+      g.colors.push(...m.color, tree ? -1 : (m.Glow || 0));
       g.uvs2.push(m.WorldScale || 0, m.River ? -1 : m.layer);
       g.uvs.push(
         data.uvs?.[(i / 3) * 2] || 0,
@@ -413,7 +414,19 @@ vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
  return tint.rgb*(l<.5?1.:l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
 void main(){
- vec3 normal=normalize(N),axis=abs(normal);float scale=coords.z,glow=tint.a;
+ vec3 normal=normalize(N),axis=abs(normal);float scale=coords.z,glow=max(0.,tint.a);
+ // Negative alpha marks foliage and trunks within the existing opaque batches.
+ if(tint.a<-.5){
+   vec3 ray=walker+vec3(0.,1.35,0.)-eye;
+   float len2=dot(ray,ray);
+   float t=dot(P-eye,ray)/max(len2,.001);
+   if(len2>1. && t>=0. && t<1.){
+     float radius=mix(.82,1.72,t);
+     float edge=length(P-eye-t*ray)/radius;
+     float grainMask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+     if(edge<.76 || smoothstep(.76,1.22,edge)<grainMask)discard;
+   }
+ }
  vec2 uv=scale>0.?(axis.y>max(axis.x,axis.z)?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
  vec3 color=sampleTint(uv);
 if(scale>0.) {

@@ -18,7 +18,7 @@ await db.exec(
   readFileSync(new URL("../db/countryside.sql", import.meta.url), "utf8"),
 );
 await db.exec(readFileSync(new URL("../db/outdoors.sql", import.meta.url), "utf8"));
-for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors","gathering"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
+for(const file of ["life","homes","skiff-fix","persistent-skiff","rhythms","companions","valley-doors","gathering","woodland"]) await db.exec(readFileSync(new URL("../db/"+file+".sql", import.meta.url),"utf8"));
 const {rhythm}=await import("../rhythm.js");
 const samples=await db.query(`select i,ms,tcw.rhythm(i*29,ms) as state
  from generate_series(0,23) i cross join generate_series(1797610000000,1797616000000,7361) ms`);

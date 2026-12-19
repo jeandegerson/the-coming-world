@@ -1149,6 +1149,7 @@ export function buildCountry({
     if(r()>(east||west?.75:.61)+patch*.16)continue;
     const y=H(x,z),h=5.2+6.8*r(),w=1.8+r()*1.39,pointed=r()<.57;
     const trunk=box("Forest trunk",x,y+h*.23-.22,z,.21+h*.012,h*.52+.48,.25,timber,true);
+    trunk.broadleaf=!pointed;
     const [v,i]=cones[pointed?0:1],palette=pointed?fir:broad;
     const crown=custom("Forest crown",v,i,palette[Math.floor(r()*3)]);
     crown.scaling=V(w,h*.85,w*(.78+r()*.39));
