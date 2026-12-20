@@ -1,3 +1,4 @@
+import {fauna} from "./woodmap.js";
 import {Joint,V,Form,Oval,Surface,bake} from "./render.js";
 import {floorHeight} from "./town.js";
 import {audio} from "./audio.js";
@@ -11,8 +12,8 @@ const linen=Surface("Buff",[183,163,130],2),slate=Surface("Flight feathers",[49,
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
 function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
-  const id=animals.length,cat=kind==="cat",dog=kind==="dog",deer=kind==="deer",
-    hen=kind==="hen",crow=kind==="crow",bird=hen||crow,sheep=kind==="sheep";
+  const id=animals.length,cat=["cat","hare","squirrel"].includes(kind),dog=["dog","fox","boar"].includes(kind),deer=kind==="deer",
+    hen=kind==="hen",crow=kind==="crow"||kind==="owl",bird=hen||crow,sheep=kind==="sheep";
   const root=Joint(null,kind,V()),body=Joint(root,"Back",V()),legs=[],wings=[];
   root.scaling.setAll(size);
   const oval=(parent,p,s,m)=>Oval(kind,parent,V(...p),V(...s),m);
@@ -68,10 +69,10 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
   for(const side of [-1,1]){
     oval(skull,[side*r*.83,r*.14,r*.49],[r*.24,r*.22,r*.27],ink);
     if(!bird){
-      const height=deer?.185:cat?.093:.136;
+      const height=kind==="hare"?.38:deer?.185:cat?.093:.136;
       const ear=Form(skull,"Ear",dog?hide:face,[0,.042,.039],[height*.48,.05,.026,.005],[height,.009,.012,.014]);
       ear.position=V(side*r*.62,r*.59,-r*.46);
-      ear.rotation.z=-side*(dog?2.51:sheep?1.72:deer?.89:.32);
+      ear.rotation.z=-side*(kind==="fox"?.36:dog?2.51:sheep?1.72:deer?.89:.32);
       ear.rotation.x=deer?-.3:-.09;
     }else{
       const wing=Joint(body,"Wing",V(side*w*.81,.057,.038));
@@ -111,6 +112,13 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
     const b=cat?.034:dog?.052:.065;
     section(tail,deer?linen:coat,[-tl,.012,.014,-.07],[-tl*.72,b*.88,b*.84,-.016],[-tl*.35,b,b],[0,b,b]);
   }
+  if(kind==="fox"||kind==="squirrel")oval(tail,[0,0,-.34],[.18,.19,.76],coat);
+  if(kind==="hare")tail.scaling.z=.13;
+  if(kind==="owl")for(const s of [-1,1])oval(skull,[.035*s,.02,.057],[.045,.054,.022],gold);
+  if(kind==="boar"){
+    oval(body,[0,.05,.12],[.55,.48,.79],dark);
+    oval(skull,[0,-.04,.28],[.16,.12,.08],ink);
+  }
   animals.push({id,kind,x,z,dx,dz,walk,rest,y,dy,root,body,head,skull,legs,wings,tail,h,cat,dog,deer,hen,crow,sheep,bird,until:0,flight:0});
 }
 export function populateAnimals(){
@@ -126,13 +134,17 @@ export function populateAnimals(){
   add("deer",119,188,0,10,tawny,1.05,15,18);
   for(const [x,z,v,w] of [[-6.4,6,0,1],[6.5,14,2,3],[-6.4,27,3,4],[6.5,42,6,7]])
     add("crow",x,z,0,7,ink,.82,2.7,24+v*3,6.65+v%3*.42,(w%3-v%3)*.42);
+  for(const [kind,u,z] of fauna){
+    const coat={sheep:cream,fox:russet,boar:dark,dog:tawny,deer:russet,crow:ink,owl:umber,squirrel:russet,hare:umber}[kind];
+    add(kind,-u,z,5,2,coat,({hare:.44,squirrel:.29,fox:.75,boar:1.14,owl:1.34})[kind]||.9,kind==="sheep"?11:6,24,floorHeight(-u,z)+6);
+  }
   bake();
   for(const a of animals)a.root.setEnabled(false);
 }
 export function react(id,event,now){
   const a=animals[id];
   if(!a)return;
-  if(event==="flee"&&a.deer){
+  if(event==="flee"&&(a.deer||a.id>=36)){
     if(now<a.until)return;
     a.until=now+12000;
     a.escape=a.u<.5?1:0;
@@ -167,7 +179,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     const time=phase%half,progress=clamp(time/walk),moving=time<walk;
     let u=back?1-progress:progress;
     const active=now<a.until;
-    if(a.deer&&active){
+    if((a.deer||id>=36)&&active){
       const left=(a.until-now)/1000;
       u+=(a.escape-u)*ease((12-left)/2.4)*ease(left/6);
     }
@@ -177,10 +189,10 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     const px=x+dx*u+wander,pz=z+dz*u,air=a.crow?Math.sin(progress*Math.PI)*3:0;
     root.position.set(px,a.crow?a.y+a.dy*u+air:floorHeight(px,pz),pz);
     const dist=BABYLON.Vector3.Distance(pos,root.position);
-    if(a.deer&&!active&&dist<5.5){react(id,"flee",now);alarm(id,"flee");audio.animal("deer",dist,pan(root.position,dist),true);}
+    if((a.deer||id>=36)&&!active&&(dist<5.5||horses.some(h=>BABYLON.Vector3.Distance(h.root.position,root.position)<4))){react(id,"flee",now);alarm(id,"flee");audio.animal(kind,dist,pan(root.position,dist),true);}
     const turn=ease((time-half+1.1)/1.1);
     let angle=Math.atan2(dx+(a.dog?.55:a.sheep?.24:0)*Math.PI*2*Math.cos(u*Math.PI*2+id),dz)+(back?Math.PI:0)+turn*Math.PI;
-    if(a.deer&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
+    if((a.deer||id>=36)&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(root.isEnabled()?Math.min(1,dt*11):1);
     root.setEnabled(true);

@@ -1,3 +1,5 @@
+import {buildWood} from "./longwood.js";
+import {H,ground} from "./woodmap.js";
 import {buildMarches, marchHeight} from "./marches.js";
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
@@ -213,6 +215,7 @@ export function town() {
     terrain, door, fireplace,
   });
 
+  buildWood({stone,paving,plaster,timber,roof,iron,amber,grain,sage,spruce,linen,leather,madder,RegisterSeat,sheet,door,fireplace,logFire,Taper});
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
   SpawnResident(-1.1, 0.78, [77, 74, 50, 255]);
@@ -267,7 +270,7 @@ export function ferryPosition(state,now){
 }
 export const doors=[];
 function door(id,x,y,z,side,home=null){
-  const cell=home!=null && home>=19;
+  const cell=home!=null && home>=19 && home<24;
   const width=cell?1.46:side?1.59:1.5,height=cell?2.32:side?1.96:2.3;
   // Keep the stair-side jamb clear throughout the swing.
   const reverse=!!side && !cell;
@@ -294,7 +297,7 @@ export function updateDoors(dt,state,homes,player,peers){
     // An occupied threshold stays clear until visitors can leave safely.
     if(w && !id){
       const h=homes[home];
-      const inside=p=>p && (h.cell
+      const inside=p=>p && (h.w?Math.abs(p.x-h.x)<h.w/2 && Math.abs(p.z-h.z)<h.d/2:h.cell
         ? p.x>=-34.4 && p.x<x && Math.abs(p.z-z)<1.93
         : Math.abs(p.x-h.x)<(side?2.23:2.6) && Math.abs(p.z-h.z)<(side?2.9:h.z-z-.01));
       if(inside(player)||[...peers.values()].some(a=>inside(a.f?.root.position)))open=true;
@@ -2772,6 +2775,8 @@ const ascent = (z) => clamp((z - 92) / 38);
 export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
 const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
+  if(x<=-180)return H(-x,z);
+  if(z>=-292&&z<=-284&&x<RiverCenter(z))return valleyY(z)-(.77-.334*(15-x)/195)*Math.max(0,1-Math.abs(z+288)/4);
   if(x>=64 && z>=224 && z<=1056)return marchHeight(x,z);
   if(x < -4){
     const rise=24*smoothStep((-x-70)/43)*smoothStep((z-68)/94);
@@ -2794,6 +2799,7 @@ export function canExplore(p) {
   if (z < -1560 || z > 1610 || InRiver(p)) return false;
   const bank = Math.abs(x - RiverCenter(z));
   return (
+    (x>=-1465 && x<=-165 && z>=-420 && z<=500) ||
     (z >= -138 && z <= 226 && x >= -165 && x <= 165) ||
     (z>226 && z<=942 && x>=68 && x<=165) ||
     (z > 100 && z <= 147 && x >= -70 && x <= 0) ||
@@ -2847,7 +2853,7 @@ function Valley() {
             a <= -24 ? a : -24 + (a + 24) * Math.min(1, (x - w - 1 + 24) / 12);
           return V(col, terrain(col, z) - 0.08, z);
         }),
-        V(x - w - 0.85, y - 0.08, z),
+        V(x - w - 0.85, z===-288?coast-.2:y - 0.08, z),
         ...[-1, -0.48, 0, 0.48, 1].map((u) =>
           V(x + u * w, coast - channelDepth(x + u * w, z), z),
         ),
@@ -2873,7 +2879,9 @@ function Valley() {
             z,
           ),
         );
-        if (side < 0) row.unshift(...hills.reverse());
+        if(side<0 && start>=-608 && start<736){
+          if(!expanded)for(let col=-80;col>=-180;col-=4)row.unshift(V(col,terrain(col,z)-.08,z));
+        }else if (side < 0) row.unshift(...hills.reverse());
         else if(!cut)row.push(...hills);
         if (z <= 1600) {
           const bx = x + side * w;

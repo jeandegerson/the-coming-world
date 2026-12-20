@@ -1,3 +1,4 @@
+import {residents} from "./woodmap.js";
 import * as T from "./town.js";
 import { V, rot, Block, Joint, Oval, Surface, bake } from "./render.js";
 
@@ -9,6 +10,7 @@ export function household() {
     homes.push({x,z,bx:x-w/2+.81,bz:z+d/2-1.38,cx:x+.42,cz:z+d/2-.65});
   for(const z of [75,79,83,87,91])
     homes.push({x:-32.74,z,bx:-32.74,bz:z-1.16,cx:-31.3,cz:z+1.29,cell:true});
+  homes.push(...residents.map(h=>({...h})));
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
     h.y=T.floorHeight(h.x,h.z);
@@ -60,6 +62,7 @@ export const roster=[
  [20,"André","Gardener monk","hoe","herb seeds",[-14.2,78.2],[-14.5,87.4]],
  [21,"Rémi","Cellarer monk","ledger","cellar key",[-28.8,76],[-24,89]],
  [22,"Benoît","Cantor","gradual","quill",[-.65,84.8],[-23.7,89]],
+ ...residents.map(h=>[h.id,"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
  [23,"Paul","Sacristan","taper","altar linen",[1.2,86.05],[1,75]]
 ];
 
@@ -81,7 +84,12 @@ export function lieDown(f,h,time){
 function implement(f,kind){
   const hand=Joint(f.rightElbow,kind,V(0,-.31,0));
   const shaft=(x,y,z,w,d,l,m)=>Block(kind,V(x,y,z),V(w,d,l),m,false,hand);
-  if(["hoe","rake","staff"].includes(kind)){
+  if(kind==="axe"){
+    shaft(0,.08,0,.045,.88,.045,T.timber);
+    shaft(0,-.31,.06,.082,.17,.28,T.iron);
+  }else if(kind==="billet")shaft(0,0,.03,.14,.16,.65,T.timber);
+  else if(kind==="basket")Oval(kind,hand,V(0,-.15,.07),V(.32,.24,.38),T.grain);
+  else if(["hoe","rake","staff"].includes(kind)){
     shaft(0,.03,0,.042,1.57,.042,T.timber);
     if(kind!=="staff") shaft(0,-.74,0,.31,.046,.12,T.iron);
     if(kind==="rake") for(let i=-2;i<=2;i++)shaft(.068*i,-.8,0,.018,.12,.025,T.timber);
@@ -116,12 +124,16 @@ export function populate(trips) {
     const h=homes[i];
     let f=h.cell?monks[i-19]:original[j];
     if(!f) {
-      f=T.CreateFigure(job,Surface(job,dyes[j-8],2),41+j);
+      f=T.CreateFigure(job,Surface(job,dyes[(j-8)%dyes.length],2),41+j);
       T.people.push(f.root);
     }
     h.owner={name,job,item,keepsake};
-    const routes=trips[i].map(path);
+    const routes=(h.paths||trips[i]).map(path);
     const worker={f,h,i,name,job,kit:implement(f,item),routes};
+    if(i===15||i===24){
+      const road=[[-23,-14],[-12,-30],[-7,-37],[-12,-51],[-39,-50],[-73,-43],[-97,-24],[-104,1],[-130,-9],[-155,-6],[-180,-18],[-206,-26],[-231,-5]];
+      worker.exchange=path(i===15?road:road.reverse());
+    }
     folk.push(worker);
     h.worker=worker;
     f.root.action={person:i,...(job==="Fisherman"?{fisher:true}:{})};
@@ -152,8 +164,8 @@ function travel(w,path,distance,reverse=false){
   return Math.atan2(s.dx,s.dz)+(reverse?Math.PI:0);
 }
 // Compose a visit once. A person can linger, double back, or leave work unfinished.
-function visit(w,n,budget,speed){
-  const {i,h,routes:[,,round]}=w;
+function visit(w,n,budget,speed,round){
+  const {i,h}=w;
   const stages=[];
   let k=2,used=0;
   const pick=max=>draw(i,n,k++)%max;
@@ -162,13 +174,13 @@ function visit(w,n,budget,speed){
   };
   const prayer=h.cell && i!==20 && i!==21;
   const quiet=()=>h.cell?"In silence":i===17?"Watching the water":"Taking a pause";
-  const limit=pick(5)===0?0:1+pick(4);
+  const limit=w.exchange===round?1:pick(5)===0?0:1+pick(4);
   let trips=0;
   while(used<budget){
     const wait=Math.min(budget-used,34+pick(h.cell?145:97));
     add(wait,prayer?"At prayer":"At work",0);
     if(used>=budget) break;
-    const distance=round.length*(pick(4)===0?.35+.01*pick(46):1);
+    const distance=round.length*(round!==w.exchange && pick(4)===0?.35+.01*pick(46):1);
     const walk=distance/speed,stay=18+pick(92);
     if(trips<limit && budget-used>2*walk+stay+8){
       trips++;
@@ -182,8 +194,9 @@ function visit(w,n,budget,speed){
 export function routines(dt,now) {
   const clock=now/1000;
   for (const w of folk) {
-    const {i,f,h,routes:[room,commute,round]}=w;
+    const {i,f,h,routes:[room,commute,local]}=w;
     const {t,n,length,rest,asleep,carrying}=rhythm(i,now), speed=1.17+(i%4)*.058;
+    const round=w.exchange && draw(i,n,8)%3===0?w.exchange:local;
     const root=f.root;
     if(!w.restElbow)w.restElbow=f.rightElbow.rotation.clone();
     f.rightElbow.rotation.copyFrom(w.restElbow);
@@ -217,7 +230,7 @@ export function routines(dt,now) {
     } else {
       w.onSite=true;
       const approach=10+commute.length/speed;
-      if(w.visit?.n!==n) w.visit=visit(w,n,length-rest-2*approach,speed);
+      if(w.visit?.n!==n) w.visit=visit(w,n,length-rest-2*approach,speed,round);
       const elapsed=t-rest-approach;
       const stage=w.visit.stages.find(s=>elapsed<s.to)??w.visit.stages.at(-1);
       const {distance,dir,action,from}=stage;
@@ -259,11 +272,14 @@ export function routines(dt,now) {
       f.rightArm.rotation=rot(-12,0,9);
     } else if(!moving){
       f.head.rotation.y=.24*Math.sin(clock*.63+i);
-      const tending=["Farmer","Stable hand","Gardener monk","Vintner"].includes(w.job);
+      const tending=["Farmer","Stable hand","Gardener monk","Vintner","Gardener","Gatherer","Burner","Coppicer","Woodcutter"].includes(w.job);
       f.body.rotation.x=(tending?.25:.07)+(tending?.17:.05)*beat;
       f.rightArm.rotation=rot(tending?-24+19*beat:-38+9*beat,0,12);
       f.leftArm.rotation=rot(w.action==="At prayer"?-48:-15-7*beat,0,-11);
-      if(w.action==="At prayer" || w.job==="Scribe"){
+      if(w.job==="Coppicer"||w.job==="Woodcutter"){
+        f.rightArm.rotation=rot(-76+48*beat,0,11);
+        f.leftArm.rotation=rot(-38+18*beat,0,-13);
+      }else if(w.action==="At prayer" || w.job==="Scribe"){
         f.head.rotation.x=.25+.07*beat;
         f.rightArm.rotation=rot(-49,0,-16);
         f.leftArm.rotation=rot(-49,0,16);

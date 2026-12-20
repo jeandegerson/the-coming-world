@@ -194,6 +194,9 @@ const Module = {};
 const cues={
   cloth:[[740,.026,.29],[1270,.017,.19,.11]],
   bag:[[620,.033,.21],[1830,.023,.095,.12]],
+  owl:[[389,.028,.32,0,36,341],[328,.022,.47,.48,42,300]],
+  twig:[[271,.045,.16,0,10,341],[242,.03,.23,.13,12,162]],
+  cricket:[[3380,.049,.021,0],[3470,.056,.019,.084],[3320,.045,.017,.15]],
   wood:[[184,.086,.15,0,4],[510,.029,.08,.016]],
   open:[[1540,.044,.06],[345,.051,.49,.045,11,545]],
   close:[[450,.045,.34,0,9,259],[165,.097,.18,.27,3],[1180,.042,.07,.31]],
@@ -213,6 +216,7 @@ const actions={buy:"coins",rod:"coins",hold:"bag",pickup:"bag",stow:"bag",drop:"
   fish:"splash",cross:"oar",read:"open"};
 // Duration, onset/peak/release pitch, tremolo, breath, audible range.
 const calls={
+  owl:[.7,364,419,316,3,.02,42],boar:[.37,75,117,68,20,.38,14],fox:[.22,381,563,302,13,.13,19],
   cat:[.67,345,542,258,5,.035,13],dog:[.26,182,284,97,26,.24,29],
   hen:[.145,435,665,247,17,.13,14],sheep:[.91,206,297,194,9,.08,28],
   crow:[.49,458,612,331,32,.24,36],deer:[.35,118,173,85,19,.54,17],
@@ -336,7 +340,12 @@ export const audio = {
       scene.nextDetail=t+1.6+Math.random()*4;
     }else if(!dry){
       if(flow>.35 && Math.random()<.55)this.cue("drip",flow);
-      else if(trees)this.cue("leaves");
+      else if(pos.x< -205){
+        const dist=Math.hypot(pos.x+586,pos.z+111);
+        if(dist<78&&Math.random()<.6)this.cue("wood",.48*(1-dist/78));
+        else if(flow>.09)this.cue("cricket",.31);
+        else this.cue(["twig","owl","leaves","leaves"][Math.floor(Math.random()*4)],.27);
+      }else if(trees)this.cue("leaves");
     }
   },
 
@@ -729,7 +738,7 @@ export const audio = {
     for(const p of windows)opening(p,p.y,.47);
     return level;
   },
-  VillageSoundscape: function (place, flow, dry=false, exposure=dry?.24:1) {
+  VillageSoundscape: function (place, flow, dry=false, exposure=dry?.24:1,west=1) {
     var scene = Module["villageAudio"];
     if (!scene || scene.context.state !== "running") return;
     var now = scene.context.currentTime;
@@ -737,10 +746,11 @@ export const audio = {
       scene.exposure=exposure;
       scene.rain.gain.setTargetAtTime(.007*exposure,now,.55);
     }
-    if (scene.mode !== place) {
+    if (scene.mode !== place || Math.abs((scene.west??1)-west)>.01 || (west===0&&scene.west!==0)) {
+      scene.west=west;
       scene.mode = place;
       scene.score.gain.setTargetAtTime(place===2?0:1,now,place===2 ? .045 : .3);
-      scene.music.gain.setTargetAtTime(place === 0 ? 0.54 : 0, now, 0.65);
+      scene.music.gain.setTargetAtTime(place === 0 ? 0.54*west : 0, now, 0.65);
       scene.inn.gain.setTargetAtTime(place === 1 ? 0.5 : 0, now, 0.55);
 
     }
@@ -768,6 +778,7 @@ export const audio = {
       { frequency: 1330, q: 1.3, level: 0.052, attack: 0.004, length: 0.077 },
       { frequency: 430, q: 0.57, level: 0.033, attack: 0.019, length: 0.135 },
       { frequency: 285, q: 2.1, level: 0.043, attack: 0.006, length: 0.102 },
+      {frequency:1110,q:.44,level:.028,attack:.024,length:.21},
     ];
     var profile = profiles[ground] || profiles[1];
     filter.type = "bandpass";

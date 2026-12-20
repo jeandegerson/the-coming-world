@@ -23,7 +23,7 @@ const valid = (p) =>
   typeof p.id === "string" &&
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
-  p.x >= -165 &&
+  (p.x >= -165 || (p.x>=-1465 && p.z>=-420 && p.z<=500)) &&
   p.x <= 165 &&
   p.z >= -1560 &&
   p.z <= 1610;

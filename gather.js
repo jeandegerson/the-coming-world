@@ -1,5 +1,6 @@
 import {V,Block,Oval,Form,Surface} from "./render.js";
 export const finds={
+  acorn:["Acorn","🌰"],hazelnut:["Hazelnut","🌰"],
   apples:["Apple","🍎",true],pear:["Pear","🍐",true],blackberry:["Blackberries","🫐",true],
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
   chestnut:["Chestnut","🌰",true],mushroom:["Mushroom","🍄"],chamomile:["Chamomile","🌼"],
@@ -38,7 +39,7 @@ export function specimen(root,k,wild){
       oval(Math.sin(a)*d,.074-i*.016,Math.cos(a)*d,r,r,r,k==="grapes"?purple:k==="strawberry"?red:berry);
     }
     oval(.026,.1,0,.122,.027,.069,leaf);
-  }else if(k==="chestnut"){
+  }else if(["chestnut","acorn","hazelnut"].includes(k)){
     oval(0,0,0,.133,.128,.125,nut);
     oval(0,-.04,0,.113,.059,.114,gold);
   }else{

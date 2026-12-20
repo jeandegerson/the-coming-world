@@ -108,7 +108,7 @@ export function Joint(parent, name, position) {
   o.position = position;
   return o;
 }
-function geometry(data, name, position, scaling, m, solid, parent) {
+export function geometry(data, name, position, scaling, m, solid, parent) {
   let o = { data, name, position, scaling, m, solid, parent, rotation: V() };
   pending.push(o);
   return o;
@@ -264,7 +264,22 @@ function registerLamp(name,p){
 }
 // One RGBA light map. Channels represent four heights above the local ground.
 // Border texels stay black so distant terrain samples darkness when clamped.
-let lightMap;
+let lightMap,westMap;
+function westPixels(){
+ const pixels=new Uint8Array(1024*1024*4);
+ for(const {p,power} of lamps){
+  if(p.x>=-180)continue;
+  const u=(-p.x-165)*.75-.5,v=p.z+432-.5;
+  for(let j=Math.floor(v)-6;j<v+6;j++)for(let i=Math.floor(u)-5;i<u+5;i++){
+    if(i<1||i>=1023||j<1||j>=1023)continue;
+    const d=((i-u)/.75)**2+(j-v)**2,k=(j*1024+i)*4;
+    const energy=power*2**(-.33*d/power);
+    pixels[k]=Math.round(255-(255-pixels[k])*Math.exp(-.82*energy));
+    pixels[k+1]=Math.round((p.y+8)*2);
+  }
+ }
+ return pixels;
+}
 export function lightPixels(){
   const pixels=new Uint8Array(512*512*4);
   for(const {p,power} of lamps){
@@ -299,7 +314,7 @@ export function building(...rects){
 
 const streets=new Map(), fading=new Set(), dirty=new Set();
 function registerScenery(mesh,parts){
-  const batch={mesh,count:0};
+  const batch={mesh,count:0},cells=new Set();
   for(const part of parts){
     (part.tree||part).batch=batch;
     const p=part.parent?.position||part.mid;
@@ -308,9 +323,17 @@ function registerScenery(mesh,parts){
       for(let j=Math.floor((p.z-part.h.z-pad)/8);j<=Math.floor((p.z+part.h.z+pad)/8);j++){
         const k=i*4096+j;
         if(!streets.has(k))streets.set(k,[]);
-        streets.get(k).push(part);
+        streets.get(k).push(part);cells.add(k);
       }
   }
+  mesh.onDisposeObservable.addOnce(()=>{
+    for(const k of cells){
+      const list=streets.get(k)?.filter(p=>(p.tree||p).batch!==batch);
+      if(list?.length)streets.set(k,list);else streets.delete(k);
+    }
+    for(const p of parts)fading.delete(p.tree||p);
+    batch.ghost?.dispose();
+  });
 }
 // Fifteen sightlines sample the silhouette. Overlapping obstructions count
 // only once per ray, so several sparse branches can jointly obscure a rider.
@@ -436,7 +459,8 @@ function reveal(pos,eye,height,dt){
   }
   dirty.clear();
 }
-export function bake() {
+export function bake(tile=false) {
+  const built=[];
   let root=null;
   const before=lamps.length;
   let groups = new Map();
@@ -451,11 +475,11 @@ export function bake() {
     else if(!/^(Forest crown|Silver fir|Beech|Fir|Fir branches|River fir|Woodland spruce|Bough|Ash canopy|Pear crown|Hanging pear)$/.test(name)
       && !(name==="Juniper" && root && /^(Orchard|Ash) trunk$/.test(root.name) && p.y>root.position.y))root=null;
     const tree=!!root, anchor=root?.position;
-    let key = tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
+    let key = tile?"wood/far":tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
       ? o
       : parent ||
         (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
-        (p.z < -64 || p.z >= 192
+        (p.x>=-180 && (p.z < -64 || p.z >= 192)
           ? "valley/" + Math.floor(p.z / 64) + "/far"
           : null) ||
         [
@@ -523,6 +547,7 @@ export function bake() {
     for (let k of ["positions", "indices", "normals", "uvs", "uvs2", "colors"])
       data[k] = g[k];
     data.applyToMesh(mesh);
+    built.push(mesh);
     mesh.material=mat;
     mesh.parent = g.parent;
     if(g.parts.length)registerScenery(mesh,g.parts);
@@ -539,6 +564,14 @@ export function bake() {
     }
   }
   if(lamps.length!==before){
+    if(!westMap || lamps.slice(before).some(l=>l.p.x< -180)){
+      if(westMap)westMap.update(westPixels());
+      else {
+        westMap=B.RawTexture.CreateRGBATexture(westPixels(),1024,1024,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
+        westMap.wrapU=westMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
+        for(const material of [mat,solidPass,glass])material.setTexture("westMap",westMap);
+      }
+    }
     const pixels=lightPixels();
     if(lightMap)lightMap.update(pixels);
     else{
@@ -548,11 +581,12 @@ export function bake() {
     }
   }
   pending = [];
+  return ()=>built.forEach(m=>m.dispose());
 }
 export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
-  lamps.length=0;lightMap=null;
+  lamps.length=0;lightMap=westMap=null;
   buildings.length=0;
   streets.clear();fading.clear();dirty.clear();
   blockedTime=0;obscured=false;
@@ -565,7 +599,7 @@ export function renderer(s) {
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
       uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
-      samplers: ["grain","lightMap"],
+      samplers: ["grain","lightMap","westMap"],
     },
   );
   mat=makeMaterial(false);
@@ -615,7 +649,7 @@ void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,
 }`;
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
-uniform sampler2D lightMap;
+uniform sampler2D lightMap,westMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
@@ -667,6 +701,10 @@ float ground=15.*step(12.,p.y)*step(26.,p.x)*step(p.x,52.)*step(123.,p.z)*step(p
   +2.1*step(102.,p.z)*step(p.x,0.);
 float layer=clamp((p.y-ground)/1.5,0.,4.);
 float warmth=1.65*dot(pools,max(vec4(0.),1.-abs(layer-vec4(0.,1.,2.,3.))));
+if(p.x< -180.){
+ vec2 fire=texture2D(westMap,vec2((-p.x-165.)*.75,p.z+432.)/1024.).rg;
+ warmth=1.12*fire.x*(1.-smoothstep(.75,4.8,abs(p.y+8.-fire.y*127.5)));
+}
 vec3 amberSpill=vec3(1.87,.94,.38);
 // Retain blue skylight even on back-facing surfaces in the woods.
 vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));

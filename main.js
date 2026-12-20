@@ -1,3 +1,5 @@
+import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
+import {stream,inChapel} from "./longwood.js";
 import {animals,populateAnimals,updateAnimals,react} from "./animals.js";
 import {sendAnimal} from "./network.js";
 import {berryPlants} from "./gather.js";
@@ -239,7 +241,7 @@ function refreshDrops(s){
     }
 }
 const grid = new Map(),
-  key = (x, z) => Math.floor(x / 5) + 100 * Math.floor(z / 5);
+  key = (x, z) => Math.floor(x / 5) + 4096 * Math.floor(z / 5);
 function index() {
   for (let b of solids)
     for (let x = b.p.x - b.h.x - 1; x <= b.p.x + b.h.x + 6; x += 5)
@@ -294,7 +296,7 @@ function free(p, walking = false, riding = mounted) {
     const q=horses.find(h=>h.name===activity.leading).root.position;
     if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
   }
-  if (walking && Math.abs(p.y - pos.y) > 0.18) return false;
+  if (walking && Math.abs(p.y - pos.y) > (p.x< -180?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
   return (
     bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
@@ -530,7 +532,7 @@ function pick(x, y) {
   );
   function test(p, a) {
     let d = B.Vector3.Distance(p, pos);
-    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
+    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
@@ -541,7 +543,7 @@ function pick(x, y) {
   }
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
-  for(const a of animals)if(!a.deer&&!a.crow&&a.root.isEnabled())
+  for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
     test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
@@ -562,7 +564,7 @@ function pick(x, y) {
     !obstructed(pos.add(V(0,1.25,0)), exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
-  if(action?.door && pos.y>1.8)return;
+  if(action?.door && pos.x> -165 && pos.y>1.8)return;
   if(action?.waymark)return note(action.waymark);
   choose(action);
 }
@@ -717,7 +719,7 @@ function walk(dt) {
           /Floorboard|Loft floor|Upper landing|Oak stair|Plank|Jetty|Timber deck/i.test(ground?.name)
           ? 2
           : !ground || ground.name === "Ground"
-            ? 1
+            ? (pos.x< -200 && pathDistance(-pos.x,pos.z)>2 ? 3:1)
             : 0,
       );
     }
@@ -783,16 +785,16 @@ function view(dt) {
   camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
-  const flow=Math.max(0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
+  const flow=Math.max(x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
   audio.surroundings(pos,dry,flow,acousticSources,
     boat.mine ? Math.abs(boat.drive)/3+Math.abs(boat.spin)*.6 : 0,Math.sin(world.now()*.0037));
   audio.VillageSoundscape(
     Math.abs(x - 6.5) < 2.25 && Math.abs(z - 14) < 2.52
       ? 1
-      : T.inChurch(x,z)
+      : inChapel(x,z)||T.inChurch(x,z)
         ? 2
         : 0,
-    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):1,
+    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -240 && x> -1260?1-.33*ease(clearing(-x,z)/11):1,ease((x+420)/245),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
@@ -904,6 +906,7 @@ function frame() {
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
+  stream(pos);
   scene.render();
 }
 async function run() {

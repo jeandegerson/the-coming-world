@@ -4,10 +4,10 @@ import {trips} from "../routes.js";
 import {boat,buildBoat,afloat,syncBoat,row,land} from "../skiff.js";
 L.populate(trips);
 buildBoat();
-assert.equal(L.homes.length,24);
+assert.equal(L.homes.length,36);
 assert.equal(L.homes.filter(h=>!h.owner).length,4);
 assert.equal(new Set(L.folk.map(w=>w.h.id)).size,T.people.length);
-const walls=R.solids.filter(b=>b.p.y+b.h.y>.24);
+const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
 const hits=({x,y,z})=>walls.find(b=>Math.abs(x-b.p.x)<b.h.x+.255 &&
  Math.abs(z-b.p.z)<b.h.z+.255 && b.p.y+b.h.y>y+.24 && b.p.y-b.h.y<y+1.67);
 for(const [id,paths] of Object.entries(trips)){
@@ -24,8 +24,8 @@ for(const [id,paths] of Object.entries(trips)){
 }
 const actions=L.folk.map(()=>new Set());
 import {outerPaths} from "../countryside.js";
-assert.equal(T.doors.length,30);
-assert.equal(T.doors.filter(d=>d.id).length,6);
+assert.equal(T.doors.length,43);
+assert.equal(T.doors.filter(d=>d.id).length,7);
 assert(!T.canExplore({x:113,z:149}));
 assert(T.canExplore({x:113,z:138}));
 for(const [name,points] of Object.entries(outerPaths))for(let i=1;i<points.length;i++){
