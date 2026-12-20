@@ -76,7 +76,7 @@ for(const mode of ["cut","guard"]){
 console.log("Mounted action groups and free rein hand passed");
 for(const side of [-1,0,1,2])for(const block of [-1,0,1,2]){
  const result=bladeContact({x:0,z:0,yaw:0},{x:0,z:1.4,yaw:Math.PI},{mode:"guard",side:block,at:50},200,side);
- assert.equal(result,block===(Math.abs(side)===1?-side:side)?"parry":"hit");
+ assert.equal(result,block===(Math.abs(side)===1?-side:side)?"parry":"partial");
 }
 console.log("All sixteen directional exchanges passed");
 player.inSaddle=false;

@@ -422,6 +422,7 @@ for(let n=0;n<5;n++){
 console.log("Five shared portions and simultaneous peck protection passed");
 await db.exec("reset role;update tcw.players set stamp=0,hand=null,started=null,gold=40;update tcw.horses set rider=null");
 await db.exec(readFileSync(new URL("../db/duels.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../db/guard.sql",import.meta.url),"utf8"));
 const fight=(n,op,id)=>play(n,op,id,12+n,41);
 const fighters=[];
 for(const n of [1,2]){
@@ -430,19 +431,20 @@ for(const n of [1,2]){
  fighters[n]=await fight(n,"hold",weapon);
 }
 let last=0;
-async function score(n,points){
+async function score(n,points,partial=false){
  const other=3-n,t=last=Math.max(Date.now(),last+1);
  await fight(n,"swing",t+":"+points);
- const key=t+":"+fighters[n].id+":"+fighters[other].hand+":0";
+ const key=t+":"+fighters[n].id+":"+fighters[other].hand+":0"+(partial?":partial":"");
  const result=await fight(other,"contact",key);
  assert(result.accepted);
  assert(!(await fight(other,"contact",key)).accepted);
  return result;
 }
-let duelState=await score(1,1);
+assert.equal((await score(1,1,true)).duel.theirs,0);
+let duelState=await score(1,2,true);
 assert.equal(duelState.duel.theirs,1);
 assert(duelState.duel.goal>=15&&duelState.duel.goal<=20);
-assert.equal((await score(2,2)).duel.theirs,2);
+assert.equal((await score(2,3,true)).duel.theirs,2);
 let hits=1;
 while(!duelState.duel.done&&hits<20){
  duelState=await score(1,3);hits+=3;

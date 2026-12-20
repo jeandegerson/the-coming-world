@@ -1,6 +1,6 @@
 import * as T from "./town.js";
 import {V,Surface,Block} from "./render.js";
-import {recover,fallDuration,hold,prop,turn,bladeContact,bladeDuration,smooth} from "./actors.js";
+import {recover,fallDuration,hold,prop,turn,bladeContact,impactDelay,bladeDuration,smooth} from "./actors.js";
 import {audio} from "./audio.js";
 
 const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
@@ -36,7 +36,7 @@ export function instructor(){
 }
 
 export function bout(now,random=Math.random){
-  return {random,goal:15+Math.floor(random()*6),mine:0,theirs:0,salute:now+760,ready:now+1250,
+  return {random,skill:0,goal:15+Math.floor(random()*6),mine:0,theirs:0,salute:now+760,ready:now+1250,
     next:now+1250,circle:random()<.5?-1:1,change:now+1550,history:[],watch:[],last:null};
 }
 
@@ -47,7 +47,7 @@ export function think(b,now,d,player){
   const r=b.random;
   if(b.last!==player){
     b.last=player;
-    b.watch.push({time:now+155+r()*105,move:player});
+    b.watch.push({time:now+155+r()*105-60*b.skill,move:player});
   }
   while(b.watch.length&&b.watch[0].time<=now){
     const m=b.seen=b.watch.shift().move;
@@ -59,10 +59,10 @@ export function think(b,now,d,player){
   const seen=b.seen,m=b.move;
   if(m?.mode==="wind"){
     if(now>=b.release){
-      const power=clamp((now-m.at)/1350,0,1);
+      const power=clamp((now-m.at-b.pause)/1350,0,1);
       b.move={mode:"cut",side:m.side,at:now,power};
       b.ready=now+bladeDuration(power);
-      b.next=b.ready+100+r()*300;
+      b.next=b.ready+310+r()*350-245*b.skill;
     }else if(b.feint&&now>b.release-290&&seen?.mode==="guard"&&seen.side===mirror(m.side)){
       b.feint=false;
       b.move={...m,side:mirror(m.side)===0?1:0};
@@ -75,17 +75,17 @@ export function think(b,now,d,player){
   // Anticipate a repeated quick cut once per observed swing, leaving other lines open.
   if(seen?.mode==="cut"&&b.predicted!==seen&&repeatSide(b,seen.side)>=3&&d<2.4&&now-seen.at>360){
     b.predicted=seen;
-    if(r()<.72){
+    if(r()<.65+.17*b.skill){
       b.move={mode:"guard",side:mirror(seen.side),at:now};
       b.lower=now+510;
       return;
     }
   }
-  const threat=seen?.mode==="wind"||seen?.mode==="cut"&&now-seen.at<195;
+  const threat=seen?.mode==="wind"||seen?.mode==="cut"&&now-seen.at<impactDelay(seen.power);
   const repeat=repeatSide(b,seen?.side);
   if(threat&&d<2.65&&b.read!==seen){
     b.read=seen;
-    if(r()<.64+.07*Math.min(4,repeat)){
+    if(r()<.64+.07*Math.min(4,repeat)+.08*b.skill){
       b.move={mode:"guard",side:mirror(seen.side),at:now};
       b.lower=now+430+r()*390;
       return;
@@ -94,25 +94,43 @@ export function think(b,now,d,player){
   }
   if(now<b.evade||now<b.next||d>2.32)return;
   const opening=seen?.mode==="stun"||seen?.mode==="cut"&&now-seen.at>240;
-  const options=sides.filter(s=>s!==b.previous && (seen?.mode!=="guard"||mirror(s)!==seen.side));
+  const options=sides.filter(s=>s!==b.previous && (b.skill<-.25||seen?.mode!=="guard"||seen.auto||mirror(s)!==seen.side));
   let side=options[Math.floor(r()*options.length)];
   const roll=r();
   const duration=opening?205+r()*140:roll<.42?260+r()*160:roll<.79?490+r()*310:940+r()*310;
-  b.feint=duration>600&&r()<.55;
-  b.release=now+duration;
-  b.move={mode:"wind",at:now,side};
+  if(b.skill<-.25){
+    // Repeat the line at teaching speed. Keep the original damage tier.
+    side=b.previous??0;
+    b.pause=220-400*b.skill;
+  }else b.pause=0;
+  b.feint=duration>600&&r()<.32+.32*b.skill;
+  b.release=now+duration+b.pause;
+  b.move={mode:"wind",at:now,side,pace:duration/(duration+b.pause)};
   b.previous=side;
 }
 
-export function contact(b,now,me,foe,blade,stagger){
+export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
   for(const incoming of [false,true]){
     const cut=incoming?b.move:blade,key=incoming?"sent":"received";
-    if(cut?.mode!=="cut"||b[key]===cut.at||now-cut.at<195||now-cut.at>530)continue;
+    if(cut?.mode!=="cut"||b[key]===cut.at||now-cut.at<impactDelay(cut.power)||now-cut.at>620)continue;
     b[key]=cut.at;
-    const result=bladeContact(incoming?foe:me,incoming?me:foe,incoming?blade:b.move,cut.at+195,cut.side);
+    const result=bladeContact(incoming?foe:me,incoming?me:foe,incoming?blade:b.move,cut.at+impactDelay(cut.power),cut.side,cut.power);
     if(!result)continue;
     audio.swordImpact(result,cut.power);
+    if(incoming)b.skill=clamp(b.skill+({hit:-.21,partial:-.09,block:.13,parry:.24})[result],-1,1);
+    else if(result==="hit")b.skill=clamp(b.skill+.07,-1,1);
+    if(result!=="hit"){
+      separate(now,incoming&&result==="partial");
+      b.separate=now+320;
+      b.next=Math.max(b.next,now+480);
+    }
     if(result==="block")continue;
+    if(result==="partial"){
+      const damage=points(cut.power)-1;
+      b[incoming?"theirs":"mine"]+=damage;
+      if(!incoming)b.evade=now+400;
+      return damage>0;
+    }
     const length=result==="hit"?240+cut.power*640:780+cut.power*380;
     if(incoming===(result==="hit"))stagger(now,length,result==="hit",cut.power,cut.side);
     else{
@@ -127,7 +145,7 @@ export function contact(b,now,me,foe,blade,stagger){
   }
 }
 
-export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
+export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,separate){
   const {f,b}=master,q=f.root.position;
   const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);
   if(!b&&!master.fallen&&d>35){
@@ -143,7 +161,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
       const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw};
       // A gate leaf can separate fighters even within blade reach.
       const open=d<=1.85&&[.25,.5,.75].every(k=>clear(V(q.x+dx*k,15,q.z+dz*k)));
-      if(open&&contact(b,now,me,foe,blade,stagger)){
+      if(open&&contact(b,now,me,foe,blade,stagger,separate)){
         if(Math.max(b.mine,b.theirs)>=b.goal){
           master.b=null;master.until=now+fallDuration+1040;
           if(b.mine>=b.goal){
@@ -160,8 +178,8 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
         look=Math.atan2(dx,dz);
         if(now>b.change){b.circle*=-1;b.change=now+900+b.random()*1500}
         const mode=b.move?.mode;
-        const close=mode==="wind"||mode==="cut"&&now-b.move.at<240;
-        const distance=now<b.evade?2.75:close?1.33:mode==="cut"?2.25:mode==="guard"?1.62:1.97;
+        const close=mode==="wind"||mode==="cut"&&now-b.move.at<impactDelay(b.move.power)+40;
+        const distance=now<b.separate?2.45:now<b.evade?2.75:close?1.33:mode==="cut"?2.25:mode==="guard"?1.62:1.97;
         const advance=clamp((d-distance)*4,-1.85,2.1);
         const cross=(close?.15:d>2.6?.34:.91)*b.circle;
         if(mode!=="stun"&&now>b.salute&&d>.01){

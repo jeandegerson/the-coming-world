@@ -75,3 +75,12 @@ for(const mode of ["wind","cut","guard","lower"]){
  assert(ctx.pos.x>start&&ctx.facing===0);
 }
 console.log("Continuous strafing through windup, release and guard passed");
+clock+=3000;ctx.stick=V();press();
+assert.equal(ctx.f.blade.mode,"wind");
+ctx.activity.blade("Defend",12,{style:{}});
+assert(ctx.f.blade.mode==="guard"&&ctx.f.blade.auto);
+ctx.stick=V(0,0,1);ctx.swordFrame(clock+=100);
+assert(!ctx.f.blade.auto&&ctx.f.blade.side===0);
+release();assert.equal(ctx.f.blade.mode,"lower");
+press("Defend");assert.equal(ctx.f.blade.mode,"guard");
+console.log("Wind cancellation, automatic guard and manual correction passed");

@@ -15,7 +15,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
+  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, bladeContact, impactDelay, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -857,37 +857,53 @@ function losePractice(id){
 function bladeSide(){
   const x=stick.x+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),
     z=stick.z+(keys.KeyW||keys.ArrowUp||0)-(keys.KeyS||keys.ArrowDown||0);
-  if(Math.hypot(x,z)<.2)return 0;
+  if(Math.hypot(x,z)<.2)return null;
   return Math.abs(x)>Math.abs(z)?Math.sign(x):z<0?2:0;
 }
 function aimBlade(now){
-  const side=bladeSide(),m=f.blade;
-  if(side!==m.side)f.blade={...m,side,changed:now};
-  if(swordInput.shown===side)return;
-  swordInput.shown=side;
-  swordInput.button.textContent=swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
+  const input=bladeSide(),m=f.blade,auto=input==null&&m.mode==="guard";
+  let side=input??0;
+  if(auto){
+    let nearest=2.8;
+    const watch=(q,move)=>{
+      if(!q||!["wind","cut"].includes(move?.mode))return;
+      const dx=q.x-pos.x,dz=q.z-pos.z,d=Math.hypot(dx,dz);
+      if(d>=nearest||Math.abs(q.y-pos.y)>.9||dx*Math.sin(facing)+dz*Math.cos(facing)<.17*d)return;
+      nearest=d;side=Math.abs(move.side)===1?-move.side:move.side;
+    };
+    const tutor=activity.tutor;
+    if(tutor?.b)watch(tutor.f.root.position,tutor.b.move);
+    for(const peer of world.peers.values())watch(peer.f?.root.position,peer.samples.at(-1)?.blade);
+  }
+  if(side!==m.side||!!m.auto!==auto)f.blade={...m,side,auto,changed:now};
+  const shown=auto?"auto":side;
+  if(swordInput.shown===shown)return;
+  swordInput.shown=shown;
+  swordInput.button.textContent=auto?"Defend · Auto":swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
 }
 function armed(){
   return !activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
 activity.blade=(mode,id,button)=>{
   const now=world.now();
+  if(mode==="Defend"&&swordInput&&f.blade?.mode==="wind")activity.endBlade(swordInput.id,false);
+  if(mode==="Defend"&&f.blade?.mode==="lower")readyAt=now;
   if(!armed()||swordInput||now<readyAt)return;
   swordInput={id,button,label:mode};
 
-  f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()};
+  f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()??0};
   aimBlade(now);
 };
 activity.endBlade=(id,commit)=>{
   if(!swordInput||id!==swordInput.id)return;
-  const side=bladeSide();
+  const side=bladeSide()??0;
   swordInput.button.textContent=swordInput.label;
   swordInput.button.style.backgroundImage="";
   swordInput=null;
   if(!commit||!armed()){f.blade=null;return}
   const now=world.now(),power=Math.min(1,Math.max(0,(now-f.blade.at)/1350));
   if(f.blade.mode==="guard"){
-    f.blade={mode:"lower",at:now,side,power};readyAt=now+210;
+    f.blade={...f.blade,mode:"lower",since:f.blade.at,at:now,power};readyAt=now+145;
   }else{
     const at=Math.round(now);
     f.blade={mode:"cut",power,side,at};readyAt=now+bladeDuration(power);
@@ -901,6 +917,9 @@ function stagger(now,length,hit=false,power=0,side=0){
   if(swordInput)activity.endBlade(swordInput.id,false);
   readyAt=Math.max(readyAt,now+length);
   f.blade={mode:"stun",at:now,length,hit,power,side};
+}
+function separate(now,partial=false){
+  if(!mounted&&!seat&&!stair&&!activity.down)f.rebound={at:now,x:-Math.sin(facing),z:-Math.cos(facing),partial};
 }
 function swordFrame(now){
   if(!armed()){
@@ -925,15 +944,16 @@ function swordFrame(now){
     const incoming=other.blade;
     for(const incomingHit of [true,false]){
       const cut=incomingHit?incoming:m,flag=incomingHit?"receivedCut":"sentCut";
-      if(cut?.mode!=="cut"||peer[flag]===cut.at||now<cut.at+(incomingHit?195:330)||now>cut.at+530)continue;
+      if(cut?.mode!=="cut"||peer[flag]===cut.at||now<cut.at+impactDelay(cut.power)+(incomingHit?0:135)||now>cut.at+620)continue;
       peer[flag]=cut.at;
-      const result=incomingHit?bladeContact(other,me,m,cut.at+195,cut.side):bladeContact(me,other,incoming,cut.at+195,cut.side);
+      const result=incomingHit?bladeContact(other,me,m,cut.at+impactDelay(cut.power),cut.side,cut.power):bladeContact(me,other,incoming,cut.at+impactDelay(cut.power),cut.side,cut.power);
       if(!result||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
       audio.swordImpact(result,cut.power);
-      if(result==="hit"&&incomingHit&&world.online){
-        const target=[cut.at,other.id,held().id,pose().loft?1:0].join(":");
+      if((result==="hit"||result==="partial")&&incomingHit&&world.online){
+        const target=[cut.at,other.id,held().id,pose().loft?1:0,result==="partial"?"partial":"full"].join(":");
         request("contact",target);
       }
+      if(result!=="hit")separate(now,result==="partial"&&incomingHit);
       if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
       if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640,true,cut.power,cut.side);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
@@ -1038,6 +1058,13 @@ function walk(dt) {
     T.PoseSeated(f, seat.height, smooth(blend));
   } else {
     let before = pos;
+    if(f.rebound){
+      const r=f.rebound,t=(world.now()-r.at)/270;
+      const amount=(r.partial?.31:.16)*(smooth(t)-smooth(Math.max(0,t-dt/.27)));
+      const q=pos.add(V(r.x*amount,0,r.z*amount));
+      if(!mounted&&!activity.down&&!stair&&free(q,true))pos=q;
+      if(t>=1)f.rebound=null;
+    }
     if(activity.pet){
       const {a,start}=activity.pet,p=a.root.position;
       const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
@@ -1224,7 +1251,7 @@ function frame() {
   actors(dt, now);
   workForge(smith,now,pos);
   swordFrame(now);
-  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard);
+  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate);
   chopFrame(now);fallTrees(now);
   for(const o of drops.values())if(o.fall){
     const t=Math.min(1,(performance.now()-o.fall.start)/470);

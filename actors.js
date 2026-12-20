@@ -37,13 +37,22 @@ export function backstep(from,to,yaw){
   return (to.x-from.x)*Math.sin(yaw)+(to.z-from.z)*Math.cos(yaw)<-.0001;
 }
 export const bladeDuration=power=>630+720*power;
-export function bladeContact(attacker,defender,guard,impact,side=0){
+export const impactDelay=power=>275+90*power;
+export function bladeContact(attacker,defender,guard,impact,side=0,power=0){
   const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
   if(!d||d>1.85||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
   const cover=Math.abs(side)===1?-side:side;
-  if(guard?.mode==="guard"&&(guard.side??0)===cover&&(guard.changed??guard.at)<=impact&&
-     -(x*Math.sin(defender.yaw)+z*Math.cos(defender.yaw))>.32*d)
-    return impact-guard.at<=270?"parry":"block";
+  const easing=guard?.mode==="lower"&&impact-guard.at<=135;
+  const active=guard?.mode==="guard"||easing;
+  if(active&&-(x*Math.sin(defender.yaw)+z*Math.cos(defender.yaw))>.17*d){
+    const start=easing?guard.since:guard.at;
+    const change=guard.changed??start;
+    if(start<=impact+50&&change<=impact+50){
+      if(guard.auto)return power>=2/3&&impact-start>600?"partial":"block";
+      if((guard.side??0)!==cover)return "partial";
+      return !easing&&impact-change<=395?"parry":"block";
+    }
+  }
   return "hit";
 }
 // Relative to the original standing position. Pitch, hip height, setback,
@@ -369,12 +378,14 @@ function animateItem(f, item, start, now, local) {
   if(item.sku==="sword"){
     const m=f.blade, t=m?Math.max(0,now-m.at):0;
     const power=m?.power||0,cut=m?.mode==="cut";
+    // Extend the preparation before contact, then accelerate through the cut.
+    const swingTime=cut?Math.max(0,t-impactDelay(power)+195):0;
     const wind=m?.mode==="wind"?smooth(t/300):cut?
-      (1-smooth((t-55)/190))*smooth((power*1350+2*t)/300):0;
+      (1-smooth((swingTime-55)/190))*smooth((power*1350+2*t)/300):0;
     // Reconstruct the same load from the replicated start time and carry it into release.
-    const load=wind*(cut?power:clamp(t/1350));
-    const recovery=cut?smooth((t-315)/(bladeDuration(power)-315)):0;
-    const slash=cut?smooth((t-50)/225)*(1-recovery):0;
+    const load=wind*(cut?power:clamp(t*(m?.pace??1)/1350));
+    const recovery=cut?smooth((swingTime-315)/(bladeDuration(power)-impactDelay(power)-120)):0;
+    const slash=cut?smooth((swingTime-50)/225)*(1-recovery):0;
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
     const struck=m?.mode==="stun"&&m.hit;
     const force=struck?.25+.75*power:0;
@@ -412,6 +423,8 @@ function animateItem(f, item, start, now, local) {
     // Keep the rein hand free. A lateral cut crosses the body, while
     // the high and rising cuts travel in a near-vertical plane.
     const raised=wind+guard;
+    f.body.rotation.y+=(lateral?side:low?-.55:.55)*(.34*wind-.25*slash);
+    f.body.rotation.x+=(low?.13:-.05)*wind;
     const sign=lateral?side:0;
     const targetX=f.inSaddle?.29:.09;
     hand.x+=(targetX+.27*sign-hand.x)*raised;
@@ -423,6 +436,11 @@ function animateItem(f, item, start, now, local) {
     hand.z+=.08*guard-.23*load;
     hand.x+=.19*shock;
     hand.y+=.19*shock-.23*buckle;
+    if(f.rebound?.partial){
+      const jolt=Math.sin(Math.PI*clamp((now-f.rebound.at)/270));
+      f.body.rotation.x-=.18*jolt;
+      hand.z-=.12*jolt;
+    }
     const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
     const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
     const fore=reachPalm(f,grip);

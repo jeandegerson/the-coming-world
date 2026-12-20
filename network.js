@@ -90,7 +90,8 @@ export async function connect(current, callbacks) {
         !Number.isFinite(move.at)||move.at>p.t+100||
         (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
         (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))p.blade=null;
-      else p.blade={mode:move.mode,at:move.at,
+      else p.blade={mode:move.mode,at:move.at,auto:move.auto===true,
+        since:Number.isFinite(move.since)&&move.since<=move.at?move.since:move.at,
         side:[-1,0,1,2].includes(move.side)?move.side:0,
         changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=p.t+100?move.changed:move.at,
         hit:move.mode==="stun"&&move.hit===true,power:Number.isFinite(move.power)?Math.min(1,Math.max(0,move.power)):0,length:move.mode==="stun"?move.length:0};

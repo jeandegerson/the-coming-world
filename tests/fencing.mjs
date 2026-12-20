@@ -21,9 +21,9 @@ for(const n of [0,4]){
 }
 let b=start(1000);
 b.mine=b.goal-3;
-run(1200,{mode:"cut",at:1000,power:1,side:0});
+run(1375,{mode:"cut",at:1000,power:1,side:0});
 assert(!m.b&&m.fallen&&!drops.length);
-for(let t=1225;t<=7500;t+=25)run(t);
+for(let t=1400;t<=7500;t+=25)run(t);
 assert(!m.fallen&&m.f.held==="ward-blade");
 b=start(7600);
 for(let t=7600;t<95000&&m.b;t+=25){
@@ -36,7 +36,7 @@ start(99000);run(99100,null,null);assert(!m.b);
 start(99500);p.z=131;run(99600);assert(!m.b);
 const me={x:0,z:0,yaw:0},foe={x:0,z:1.5,yaw:Math.PI};
 b=bout(0);b.move={mode:"cut",at:0,power:.7,side:1};
-contact(b,200,me,foe,{mode:"guard",at:50,side:-1},assert.fail);
+contact(b,350,me,foe,{mode:"guard",at:50,side:-1},assert.fail);
 assert.equal(b.move.mode,"stun");assert.equal(b.theirs,0);
 console.log("Master of arms passed",notes);
 const walls=R.solids.filter(b=>Math.abs(b.p.z-139)<20&&Math.abs(b.p.x-39)<20);
@@ -82,3 +82,26 @@ for(const fps of [30,60]){
  assert(depths[0]>depths[1]&&depths[1]>depths[2],JSON.stringify(depths));
 }
 console.log("Ground clearance, recovery and graded recoil passed");
+const {bladeContact}=await import("../actors.js");
+const guard={mode:"guard",at:0,side:0,auto:true};
+for(const side of [-1,1,2,0]){
+ assert.equal(bladeContact(me,foe,guard,1000,side,.5),"block");
+ assert.equal(bladeContact(me,foe,guard,1000,side,.9),"partial");
+ assert.equal(bladeContact(me,foe,guard,500,side,.9),"block");
+}
+assert.equal(bladeContact(me,{...foe,yaw:0},guard,500),"hit");
+assert.equal(bladeContact(me,foe,{...guard,mode:"lower",at:950,since:0},1050),"block");
+assert.equal(bladeContact(me,foe,{...guard,mode:"lower",at:900,since:0},1050),"hit");
+assert.equal(bladeContact(me,foe,{...guard,auto:false,changed:700},1050),"parry");
+const lesson=bout(0,()=>.5);
+for(let i=1;i<=3;i++){
+ lesson.move={mode:"cut",at:i*2000,power:.5,side:1};
+ contact(lesson,i*2000+350,me,foe,null,()=>{});
+}
+think(lesson,9000,1.5,null);
+assert(lesson.skill<-.25&&lesson.pause>0&&!lesson.feint);
+const prior=lesson.skill;
+lesson.move={mode:"cut",at:10000,power:.95,side:1};
+contact(lesson,10400,me,foe,{mode:"guard",side:-1,at:10200},assert.fail);
+assert(lesson.skill>prior);
+console.log("Neutral cover, release grace, corrected parry and adaptive instructor passed");

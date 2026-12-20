@@ -290,6 +290,12 @@ export function draw() {
           try{b.setPointerCapture(e.pointerId)}catch{}
           activity.blade(mode,e.pointerId,b);
         };
+        if(mode==="Attack")b.onpointermove=e=>{
+          if(!b.hasPointerCapture(e.pointerId))return;
+          const guard=panel.querySelector('[data-blade="Defend"]');
+          if(guard&&document.elementFromPoint(e.clientX,e.clientY)===guard)
+            activity.blade("Defend",e.pointerId,guard);
+        };
         b.onkeydown=e=>{if(!e.repeat&&["Enter"," "].includes(e.key))activity.blade(mode,"key",b)};
         b.onkeyup=e=>{if(["Enter"," "].includes(e.key))activity.endBlade("key",true)};
       }
