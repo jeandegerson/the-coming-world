@@ -7,6 +7,7 @@ import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
 const icons = {
+  map:'<path fill="#e4c081" stroke="#794321" stroke-width="2" d="M4 13L22 6L42 14L59 8V51L42 57L22 49L4 55Z"/><path fill="none" stroke="#476f79" stroke-width="3" d="M32 11Q11 29 32 34T32 53"/><path stroke="#87572d" opacity=".5" d="M22 7V49M42 14V57"/><circle fill="#a42d1e" cx="43" cy="28" r="5"/>',
   rod: '<path fill="none" stroke="#ddaf69" stroke-width="4" d="M6 58Q26 8 52 6"/><path fill="none" stroke="#ede2ba" stroke-width="2" d="M52 6V50q-5 13-10 2"/><ellipse cx="52" cy="36" rx="5" ry="8" fill="#be5634"/>',
   fish: '<path fill="#86a08a" d="M4 16L20 26Q43 6 61 31Q44 57 20 38L4 48Z"/><path fill="#e6d3a3" d="M20 36Q41 42 60 31Q45 54 20 36"/><circle cx="48" cy="28" r="3" fill="#282222"/>',
   bag: '<path fill="#88512b" d="M23 19 16 7Q30 1 47 7L40 19Q71 54 38 58H23Q-5 52 23 19"/><path fill="#be8549" d="M24 21Q-2 55 31 54L35 22Z"/><path stroke="#edb967" stroke-width="4" d="M19 17H44"/><circle cx="32" cy="39" r="9" fill="#80522a" stroke="#dfac57"/><path fill="#ebbf74" d="M32 32 36 39 32 46 28 39Z"/>',
@@ -54,7 +55,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),map:"Village map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -94,12 +95,13 @@ async function act(op, id) {
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
-    if((op==="buy" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
+    if((op==="buy" || op==="map" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
 
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
       note(goods.length ? goods.join(" · ") : "Empty chest");
     }
+    if(op==="map" && s.bag.length>old.bag.length) note("Village map added to your bag");
     if(op==="rod" && s.bag.length>old.bag.length) note("Fishing rod added to your bag");
     if(op==="fish" && s.bag.length>old.bag.length) note("River trout caught and stored");
     if(op==="fish" && s.bite===old.bite) await request("uncast");
@@ -204,6 +206,8 @@ export function draw() {
     button(bar,"Mount",()=>enter("mount",a.horse));
     button(bar,"Lead horse",()=>enter("lead",a.horse));
   }
+  else if(a?.person===1 && !home?.worker?.asleep)
+    button(bar,"Buy village map · 5 gold",()=>act("map"));
   else if(a?.fisher && (!home || home.worker.onSite))
     button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
   else if (a?.sku)
@@ -224,7 +228,8 @@ export function draw() {
 
   if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
   else if (i) {
-    if (i.sku==="rod") {
+    if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
+    else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
     } else if (!["gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {

@@ -130,7 +130,17 @@ let f,
   startSeat, rising,
   dist = 0;
 let passage=null;
+import {openChart} from "./chart.js";
+let reading=false;
+activity.look=()=>{
+  if(reading || held()?.sku!=="map")return;
+  releaseInput();
+  activity.pet=null;
+  reading=true;
+  openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
+};
 const pose = () => ({
+  reading,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -384,6 +394,7 @@ let fingers = new Map(),
   keys = {},
   stick = V();
 onkeydown = (e) => {
+  if(reading)return;
   if (e.target.tagName !== "INPUT") {
     keys[e.code] = 1;
     if (e.code === "Escape") choose(null);
@@ -417,7 +428,7 @@ canvas.onpointerdown = (e) => {
     $("message").blur();
     return;
   }
-  if (!$("items").hidden || (landing && mounted)) {
+  if (reading || !$("items").hidden || (landing && mounted)) {
     choose(null);
     return;
   }
@@ -661,7 +672,7 @@ function walk(dt) {
       stick.z +
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
-  if (!$("items").hidden || (landing && mounted)) {
+  if (reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   if(boat.mine || sleeping || mounted || passage)rising=null;
@@ -894,6 +905,7 @@ function frame() {
     const bend=Math.sin(Math.PI*reach);
     if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
+  f.reading=reading;
   hold(f, held(), world.state.started, now, true);
   if(activity.pet){
     const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;

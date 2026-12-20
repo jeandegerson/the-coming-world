@@ -55,11 +55,12 @@ export function actors(dt, now) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
+    f.reading=!!p.reading;
     hold(f, p.item, p.started, now, false);
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -69,7 +70,15 @@ export function portion(item, started, now) {
 export function prop(item, parent, p, fraction) {
   let root = Joint(parent, item.sku, p),
     sku = item.sku;
-  if (sku==="log"){
+  if(sku==="map"){
+    const leaf=Joint(root,"Folded vellum",V(-.22,0,0));
+    Block("Parchment",V(),V(.44,.009,.31),T.linen,false,leaf);
+    for(let j=-2;j<=2;j++){
+      Block("Ink",V(.02+.023*Math.sin(j),.006,j*.05),V(.13,.003,.012),T.leather,false,leaf);
+    }
+    Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
+    if(!parent)leaf.position.x=0;
+  } else if (sku==="log"){
     Block("Split oak",V(),V(.51,.096,.1),T.timber,false,root);
     for(const sign of [-1,1])Block("Cut end",V(sign*.256,0,0),V(.006,.083,.087),T.grain,false,root);
   } else if(finds[sku]){
@@ -208,6 +217,7 @@ function animateItem(f, item, start, now, local) {
     f.servingStart = start;
   }
   if (changed) {
+    f.unfold=0;
     f.prop?.dispose();
     f.held = item?.id;
     f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
@@ -232,6 +242,21 @@ function animateItem(f, item, start, now, local) {
       );
       f.head.rotation.x = f.lastNod * weight;
     }
+    return;
+  }
+  if(item.sku==="map"){
+    f.unfold=clamp((f.unfold||0)+dt*(f.reading?1.25:-1.8));
+    const k=smooth(f.unfold), spread=smooth((k-.22)/.78);
+    const hand=V(.29-.07*k,.06+.31*k+.008*k*Math.sin(now*.002),.19+.24*k);
+    const fore=reachPalm(f,hand);
+    const width=.115+.325*spread;
+    reachPalm(f,hand.subtract(V(width,0,0)),true,smooth(k*2));
+    f.stroking=true;
+    f.prop.position=V(0,-.308,0);
+    f.prop.scaling.x=width/.44;
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(-1.2+.66*k,0,0)));
+    f.head.rotation.x=k*(.39+.03*Math.sin(now*.002));
+    f.release=0;
     return;
   }
   if (item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
