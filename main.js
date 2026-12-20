@@ -1,4 +1,6 @@
+import {streamX} from "./alp.js";
 import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
+import {pineStream} from "./marches.js";
 import {stream,inChapel} from "./longwood.js";
 import {animals,populateAnimals,updateAnimals,react} from "./animals.js";
 import {sendAnimal} from "./network.js";
@@ -296,7 +298,7 @@ function free(p, walking = false, riding = mounted) {
     const q=horses.find(h=>h.name===activity.leading).root.position;
     if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
   }
-  if (walking && Math.abs(p.y - pos.y) > (p.x< -180?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
+  if (walking && Math.abs(p.y - pos.y) > ((p.x< -180||p.x>=64&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
   return (
     bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
@@ -532,7 +534,7 @@ function pick(x, y) {
   );
   function test(p, a) {
     let d = B.Vector3.Distance(p, pos);
-    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
+    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.z<224 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
@@ -564,7 +566,7 @@ function pick(x, y) {
     !obstructed(pos.add(V(0,1.25,0)), exact.pickedPoint, exact.pickedMesh.metadata)
   )
     action = exact.pickedMesh.metadata;
-  if(action?.door && pos.x> -165 && pos.y>1.8)return;
+  if(action?.door && pos.x> -165 && pos.z<224 && pos.y>1.8)return;
   if(action?.waymark)return note(action.waymark);
   choose(action);
 }
@@ -590,6 +592,7 @@ function obstructed(from, to, a) {
 }
 let stair=null;
 function updateTower(){
+  if(pos.z>224){activity.bell=Math.abs(pos.x-107)<1.03&&Math.abs(pos.z-618)<=1&&pos.y>83?2:0;return;}
   const inside=T.towerBase(pos.x,pos.z);
   const landing=inside && pos.y===T.bellHeight && T.onLanding(pos.x,pos.z);
   const side=Math.sign(pos.x);
@@ -644,6 +647,7 @@ activity.feed=async id=>{
   }finally{feeding=false;}
 };
 activity.ring=()=>{
+  if(activity.bell===2){if(strike(2))sendBell(2);return;}
   if(!stair?.landing || !T.onLanding(pos.x,pos.z))return;
   if(strike(stair.side))sendBell(stair.side);
 };
@@ -718,7 +722,7 @@ function walk(dt) {
         (pos.y > 0 && pos.x < -20 && pos.x > -22.3 && pos.z < 25) ||
           /Floorboard|Loft floor|Upper landing|Oak stair|Plank|Jetty|Timber deck/i.test(ground?.name)
           ? 2
-          : !ground || ground.name === "Ground"
+          : pos.x>64&&pos.z>224&&pos.y>205?4:pos.x>185&&pos.z>224?5: !ground || ground.name === "Ground"
             ? (pos.x< -200 && pathDistance(-pos.x,pos.z)>2 ? 3:1)
             : 0,
       );
@@ -781,11 +785,12 @@ function view(dt) {
   }
   boom = Math.min(desired, boom + dt * 6);
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
+  camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
   camera.position=pivot.add(back.scale(boom));
   camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
-  const flow=Math.max(x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
+  const flow=Math.max(x>64&&z>485&&z<766?.64*ease((14-Math.abs(x-streamX(z)))/12):0,x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
   audio.surroundings(pos,dry,flow,acousticSources,
     boat.mine ? Math.abs(boat.drive)/3+Math.abs(boat.spin)*.6 : 0,Math.sin(world.now()*.0037));
   audio.VillageSoundscape(
@@ -794,7 +799,7 @@ function view(dt) {
       : inChapel(x,z)||T.inChurch(x,z)
         ? 2
         : 0,
-    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -240 && x> -1260?1-.33*ease(clearing(-x,z)/11):1,ease((x+420)/245),
+    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -240 && x> -1260?1-.33*ease(clearing(-x,z)/11):1,ease((x+420)/245)*(1-ease((z-226)/190)*ease((x-60)/30)),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
@@ -906,7 +911,7 @@ function frame() {
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
-  stream(pos);
+  stream(pos);pineStream(pos);
   scene.render();
 }
 async function run() {

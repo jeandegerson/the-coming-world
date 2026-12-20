@@ -192,6 +192,9 @@ const Module = {};
 // Filtered grains of the existing noise buffer. Each tuple gives frequency,
 // peak gain, duration, delay, resonance and optional final frequency.
 const cues={
+  cowbell:[[837,.055,.53,0,75],[1270,.026,.35,.016,57],[824,.041,.41,.68,64]],
+  forge:[[370,.069,.08],[2110,.055,.42,.01,57],[1450,.038,.49,.51,48]],
+  gust:[[330,.032,2.8,0,.92,642],[890,.018,2,.74,.73,520]],
   cloth:[[740,.026,.29],[1270,.017,.19,.11]],
   bag:[[620,.033,.21],[1830,.023,.095,.12]],
   owl:[[389,.028,.32,0,36,341],[328,.022,.47,.48,42,300]],
@@ -340,6 +343,13 @@ export const audio = {
       scene.nextDetail=t+1.6+Math.random()*4;
     }else if(!dry){
       if(flow>.35 && Math.random()<.55)this.cue("drip",flow);
+      else if(pos.x>=65&&pos.z>224&&pos.z<996){
+        const bells=Math.min(Math.hypot(pos.x-205,pos.z-400),Math.hypot(pos.x-713,pos.z-531));
+        const smith=Math.hypot(pos.x-151,pos.z-584);
+        if(smith<42)this.cue("forge",.6*(1-smith/42));
+        else if(bells<97)this.cue("cowbell",.58*(1-bells/97));
+        else if(Math.random()<.61)this.cue("gust",Math.min(.75,.14+pos.y/400));
+      }
       else if(pos.x< -205){
         const dist=Math.hypot(pos.x+586,pos.z+111);
         if(dist<78&&Math.random()<.6)this.cue("wood",.48*(1-dist/78));
@@ -779,6 +789,8 @@ export const audio = {
       { frequency: 430, q: 0.57, level: 0.033, attack: 0.019, length: 0.135 },
       { frequency: 285, q: 2.1, level: 0.043, attack: 0.006, length: 0.102 },
       {frequency:1110,q:.44,level:.028,attack:.024,length:.21},
+      {frequency:1710,q:.73,level:.032,attack:.032,length:.18},
+      {frequency:2010,q:1.13,level:.037,attack:.009,length:.104},
     ];
     var profile = profiles[ground] || profiles[1];
     filter.type = "bandpass";

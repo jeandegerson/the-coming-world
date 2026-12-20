@@ -1,5 +1,6 @@
 import {buildWood} from "./longwood.js";
 import {H,ground} from "./woodmap.js";
+import {walkHeight} from "./alp.js";
 import {buildMarches, marchHeight} from "./marches.js";
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
@@ -216,6 +217,7 @@ export function town() {
   });
 
   buildWood({stone,paving,plaster,timber,roof,iron,amber,grain,sage,spruce,linen,leather,madder,RegisterSeat,sheet,door,fireplace,logFire,Taper});
+  buildMarches({sheet,earth,timber,stone,iron,amber,RegisterSeat,grain,linen,madder,plaster,paving,leather,door,fireplace,Taper,SaleObject,bells});
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
   SpawnResident(-1.1, 0.78, [77, 74, 50, 255]);
@@ -957,7 +959,7 @@ export function animateBells(now){
     if(b.start==null)continue;
     const t=(now-b.start)/1000;
     b.frame.rotation.z=.21*Math.sin(t*5.8)*Math.exp(-t*.84);
-    b.rope.position.y=13.27-.19*Math.sin(Math.PI*Math.min(1,t/.54));
+    b.rope.position.y=(b.frame.position.x>90?85.51:13.27)-.19*Math.sin(Math.PI*Math.min(1,t/.54));
     if(t>6){b.frame.rotation.z=0;b.start=null;}
   }
 }
@@ -1049,7 +1051,7 @@ function bellTower(s){
   bells.set(s,{frame,rope});
 }
 export function inChurch(x,z){
-  return towerBase(x,z) || (Math.abs(x)<4.85 && z>=72 && z<=90) ||
+  return (Math.abs(x-101)<3.7&&Math.abs(z-622)<6)||(Math.abs(x-131)<3&&Math.abs(z-843)<4)||towerBase(x,z) || (Math.abs(x)<4.85 && z>=72 && z<=90) ||
     (x>=-7.42 && x<=-4.65 && Math.abs(z-82.4)<1.23);
 }
 function Church() {
@@ -2010,7 +2012,7 @@ function SpawnResident(lane, phase, garment) {
 
 function Highlands() {
   Valley();
-  buildMarches({sheet,earth,timber,stone,iron,amber,RegisterSeat});
+
   Block("Gallery floor", V(-16, -0.09, 19), V(3, 0.18, 6), paving, true);
   for (let s = -1; s <= 1; s += 2) {
     Block(
@@ -2777,7 +2779,7 @@ const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
   if(x<=-180)return H(-x,z);
   if(z>=-292&&z<=-284&&x<RiverCenter(z))return valleyY(z)-(.77-.334*(15-x)/195)*Math.max(0,1-Math.abs(z+288)/4);
-  if(x>=64 && z>=224 && z<=1056)return marchHeight(x,z);
+  if(x>=64 && z>=224 && z<=1056)return walkHeight(x,z)??marchHeight(x,z);
   if(x < -4){
     const rise=24*smoothStep((-x-70)/43)*smoothStep((z-68)/94);
     return valleyY(z)+countryHeight(x,z)+rise;
@@ -2801,7 +2803,7 @@ export function canExplore(p) {
   return (
     (x>=-1465 && x<=-165 && z>=-420 && z<=500) ||
     (z >= -138 && z <= 226 && x >= -165 && x <= 165) ||
-    (z>226 && z<=942 && x>=68 && x<=165) ||
+    (z>226 && z<=996 && x>=68 && x<=1310) ||
     (z > 100 && z <= 147 && x >= -70 && x <= 0) ||
     bank <= riverWidth(z) + 9 ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)

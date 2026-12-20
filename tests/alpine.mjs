@@ -1,0 +1,33 @@
+import {R,T,L} from "../tools/scene.mjs";
+import {roads as ways,homes as residents} from "../alp.js";
+import {trips} from "../routes.js";
+L.populate(trips);
+const map=new Map();
+for(const b of R.solids){
+ const {x,z}=b.p;
+ for(let i=Math.floor((x-b.h.x-1)/8);i<=Math.floor((x+b.h.x+1)/8);i++)
+ for(let j=Math.floor((z-b.h.z-1)/8);j<=Math.floor((z+b.h.z+1)/8);j++){
+ let k=i*10000+j;if(!map.has(k))map.set(k,[]);map.get(k).push(b)
+ }
+}
+function probe(id,points,r){
+ let hits=new Set(),worst=0,at;
+ for(let j=1;j<points.length;j++){
+ const [a,b]=points[j-1],[c,d]=points[j],n=Math.ceil(Math.hypot(a-c,b-d)/.16);
+ let prev=T.floorHeight(a,b);
+ for(let i=0;i<=n;i++){
+ const x=a+(c-a)*i/n,z=b+(d-b)*i/n,y=T.floorHeight(x,z);
+ const hit=map.get(Math.floor(x/8)*10000+Math.floor(z/8))?.find(({p,h})=>Math.abs(p.x-x)<h.x+r&&Math.abs(p.z-z)<h.z+r&&p.y+h.y>y+.24&&p.y-h.y<y+(r>.4?2.72:1.68));
+ if(hit)hits.add([hit.name,hit.p.x.toFixed(1),hit.p.z.toFixed(1)].join(' '));
+ if(Math.abs(y-prev)>worst){worst=Math.abs(y-prev);at=[x.toFixed(),z.toFixed()]};prev=y;
+ }}
+ assert(!hits.size&&worst<=.18,JSON.stringify([id,[...hits],worst,at]))
+}
+ways.forEach((p,i)=>probe('road'+i,p.map(([u,z])=>[u,z]),.5));
+for(const w of residents)probe('home'+w.id,w.paths.flat(),.257)
+import {trailX,stairs} from "../alp.js";
+probe("cart",Array.from({length:717},(_,i)=>[trailX(224+i),224+i]),.5)
+for(let [x,z,n,h,e] of stairs)probe("stairs"+x,[[x,z-1],[x,x===94?572:e-.2]],.257)
+import assert from "node:assert/strict";probe("donjon",[[112,817],[101,817],[101,842]],.257);assert.equal(T.floorHeight(101,842),132);
+import {errands} from "../alp.js";for(const [id,p] of Object.entries(errands))probe(id,p,.257);
+for(const [a,b] of [[90,572],[138,840]])probe("cellar",[[a,b-1],[a,b+7]],.257);

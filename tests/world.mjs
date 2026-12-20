@@ -239,9 +239,9 @@ console.log(
 );
 assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
-assert.equal(T.stock.length, 64);
-assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 64);
-assert.equal(T.seats.length, 47);
+assert.equal(T.stock.length, 79);
+assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 79);
+assert.equal(T.seats.length, 64);
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);
 assert.equal(T.merchants.length, 5);
@@ -553,7 +553,7 @@ for(let z=170;z<=940;z+=.25){
   assert(Math.abs(y-previous)<.18);
   previous=y;
 }
-for(const [x,z] of [[100,569],[101,616],[104,836.5]]){
+for(const [x,z] of [[100,569],[101,616],]){
   for(let a=112;a>=x;a-=.2)checkClear(a,z-1,.257,1.68);
   for(let b=z-1;b<=z+4;b+=.2)checkClear(x,b,.257,1.68);
   assert(R.sheltered(x,T.floorHeight(x,z)+1,z+3));

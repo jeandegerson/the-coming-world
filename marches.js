@@ -1,147 +1,379 @@
-import {V,Block,Pyramid,Surface,Random,building,Beam} from "./render.js";
-
-const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
-const rise=(z,a,b)=>ease((z-a)/(b-a));
-export function trailX(z){
-  const bend=rise(z,224,275)*(1-rise(z,498,555))+rise(z,647,690)*(1-rise(z,760,816));
-  return 112+bend*(12*Math.sin(z*.044)+4*Math.cos(z*.091));
+import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake} from "./render.js";
+import {marchHeight as H,trailX,levels,streamX,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
+export {marchHeight,trailX} from "./alp.js";
+const {sin,cos,hypot,abs,min,max}=Math;
+const slate=Surface("Gneiss",[67,71,78],0),scree=Surface("Scree",[125,115,99],2),snow=Surface("Snow",[192,201,213],2),track=Surface("Pack road",[145,120,92],2),pine=Surface("Fir needles",[39,62,55],2),blue=Surface("Fir needles",[46,65,67],2),larch=Surface("Fir needles",[89,90,52],2),water=Surface("Torrent",[61,93,106],-1);
+water.River=true;
+for(const m of [slate,scree,snow,track])m.WorldScale=.26;
+const B=(name,x,y,z,w,h,d,m,solid=false)=>Block(name,V(x,y,z),V(w,h,d),m,solid);
+const ball=(x,y,z,w,h,d,m)=>Oval("Detail",null,V(x,y,z),V(w,h,d),m);
+const groups=new Map(),active=new Map();
+let wood;
+export function pineStream(p){
+ for(const [key,free] of active){
+ const {x,z}=groups.get(key);
+ if(hypot(x-p.x,z-p.z)>225){free();active.delete(key)}
+ }
+ if(p.z<55||p.x< -130)return;
+ let count=0;
+ const nearby=[];
+ for(const pair of groups){
+ const [id,g]=pair;
+ if(!active.has(id)&&hypot(g.x-p.x,g.z-p.z)<206)nearby.push(pair);
+ }
+ nearby.sort(([,a],[,b])=>hypot(a.x-p.x,a.z-p.z)-hypot(b.x-p.x,b.z-p.z));
+ for(const [key,{x,z,trees}] of nearby){
+ if(active.has(key)||hypot(x-p.x,z-p.z)>206)continue;
+ for(const [a,y,b,h,k] of trees){
+ B("Forest trunk",a,y+h*.23-.4,b,.38,h*.53+1,.38,wood);
+ for(let j=0;j<3;j++)Pyramid("Fir branches",a,y+h*(.17+j*.205),b,h*(.44-.084*j),h*(.51-.05*j),[pine,blue,larch][k]).rotation.y+=a+j*.51;
+ if(k===2)ball(a+.6,y+.08,b,.94,.5,.81,pine);
+ }
+ active.set(key,bake(true));if(++count===2)break;
+ }
 }
-// One profile for collision, scenery and the road. Leave two level shelves.
-export function marchHeight(x,z){
-  const base=68*rise(z,234,554)+51*rise(z,648,818)+32*rise(z,873,989);
-  const side=rise(Math.abs(x-112),24,56);
-  const crag=42+19*Math.sin(.059*z+x*.07)+12*Math.cos(.12*z-.23*x);
-  const folds=rise(Math.abs(x-trailX(z)),6,19)*(3*Math.sin(x*.19+z*.08)+2*Math.cos(z*.21))
-    *(1-rise(z,520,550)+rise(z,648,685)-rise(z,778,815)+rise(z,872,901));
-  return rise(x,64,86)*(1-rise(z,991,1056))*(base+rise(z,226,358)*(side*crag+folds));
+function roadDist(x,z){
+ let best=abs(x-trailX(z));
+ for(const line of roads)for(let j=1;j<line.length;j++){
+ const [a,b]=line[j-1],dx=line[j][0]-a,dz=line[j][1]-b,t=ramp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz));
+ best=min(best,hypot(x-a-dx*t,z-b-dz*t));
+ }
+ return best;
 }
-
-export function buildMarches({sheet,earth,timber,stone,iron,amber,RegisterSeat}){
-  const slate=Surface("Mountain slate",[57,63,73],0),
-    scree=Surface("Scree",[114,111,104],2),
-    snow=Surface("Old snow",[209,215,219],2),
-    track=Surface("Pack road",[151,129,100],2),
-    fir=Surface("Fir needles",[37,62,53],2);
-  for(const m of [slate,scree,snow,track])m.WorldScale=.26;
-  const H=marchHeight,rng=new Random(8377),rand=()=>rng.NextDouble();
-  for(let start=224;start<1056;start+=64){
-    const rows=[],road=[],origin=V(112,H(112,start),start+32);
-    for(let z=start;z<=start+64;z+=2){
-      const row=[];
-      for(let x=64;x<=244;x+=2)row.push(V(x,H(x,z)-.08,z));
-      rows.push(row);
-      if(z<=940){
-        const w=1.36+.12*Math.sin(z*.4);
-        road.push([-w,0,w].map(d=>V(trailX(z)+d,H(trailX(z)+d,z)-.02,z)));
-      }
-    }
-    sheet("March slopes",start>=864?scree:earth,rows,origin);
-    if(road.length>1)sheet("Pack road",track,road,origin);
-  }
-  // Broken ridgelines, with the snowline cutting across the peaks.
-  for(let z=319;z<1035;z+=19+rand()*23){
-    const x=199+rand()*30,h=H(x,z)+65+rand()*94,w=48+rand()*39;
-    const tip=Math.min(.36,Math.max(0,(h-176)/h));
-    Pyramid("Crag",x,-1,z,w,h,scree);
-    if(tip)Pyramid("Snowcap",x,h*(1-tip)-1,z,w*tip+.35,h*tip+.24,snow);
-  }
-  for(let i=0;i<1240;i++){
-    const x=75+rand()*89,z=231+rand()*675,y=H(x,z);
-    if(Math.abs(x-trailX(z))<3.6 || (z>547&&z<653||z>810&&z<878)&&Math.abs(x-112)<26)continue;
-    if(y>90 || rand()<.1){
-      const w=1+rand()*4;
-      Pyramid("Outcrop",x,y-w*.57,z,w,w*(.62+rand()),y>157?snow:scree);
-    }else{
-      const h=4+rand()*7;
-      Block("Forest trunk",V(x,y+h*.22-.5,z),V(.34,h*.56+1,.34),timber,true);
-      Pyramid("Fir branches",x,y+h*.18,z,h*.45,h*.64,fir);
-      Pyramid("Fir branches",x,y+h*.48,z,h*.32,h*.52,fir);
-    }
-  }
-  function sign(z,waymark){
-    const x=trailX(z)-1.85,y=H(x,z);
-    Block("Post",V(x,y+.8,z),V(.13,1.7,.13),timber,true);
-    Block("Wayboard",V(x,y+1.37,z),V(1.35,.39,.13),timber).action={waymark};
-    for(const d of [-1,1])Beam("Carving",V(x,y+1.48,z-.075),V(x+d*.14,y+1.27,z-.075),.035,snow);
-  }
-  sign(225,"The High Marches · Hohenbrunn via the High Pines");
-  sign(557,"Hohenbrunn · Inn to the west");
-  sign(646,"Falkenstein Castle · Mountain pass");
-  sign(870,"The High Pass");
-  function bench(x,y,z){
-    for(const s of [-1,1])Block("Leg",V(x+s*.73,y+.21,z),V(.15,.46,.38),timber);
-    RegisterSeat(Block("Bench",V(x,y+.45,z),V(1.9,.1,.44),timber,true),V(x,y,z),180,.5);
-  }
-  function tower(x,z,w,h,church=false){
-    const y=H(x,z);
-    Block("Tower",V(x,y+h/2,z),V(w,h,w),stone,true);
-    for(const d of [-1,1]){
-      Block("Lancet",V(x+d*w*.21,y+h-1.6,z-w/2),V(.59,1.6,.09),iron);
-      Block("Lancet",V(x+w/2,y+h-1.6,z+d*w*.21),V(.09,1.6,.59),iron);
-    }
-    Block("Cornice",V(x,y+h,z),V(w+.38,.36,w+.38),stone);
-    Pyramid("Tower roof",x,y+h,z,w+.78,w*1.14,slate);
-    if(church){
-      Block("Cross",V(x,y+h+w*1.14+.52,z),V(.12,1.55,.12),iron);
-      Block("Cross",V(x,y+h+w*1.14+.77,z),V(.91,.12,.12),iron);
-    }
-  }
-  function hall(x,z,w,d,h,type){
-    const y=H(x,z),finish=building([x,z,w/2,d/2]);
-    const box=(name,a,b,c,u,v,l,m,solid=false)=>Block(name,V(x+a,y+b,z+c),V(u,v,l),m,solid);
-    box("Floor",0,-.06,0,w,.12,d,timber);
-    box("Back wall",0,h/2,d/2,w,h,.32,stone,true);
-    for(const s of [-1,1]){
-      box("Stone wall",s*w/2,h/2,0,.32,h,d,stone,true);
-      box("Portal",s*(w+2)/4,h/2,-d/2,(w-2)/2,h,.32,stone,true);
-      box("Window recess",s*w*.31,1.7,-d/2-.17,.72,1,.06,iron);
-      box("Window mullion",s*w*.31,1.7,-d/2-.21,.08,1,.08,timber);
-      box("Slate roof",s*w*.25,h+w*.105,0,w*.6+.7,.22,d+.94,slate).rotation.z=-s*.41;
-    }
-    box("Lintel",0,(h+2.45)/2,-d/2,2,h-2.45,.32,stone,true);
-    box("Ceiling",0,h,0,w,.15,d,timber);
-    box("Ridge",0,h+w*.21,0,.36,.32,d+1,slate);
-    for(let i=0;i<8;i++)box("Gable",0,h+w*.21*(i+.5)/8,0,w*(1-i/8),w*.21/8,d,stone);
-    const church=type==="church";
-    box(church?"Altar":"Table",0,.82,d/2-1.6,w*.45,.15,1,church?stone:timber,true);
-    for(const s of [-1,1]){
-      box("Support",s*w*.17,.4,d/2-1.6,.25,.8,.74,stone,true);
-      box("Candle",s*w*.17,1.06,d/2-1.6,.1,.33,.1,track);
-      box("Flame",s*w*.17,1.28,d/2-1.6,.065,.14,.065,amber);
-    }
-    if(church){
-      box("Cross",0,3,d/2-.24,.17,3,.14,timber);
-      box("Cross",0,3.6,d/2-.24,1.65,.17,.14,timber);
-      for(let j=-4;j<=4;j+=4)for(const s of [-1,1])box("Pier",s*(w/2-.56),h/2,j,.74,h,.74,stone,true);
-    }else if(type==="house"){
-      box("Cot",-w*.29,.26,-.25,1.24,.52,2.2,timber,true);
-      box("Blanket",-w*.29,.56,-.49,1.25,.1,1.62,fir);
-    }else bench(x,y,z+d/2-.65);
-    finish();
-  }
-  hall(100,574,10,10,3.8,"inn");
-  Block("Inn board",V(98,69.7,568.68),V(1.52,.49,.16),timber).action={waymark:"The High Pines Inn"};
-  hall(123,571,6,7,3,"house");
-  hall(101,595,7,8,3.25,"house");
-  hall(124,591,8,6,3.5,"house");
-  hall(121,610,6,8,3,"house");
-  hall(101,624,8,16,6,"church");
-  tower(106.5,618,3.5,14,true);
-  hall(126,636,7,7,3.2,"house");
-  for(const [x,z] of [[100,569],[123,567.5],[101,591],[124,588],[121,606],[101,616],[126,632.5],[104,836.5]]){
-    const y=H(x,z)-.024;
-    const xs=x<112?[x-1,112]:[112,x+1];
-    sheet("Lane",track,[z-1.8,z].map(b=>xs.map(a=>V(a,y,b))),V(x,y,z));
-  }
-  for(const s of [-1,1]){
-    tower(112+s*5,829,5,11);
-    tower(112+s*14,852,5,16);
-    Block("Curtain wall",V(112+s*14,122,840),V(1,6,23),stone,true);
-    Block("Gate wall",V(112+s*10,122,829),V(8,6,1),stone,true);
-    Block("Rear wall",V(112+s*8,122,852),V(12,6,1),stone,true);
-    for(let i=0;i<12;i++)Block("Merlon",V(112+s*14,125.5,829+2*i),V(1,1,1),stone);
-  }
-  Block("Gatehouse",V(112,125,829),V(6,5,4),stone,true);
-  hall(104,842,9,11,9,"keep");
-  bench(117,119,846);
+export function buildMarches(K){
+ const {sheet,earth,timber,stone,iron,amber,RegisterSeat,grain,linen,madder,plaster,paving,leather}=K;
+ wood=timber;
+ const rng=new Random(8377),rand=()=>rng.NextDouble();
+ for(let z=224;z<1056;z+=64)for(let x=64;x<1408;x+=64){
+ const rows=[],step=x<192?2:4;
+ for(let b=z;b<=z+64;b+=step){
+ const row=[];for(let a=x;a<=x+64;a+=step)row.push(V(a,H(a,b)-.077,b));rows.push(row);
+ }
+ const cut=undercrofts.find(([a,b])=>a>x&&a<x+64&&b>=z&&b<z+64);
+ if(cut){
+ const [a,b]=cut,i=(a-x-2)/step,j=(b-z)/step;
+ for(const strip of [rows.slice(0,j+1),rows.slice(j+4),rows.slice(j,j+5).map(r=>r.slice(0,i+1)),rows.slice(j,j+5).map(r=>r.slice(i+2))])
+ sheet("March slopes",earth,strip,V(a,H(a,b),b));
+ }else sheet("March slopes",H(x+32,z+32)>235?snow:z>=864||x>1088?scree:earth,rows,V(x+32,H(x,z),z+32));
+ const trees=[];
+ for(let j=0;j<110;j++){
+ const a=x+rand()*64,b=z+rand()*64,y=H(a,b);
+ if(y>173||a<75||a<185&&((b>537&&b<660)||(b>804&&b<875))||roadDist(a,b)<3.7||abs(a-streamX(b))<5||
+ huts.some(([u,v])=>hypot(a-u,b-v)<17)||animals.some(([,u,v])=>hypot(a-u,b-v)<10))continue;
+ const density=b>645&&a<645?.79:a<610?.32:.047;
+ if(rand()>density+.13*sin(a*.07)*cos(b*.06))continue;
+ trees.push([a,y,b,6+rand()*11,Math.floor(rand()*2.36)]);
+ solids.push({name:"Mountain pine",tree:true,p:V(a,y+2,b),h:V(.2,3,.2)});
+ }
+ if(trees.length)groups.set(x*10000+z,{x:x+32,z:z+32,trees});
+ }
+ // Break the rim of the old tarn, keeping the jetty and fishing spots clear.
+ for(let i=0;i<43;i++){
+ const a=i*.12+.06,x=113+23.1*cos(a),z=149+16.8*sin(a);
+ if(z<138&&x<119)continue;
+ ball(x,.08,z,1.4+.74*cos(i),.83+.42*sin(i),1.24,i%3?paving:slate);
+ if(i%4===1)for(let j=-2;j<=2;j++)B("Sedge",x+j*.15,.34,z-.4,.05,.85+.25*cos(j),.06,larch).rotation.z=j*.16;
+ }
+ // Folded ridge faces and broken snow lines.
+ for(let i=0;i<57;i++){
+ const a=221+rand()*990,b=i<23?930+rand()*72:300+rand()*170;
+ const tall=64+rand()*116;
+ for(let k=0;k<4;k++){
+ const row=[];
+ for(let j=0;j<=8;j++){
+ const u=a+j*9,v=b+sin(j*.53)*14,t=(k/3)**1.4;
+ row.push([0,1].map(q=>{
+ const f=(k+q)/4,x=u+f*18,z=v+f*(b>700?43:-45);
+ return V(x,H(u,v)-6+f*(tall*(.6+.36*sin(j*.43))+3+3*sin(a+j)),z);
+ }));
+ }
+ sheet("Rock rib",k===3?snow:slate,row,V(a,H(a,b),b));
+ }
+ }
+ const pass=[];for(let z=224;z<=1016;z+=2)pass.push([trailX(z),z]);
+ for(const line of [pass,...roads])for(let i=1;i<line.length;i++){
+ const [x,z]=line[i-1],[a,b]=line[i],l=hypot(a-x,b-z),n=Math.ceil(l),rows=[];
+ for(let j=0;j<=n;j++)rows.push([-1,0,1].map(k=>{
+ const u=x+(a-x)*j/n+(b-z)*k*1.23/l,v=z+(b-z)*j/n-(a-x)*k*1.23/l;
+ return V(u,(v<224?0:H(u,v))-.008,v);
+ }));
+ sheet("Pack road",track,rows,V(x,H(x,z),z));
+ }
+ for(let z=489;z<761;z+=16){
+ const rows=[];for(let b=z;b<=z+16;b++)rows.push([-1,0,1].map(j=>V(streamX(b)+j*1.69,levels(b)-.21,b)));
+ sheet("Mill race",water,rows,V(137,levels(z),z));
+ }
+ for(const b of [561,590,611,828]){
+ const x=b===828?123.5:streamX(b),y=levels(b),w=b===828?13:10;
+ for(let i=0;i<w*4;i++)B("Plank",x-w/2+i*.25,y-.12,b,.247,.24,3.2,b===590?stone:wood);
+ for(const s of [-1,1]){
+ B("Bridge rail",x,y+.88,b+s*1.53,w,.14,.14,wood,true);
+ for(let i=0;i<=w;i+=2)B("Peg",x-w/2+i,y+.26,b+s*1.53,.15,1.42,.18,wood);
+ }}
+ function bench(x,y,z){
+ for(const s of [-1,1])B("Leg",x+s*.69,y+.21,z,.14,.44,.38,timber);
+ RegisterSeat(B("Bench",x,y+.45,z,1.89,.1,.43,timber,true),V(x,y,z),180,.5);
+ }
+ function table(x,y,z){
+ B("Table",x,y+.74,z,2.08,.12,.88,timber,true);
+ for(const s of [-1,1])B("Trestle",x+s*.75,y+.36,z,.17,.76,.71,wood);
+ ball(x+.55,y+.89,z,.37,.18,.34,grain);K.Taper(x-.67,y+.82,z,.34);
+ }
+ function house(x,z,w,d,h,type,i=-1){
+ const y=H(x,z),s=w/2,t=d/2,o=i<0?0:homes[i].dx-x;
+ const end=building([x,z,s,t]);
+ const box=(n,a,b,c,u,v,l,m,r=false)=>B(n,x+a,y+b,z+c,u,v,l,m,r);
+ const roof=i%3===1?leather:slate,wall=i%4===1?plaster:i%3===2?wood:stone;
+ const rise=w*(i%3===0?.42:.32);
+ box("Foundation",0,-.53,0,w+.19,1,d+.18,stone);
+ box("Floorboards",0,-.06,0,w,.12,d,timber);
+ box("Back",0,h/2,t,w,h,.26,wall,true);
+ for(const j of [-1,1]){
+ const len=s-o*j-.79;
+ box("Jamb",j*(s-len/2),h/2,-t,len,h,.27,wall,true);
+ box("Side",j*s,h/2,0,.26,h,d,wall,true);
+ box("Slate roof",j*w*.25,h+rise/2,0,hypot(w*.5,rise)+1.25,.25,d+1.76,roof).rotation.z=-j*Math.atan2(rise,s);
+ for(let k=0;k<10;k++)box("Gable",0,h+rise*(k+.5)/10,j*t,w*(1-k/10),rise/10+.012,.28,wood);
+ for(const k of [-1,1])box("Quoin",j*s,h/2,k*t,.33,h+.09,.35,stone);
+ for(let k=-t;k<=t;k+=2.3)Beam("Truss",V(x+j*s,y+h-.21,z+k),V(x,y+h+rise-.17,z+k),.17,wood);
+ if(len>1.47){
+ const a=o+j*(.8+len*.5);
+ box("Recess",a,1.61,-t-.15,.94,1.08,.12,iron);
+ box("Glazing",a,1.61,-t-.22,.77,.91,.05,(i+j)%3?amber:slate);
+ for(const k of [-1,1])box("Shutter",a+k*.59,1.61,-t-.21,.29,1.08,.07,timber);
+ box("Mullion",a,1.61,-t-.27,.059,1,.08,wood);
+ box("Sill",a,1.04,-t-.28,1.22,.12,.31,paving);
+ }}
+ box("Lintel",o,(h+2.32)/2,-t,1.62,h-2.32,.32,stone,true);
+ if(i>=0)K.door(null,x+o,y,z-t,0,36+i);
+ else if(type!=="barn")K.door(type,x,y,z-t,0);
+ if(type==="parish"||type==="oratory"){
+ box("Altar",0,.54,t-2,2.62,1.08,1.12,paving,true);
+ box("Cloth",0,1.11,t-2,2.77,.07,1.17,linen);
+ for(const j of [-1,1]){
+ K.Taper(x+j,y+1.15,z+t-2,.39);
+ for(let k=-t+2;k<t;k+=3.2){
+ box("Pier",j*(s-.33),h*.46,k,.47,h*.92,.52,stone,true);
+ box("Lancet",j*(s-.15),3.1,k+1,.055,1.8,.44,amber);
+ box("Fresco",j*(s-.16),1.81,k+1.45,.06,1.85,1.52,plaster);
+ ball(x+j*(s-.21),y+2.25,z+k+1.45,.08,.51,.52,grain);
+ ball(x+j*(s-.24),y+1.63,z+k+1.45,.09,1.06,.61,j>0?madder:blue);
+ }}
+ box("Cross",0,2.81,t-.23,.16,2.68,.16,wood);box("Cross",0,3.38,t-.23,1.6,.16,.14,wood);
+ end();return;
+ }
+ if(type==="barn"){
+ for(const j of [-1,1])for(let k=0;k<3;k++)box("Manger",j*(s-.81),.42,k*1.6-1.6,1.3,.84,1.12,grain,true);
+ end();return;
+ }
+ K.fireplace(x,y,z+t-.46,0,h+rise+1,true);
+ if(i>=0){
+ const a=homes[i];
+ box("Bed",1-s,.32,t-1.55,1.22,.62,2.14,timber,true);
+ box("Tick",1-s,.65,t-1.55,1.16,.11,2.1,linen);
+ box("Pillow",1-s,.75,t-.79,.93,.18,.36,linen);
+ const sign=o>0?-1:1;
+ box("Workboard",sign*(s-.64),.76,1.23-t,.86,.14,1.42,wood,true);
+ for(let k=0;k<4;k++)ball(x+sign*(s-.6),y+.93,z+.8-t+k*.27,.25,.2,.23,[grain,slate,madder,linen][(k+i)%4]);
+ const cloth=[madder,linen,larch,blue,leather][i%5];
+ for(let k=0;k<3;k++)box("Woven bands",1-s,.729,t-2.27+k*.14,1.2,.024,.055,cloth);
+ if(i%2===0){
+ box("Bed canopy",1-s,2.19,t-1.48,1.42,.15,2.5,wood);
+ for(const j of [-1,1])box("Bedpost",1-s+j*.63,1.1,t-2.61,.079,2.21,.079,timber);
+ box("Bed curtain",1.61-s,1.4,t-.62,.06,1.46,.72,cloth);
+ }
+ for(const k of [-1,1])box("Board leg",sign*(s-.64),.36,1.23-t+k*.49,.5,.72,.12,timber);
+ if(["ledger","psalter"].includes(a.item)){
+ for(let j=0;j<8;j++)box("Binding",s-.32,1.28,-.5+j*.13,.36,.49+.08*cos(j),.117,[madder,leather,blue][j%3]);
+ box("Book rest",s-.33,1,0,.47,.13,1.54,wood);
+ }else if(["axe","hoe","rake","staff"].includes(a.item)){
+ for(let j=0;j<3;j++){
+ box("Haft",s-.24,.83,-1.81+j*.37,.072,1.66,.075,wood);
+ if(a.item!=="staff")box("Iron",s-.31,1.47,-1.81+j*.37,.28,.22,.11,iron);
+ }
+ }else{
+ for(let j=0;j<6;j++)box("Drying rack",s-.28,2.28,-.87+j*.31,.13,.55+.19*sin(j),.18,j%2?larch:pine).rotation.x=.22;
+ }
+ box("Rack",s-.33,1.72,0,.47,.13,2,wood);
+ for(let k=0;k<5;k++)ball(x+s-.34,y+1.91,z-.7+.33*k,.28,.31,.26,i%3?grain:linen);
+ K.Taper(x+sign*(s-.54),y+.84,z+1.66-t,.36);
+ for(let k=0;k<6;k++)box("Billet",s-.31,.14+.19*(k>>1),-t-.39-(k%2)*.23,.78,.17,.19,timber);
+ if(i%3!==1){
+ box("Hay gallery",0,h-.32,-t-.69,w+.25,.19,1.48,timber);
+ for(let q=-s;q<=s;q+=.43)box("Baluster",q,h+.08,-t-1.36,.085,.94,.09,timber);
+ box("Rail",0,h+.55,-t-1.36,w+.26,.1,.11,timber);
+ box("Wool",o,h+.08,-t-1.43,1.2,.93,.05,i%2?madder:linen);
+ }
+ }else{
+ table(x-s+1.65,y,z+.69);bench(x-s+1.65,y,z+1.66);
+ if(type==="hall"){
+ for(const j of [-1,1]){
+ box("Banner",j*(s-.23),3,0,.07,3.42,1.81,madder);
+ box("Saltire",j*(s-.31),3,0,.07,1.09,1.09,grain).rotation.x=.785;
+ box("Hammerbeam",j*(s-.4),4.3,1,.23,2.22,.25,wood).rotation.z=j*.72;
+ }
+ for(let k=-3;k<=3;k+=2)box("Truss",0,4.77,k,w,.24,.24,timber);
+ }
+ if(type==="kitchen"||type==="pines"||type==="bakehouse"){
+ for(let k=0;k<6;k++){
+ const u=z+1.68-k*.56;
+ B("Hook",x+s-.49,y+2.43,u,.04,.75,.04,iron);
+ ball(x+s-.49,y+2.03,u,.32,.55,.29,k%2?leather:larch);
+ }
+ }
+ if(w>=9){table(x+s-1.78,y,z-1.26);bench(x+s-1.78,y,z-.25)}
+ }
+ end();
+ }
+ huts.forEach(([x,z,w,d],i)=>house(x,z,w,d,3.1+.31*(i%4),"home",i));
+ house(100,574,9,10,3.45,"pines");
+ house(101,622,7.4,12,5.45,"parish");
+ house(121,576,7,7,3.4,"bakehouse");
+ house(149,585,7,6,3.31,"smithy");
+ house(171,569,7,9,4,"barn");
+ house(91,629,5,5,3,"vest");
+ house(143,822,11,9,5,"hall");
+ house(154,822,7,7,3.6,"kitchen");
+ house(131,843,6,8,4,"oratory");
+ house(174,841,7,8,4,"barn");
+ house(957,778,9,8,3.8,"refuge");
+ house(226,400,8,8,4,"barn");
+ // Open arcade and inn terrace
+ for(let i=0;i<3;i++){
+ const x=97+i*2.95;
+ B("Canopy",x,70.93,566,3,.19,3.8,leather).rotation.x=-.19;
+ B("Post",x-1.26,69.35,564.5,.17,2.7,.17,wood,true);
+ }
+ table(97,68,566);bench(97,68,565);
+ const stall=(x,y,z,sku,cost,idx)=>{
+ B("Counter",x,y+.74,z,2.46,.16,.92,timber,true);
+ for(const j of [-1,1])B("Support",x+j*.89,y+.35,z,.15,.72,.74,wood);
+ for(let j=0;j<5;j++){
+ const item=ball(x-.78+j*.39,y+.95,z,.35,.25,.31,sku==="cheese"?grain:sku==="ale"?leather:track);
+ K.SaleObject(item,sku,sku,cost,idx+j);
+ }};
+ stall(103,68,576,"ale",3,80);stall(123,68,576,"bread",2,80);
+ stall(119,71,594,"cheese",3,80);
+ for(const j of [-1,1]){
+ B("Market post",119+j*1.3,72.22,594,.1,2.44,.1,wood,true);
+ B("Market roof",119+j*.78,73.39,594,1.79,.12,2.66,j===1?madder:linen).rotation.z=-j*.22;
+ }
+ for(let j=0;j<14;j++){
+ const a=j*Math.PI/7;
+ B("Fountain",117+1.41*cos(a),71.4,599+1.41*sin(a),.34,.78,.66,paving,true).rotation.y=-a;
+ }
+ ball(117,71.57,599,2.66,.16,2.66,water);B("Spout",117,72,599,.52,2,.52,stone,true);
+ for(const [x,z] of [[145,582],[126,576]]){
+ const y=H(x,z);ball(x,y+.81,z,2.4,2.31,2.34,stone);
+ B("Oven",x,y+.46,z-.93,1.15,.84,.55,iron,true);
+ B("Coals",x,y+.27,z-1.23,.88,.18,.12,amber);
+ }
+ B("Anvil",150.8,71.78,584,1.04,.21,.52,iron,true);
+ B("Stump",150.8,71.35,584,.69,.7,.56,wood);
+ for(const [x,z] of [[87,581],[118,605],[155,581],[93,604]])for(let i=0;i<12;i++){
+ const a=x+i*.74;
+ B("Retaining stone",a,H(a,z)+.3,z,.73,.7,.44,paving,true);
+ for(let j=0;j<3;j++)ball(a,H(a,z+j*.6+1)+.12,z+j*.6+1,.56,.36,.52,j%2?pine:larch);
+ }
+ for(let k=0;k<4;k++){
+ const x=116.7+Math.cos(k*Math.PI/2)*1.15,z=567+Math.sin(k*Math.PI/2)*1.15;
+ B("Fountain rim",x,68.34,z,k%2?2.6:.31,.66,k%2?.31:2.6,paving,true);
+ }
+ B("Basin",116.7,68.51,567,2.05,.09,2.05,water);
+ B("Spout",116.7,68.93,567,.47,1.87,.47,stone,true);
+ for(let k=0;k<8;k++){
+ B("Lane tread",89,68+3*(k+.5)/8-.055,580.5+k,2.34,.11,1.02,paving);
+ B("Lane tread",142,71+3*(k+.5)/8-.055,601.5+k,1.92,.11,1.02,paving);
+ }
+ for(const [a,b,y] of undercrofts){
+ const close=building([a,b+4,2,4]);
+ for(const sign of [-1,1]){
+ B("Vault side",a+sign*1.93,y-1.07,b+4,.29,3.33,8.2,stone,true);
+ B("Vault spring",a+sign*1.6,y-.55,b+6,.52,.56,4,paving).rotation.z=sign*.64;
+ B("Stair curb",a+sign*1.47,y-.94,b+2,.82,3.04,4,stone,true);
+ for(let j=0;j<3;j++){
+ const u=a+sign*1.19,v=b+4.78+j*1.08;
+ B("Cask",u,y-2.12,v,.77,.96,.78,wood,true);
+ for(const h of [-2.4,-1.8])B("Hoop",u,h+y,v,.8,.074,.8,iron);
+ }}
+ B("Vault back",a,y-1.08,b+7.94,4,3.24,.26,stone,true);
+ B("Cellar ceiling",a,y+.04,b+6,4.1,.28,4,stone,true);
+ B("Cellar floor",a,y-2.69,b+6,4,.18,4,paving);
+ for(let j=0;j<16;j++)B("Stone step",a,y-.1625*(j+1),b+.125+.25*j,2.24,.17,.251,paving);
+ K.Taper(a-1.19,y-1.64,b+5.86,.35);
+ close();
+ }
+ // Steps and galleries are sampled by the same height function as feet.
+ for(const [x,z,n,h,e] of stairs){
+ const y=levels(z),steps=Math.ceil(h/.17);
+ for(let j=0;j<steps;j++)B("Oak stair",x,y+h*(j+.5)/steps-.09,z+n*(j+.5)/steps,2.1,.18,n/steps+.012,x===107?paving:wood);
+ B("Landing",x,y+h-.09,(z+n+e)/2,2.1,.18,e-z-n,wood);
+ for(const s of [-1,1]){
+ Beam("Handrail",V(x+s,y+.86,z),V(x+s,y+h+.86,z+n),.094,wood);
+ for(let j=1;j<n;j+=2)B("Stair brace",x+s,y+h*j/n/2+.36,z+j,.13,h*j/n+.96,.14,timber,true);
+ }}
+ // Side sleeping gallery over the vaulted inn store.
+ B("Gallery roof",94,73.5,574,2.64,.22,6.6,slate);
+ for(const s of [-1,1])B("Sleeping alcove",94+s,72.25,574,.15,2.5,6,wood,true);
+ B("Guest bed",94,71.32,574.23,1.26,.64,1.83,wood,true);B("Quilt",94,71.66,574.23,1.27,.13,1.8,madder);
+ // Bell chamber and stair opening
+ for(const s of [-1,1]){
+ B("Belfry",107+s*1.33,80,618,.47,12,4.25,stone,true);
+ B("Belfry post",107+s*1.33,87,616.28,.47,3.2,.41,stone);
+ B("Belfry post",107+s*1.33,87,619.8,.47,3.2,.41,stone);
+ }
+ B("Belfry back",107,81,620,2.86,14,.33,stone,true);
+ B("Belfry breast",107,79,616,2.8,9,.21,stone);
+ B("Lintel",107,88,618,3.5,.55,4.57,stone);
+ Pyramid("Spire",107,88,618,4.61,8.7,slate);
+ const frame=Joint(null,"Bell axle",V(107,87.62,618)),rope=Joint(null,"Bell pull",V(107.67,85.51,618));
+ for(let j=0;j<9;j++)Oval("Bell",frame,V(0,-.39-j*.12,0),V(.66+j*j*.016,.39,.66+j*j*.016),grain);
+ Block("Bell rope",V(),V(.052,2.45,.052),wood,false,rope);K.bells.set(2,{frame,rope});
+ for(let j=0;j<9;j++){
+ const a=j*Math.PI/8;
+ B("Apse",101+3.4*cos(a),76.21,628+3.4*sin(a),.38,4.64,1.49,stone).rotation.y=-a;
+ }
+ ball(101,78.34,628,7.66,3.7,7.61,slate);
+ for(let j=0;j<11;j++)B("Grave",116+(j%4)*1.55,74.38,617+2.24*Math.floor(j/4),.51,.83,.23,paving).rotation.z=.13*sin(j);
+ B("Cross",107,97,618,.12,1.62,.14,iron);B("Cross",107,97.27,618,.84,.12,.13,iron);
+ // Falkenstein: split gate and a tall square donjon across the cleft.
+ const wall=(a,b,c,d,h)=>{
+ const n=Math.ceil(hypot(c-a,d-b)/.8);
+ for(let i=0;i<n;i++){
+ const x=a+(c-a)*i/n,z=b+(d-b)*i/n;
+ B("Curtain",x,119+h/2-.52,z,1,h+1,1,stone,true);
+ if(i%2===0)B("Merlon",x,119+h+.48,z,.88,1,.94,paving,true);
+ }};
+ for(const v of [[128,816,154,811,5],[154,811,170,817,4],[170,817,180,837,5],[180,837,165,852,6],[165,852,115,852,6],[128,816,128,825,7],[128,831,129,835,7]])wall(...v);
+ for(const j of [-1,1])B("Porter lodge",130,122,828+j*3.25,4,6,2.31,stone,true);
+ B("Gatehouse",130,124,828,4.41,3.6,5.65,paving,true);
+ Pyramid("Gate roof",130,125.8,828,7,3.25,leather);
+ B("Wall walk",137,124.91,850,44,.18,2,wood);
+ for(let x=115;x<160;x+=3)B("Corbel",x,122,850.85,.42,6,.45,timber,true);
+ B("Gallery roof",134,127.77,850,27,.18,2.84,slate);
+ for(let i=0;i<4;i++){
+ const a=i*Math.PI/2;
+ B("Cistern",139+cos(a),119.51,831+sin(a),i%2?2:.32,1,i%2?.32:2,paving,true);
+ }
+ for(const j of [-1,1]){
+ B("Donjon",101+j*4.53,126.65,841,.79,15.3,10.2,stone,true);
+ B("Tower corner",101+j*4.21,127.8,836,.97,17.6,.94,paving,true);
+ B("Donjon jamb",101+j*2.8,126.31,836,3.1,14.6,.68,stone,true);
+ for(let i=0;i<4;i++)B("Slit",101+j*2.6,121+i*3.45,835.62,.31,1.36,.09,iron);
+ }
+ B("Spine",101,126.7,846,9.9,15.4,.81,stone,true);
+ B("Lookout",101,131.88,841,9,.24,10,timber);
+ Pyramid("Keep roof",101,135.5,841,11,7.9,slate);
+ for(let x=97;x<106;x+=1.38)B("Battlement",x,134.74,846,.94,1.45,.68,paving);
+ bench(104,132,843);
+ for(const [x,z] of [[89,609],[151,564],[93,137],[120,133],[497,626],[976,780],[738,534],[208,410]])bench(x,x<165&&z<224?0:H(x,z),z);
+ for(let j=0;j<23;j++){
+ const x=181+j*1.8,z=399+sin(j*.53);
+ B("Fence",x,H(x,z)+.46,z,.1,.94,.14,wood);
+ if(j%2===0){B("Orchard trunk",x,H(x,z)+1,z,.28,2.7,.32,wood);ball(x,H(x,z)+2.72,z,3,3,3,larch)}
+ }
+ for(const [x,z] of [[956,756],[795,601],[119,895],[82,462]]){
+ const y=H(x,z);B("Wayside shrine",x,y+1.1,z,1.48,2.34,.82,stone,true);
+ Pyramid("Roof",x,y+2.23,z,2,1.16,wood);B("Cross",x,y+1.31,z-.43,.09,.94,.07,iron);B("Cross",x,y+1.47,z-.43,.58,.08,.07,iron);
+ }
 }

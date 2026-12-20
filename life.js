@@ -1,3 +1,4 @@
+import {homes as alpine,errands} from "./alp.js";
 import {residents} from "./woodmap.js";
 import * as T from "./town.js";
 import { V, rot, Block, Joint, Oval, Surface, bake } from "./render.js";
@@ -10,7 +11,8 @@ export function household() {
     homes.push({x,z,bx:x-w/2+.81,bz:z+d/2-1.38,cx:x+.42,cz:z+d/2-.65});
   for(const z of [75,79,83,87,91])
     homes.push({x:-32.74,z,bx:-32.74,bz:z-1.16,cx:-31.3,cz:z+1.29,cell:true});
-  homes.push(...residents.map(h=>({...h})));
+  homes.push(...[...residents,...alpine].map(h=>({...h})));
+homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
     h.y=T.floorHeight(h.x,h.z);
@@ -62,7 +64,7 @@ export const roster=[
  [20,"André","Gardener monk","hoe","herb seeds",[-14.2,78.2],[-14.5,87.4]],
  [21,"Rémi","Cellarer monk","ledger","cellar key",[-28.8,76],[-24,89]],
  [22,"Benoît","Cantor","gradual","quill",[-.65,84.8],[-23.7,89]],
- ...residents.map(h=>[h.id,"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
+ ...[...residents,...alpine].map(h=>[h.id,"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
  [23,"Paul","Sacristan","taper","altar linen",[1.2,86.05],[1,75]]
 ];
 
@@ -134,6 +136,7 @@ export function populate(trips) {
       const road=[[-23,-14],[-12,-30],[-7,-37],[-12,-51],[-39,-50],[-73,-43],[-97,-24],[-104,1],[-130,-9],[-155,-6],[-180,-18],[-206,-26],[-231,-5]];
       worker.exchange=path(i===15?road:road.reverse());
     }
+    if(errands[i])worker.exchange=path(errands[i]);
     folk.push(worker);
     h.worker=worker;
     f.root.action={person:i,...(job==="Fisherman"?{fisher:true}:{})};
@@ -276,7 +279,7 @@ export function routines(dt,now) {
       f.body.rotation.x=(tending?.25:.07)+(tending?.17:.05)*beat;
       f.rightArm.rotation=rot(tending?-24+19*beat:-38+9*beat,0,12);
       f.leftArm.rotation=rot(w.action==="At prayer"?-48:-15-7*beat,0,-11);
-      if(w.job==="Coppicer"||w.job==="Woodcutter"){
+      if(w.job==="Smith"||w.job==="Coppicer"||w.job==="Woodcutter"){
         f.rightArm.rotation=rot(-76+48*beat,0,11);
         f.leftArm.rotation=rot(-38+18*beat,0,-13);
       }else if(w.action==="At prayer" || w.job==="Scribe"){

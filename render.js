@@ -153,6 +153,7 @@ export function Pyramid(name, x, y, z, w, h, m) {
     m,
   );
   o.rotation.y = Math.PI / 4;
+  return o;
 }
 export function custom(name, verts, indices, m) {
   let positions = verts.flatMap((v) => v.asArray()),
@@ -268,7 +269,16 @@ let lightMap,westMap;
 function westPixels(){
  const pixels=new Uint8Array(1024*1024*4);
  for(const {p,power} of lamps){
-  if(p.x>=-180)continue;
+  if(p.x>=-180){
+    if(p.z<224||p.x<64)continue;
+    const u=p.x-.5,v=p.z-.5;
+    for(let j=Math.floor(v)-6;j<=v+6;j++)for(let i=Math.floor(u)-6;i<=u+6;i++){
+     const k=(j*1024+i)*4+2,e=power*2**(-.36*((i-u)**2+(j-v)**2)/power);
+     pixels[k]=Math.round(255-(255-pixels[k])*Math.exp(-.76*e));
+     pixels[k+1]=Math.round(p.y);
+    }
+    continue;
+  }
   const u=(-p.x-165)*.75-.5,v=p.z+432-.5;
   for(let j=Math.floor(v)-6;j<v+6;j++)for(let i=Math.floor(u)-5;i<u+5;i++){
     if(i<1||i>=1023||j<1||j>=1023)continue;
@@ -479,7 +489,7 @@ export function bake(tile=false) {
       ? o
       : parent ||
         (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
-        (p.x>=-180 && (p.z < -64 || p.z >= 192)
+        (p.x>=-180 && !(p.x>=64&&p.z>=224&&p.z<=1056) && (p.z < -64 || p.z >= 192)
           ? "valley/" + Math.floor(p.z / 64) + "/far"
           : null) ||
         [
@@ -705,6 +715,10 @@ if(p.x< -180.){
  vec2 fire=texture2D(westMap,vec2((-p.x-165.)*.75,p.z+432.)/1024.).rg;
  warmth=1.12*fire.x*(1.-smoothstep(.75,4.8,abs(p.y+8.-fire.y*127.5)));
 }
+if(p.x>64. && p.x<1023. && p.z>224. && p.z<1023.){
+ vec2 lamp=texture2D(westMap,p.xz/1024.).ba;
+ warmth=1.31*lamp.x*(1.-smoothstep(1.,5.,abs(p.y-lamp.y*255.)));
+}
 vec3 amberSpill=vec3(1.87,.94,.38);
 // Retain blue skylight even on back-facing surfaces in the woods.
 vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
@@ -727,7 +741,8 @@ if(coords.w<0.){
  result*=vec3(.62,.67,.78)*mix(.49,1.,smoothstep(-.35,1.25,shade+.28*(n-.5)));
 }
 result+=warmth*vec3(.16,.072,.023)*step(coords.w,-.1);
-float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*.021))*(1.-.92*inNave*nave(eye));
+float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*mix(.021,.008,smoothstep(46.,138.,eye.y))))*(1.-.92*inNave*nave(eye));
+if(eye.z>224. && eye.x>64.)haze*=.68;
 gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),tint.a<0.?-tint.a:1.);}`;
 // Paint the sky once, then let the rasterizer interpolate the palette.
 function paintSky(sky){

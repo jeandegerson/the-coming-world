@@ -1,3 +1,4 @@
+import {animals as alpine} from "./alp.js";
 import {fauna} from "./woodmap.js";
 import {Joint,V,Form,Oval,Surface,bake} from "./render.js";
 import {floorHeight} from "./town.js";
@@ -12,8 +13,8 @@ const linen=Surface("Buff",[183,163,130],2),slate=Surface("Flight feathers",[49,
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
 function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
-  const id=animals.length,cat=["cat","hare","squirrel"].includes(kind),dog=["dog","fox","boar"].includes(kind),deer=kind==="deer",
-    hen=kind==="hen",crow=kind==="crow"||kind==="owl",bird=hen||crow,sheep=kind==="sheep";
+  const id=animals.length,cat=["cat","hare","squirrel","marmot"].includes(kind),dog=["dog","fox","boar"].includes(kind),deer=kind==="deer",
+    hen=kind==="hen",crow=kind==="crow"||kind==="owl",bird=hen||crow,sheep=["sheep","goat","cow"].includes(kind);
   const root=Joint(null,kind,V()),body=Joint(root,"Back",V()),legs=[],wings=[];
   root.scaling.setAll(size);
   const oval=(parent,p,s,m)=>Oval(kind,parent,V(...p),V(...s),m);
@@ -112,6 +113,7 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
     const b=cat?.034:dog?.052:.065;
     section(tail,deer?linen:coat,[-tl,.012,.014,-.07],[-tl*.72,b*.88,b*.84,-.016],[-tl*.35,b,b],[0,b,b]);
   }
+  if(kind==="goat"||kind==="cow")for(const side of [-1,1])oval(skull,[side*.103,.172,0],[.058,.28,.067],linen).rotation.z=-side*.44;
   if(kind==="fox"||kind==="squirrel")oval(tail,[0,0,-.34],[.18,.19,.76],coat);
   if(kind==="hare")tail.scaling.z=.13;
   if(kind==="owl")for(const s of [-1,1])oval(skull,[.035*s,.02,.057],[.045,.054,.022],gold);
@@ -134,9 +136,9 @@ export function populateAnimals(){
   add("deer",119,188,0,10,tawny,1.05,15,18);
   for(const [x,z,v,w] of [[-6.4,6,0,1],[6.5,14,2,3],[-6.4,27,3,4],[6.5,42,6,7]])
     add("crow",x,z,0,7,ink,.82,2.7,24+v*3,6.65+v%3*.42,(w%3-v%3)*.42);
-  for(const [kind,u,z] of fauna){
-    const coat={sheep:cream,fox:russet,boar:dark,dog:tawny,deer:russet,crow:ink,owl:umber,squirrel:russet,hare:umber}[kind];
-    add(kind,-u,z,5,2,coat,({hare:.44,squirrel:.29,fox:.75,boar:1.14,owl:1.34})[kind]||.9,kind==="sheep"?11:6,24,floorHeight(-u,z)+6);
+  for(const [kind,u,z] of [...fauna,...alpine]){
+    const coat={cow:tawny,goat:silver,marmot:umber,sheep:cream,fox:russet,boar:dark,dog:tawny,deer:russet,crow:ink,owl:umber,squirrel:russet,hare:umber}[kind];
+    add(kind,animals.length>=41?u:-u,z,5,2,coat,({cow:1.57,marmot:.38,goat:.83,hare:.44,squirrel:.29,fox:.75,boar:1.14,owl:1.34})[kind]||.9,kind==="sheep"?11:6,24,floorHeight(animals.length>=41?u:-u,z)+6);
   }
   bake();
   for(const a of animals)a.root.setEnabled(false);
@@ -179,7 +181,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     const time=phase%half,progress=clamp(time/walk),moving=time<walk;
     let u=back?1-progress:progress;
     const active=now<a.until;
-    if((a.deer||id>=36)&&active){
+    if((a.deer||id>=36&&id<=40||kind==="marmot")&&active){
       const left=(a.until-now)/1000;
       u+=(a.escape-u)*ease((12-left)/2.4)*ease(left/6);
     }
@@ -189,10 +191,10 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     const px=x+dx*u+wander,pz=z+dz*u,air=a.crow?Math.sin(progress*Math.PI)*3:0;
     root.position.set(px,a.crow?a.y+a.dy*u+air:floorHeight(px,pz),pz);
     const dist=BABYLON.Vector3.Distance(pos,root.position);
-    if((a.deer||id>=36)&&!active&&(dist<5.5||horses.some(h=>BABYLON.Vector3.Distance(h.root.position,root.position)<4))){react(id,"flee",now);alarm(id,"flee");audio.animal(kind,dist,pan(root.position,dist),true);}
+    if((a.deer||id>=36&&id<=40||kind==="marmot")&&!active&&(dist<5.5||horses.some(h=>BABYLON.Vector3.Distance(h.root.position,root.position)<4))){react(id,"flee",now);alarm(id,"flee");audio.animal(kind,dist,pan(root.position,dist),true);}
     const turn=ease((time-half+1.1)/1.1);
     let angle=Math.atan2(dx+(a.dog?.55:a.sheep?.24:0)*Math.PI*2*Math.cos(u*Math.PI*2+id),dz)+(back?Math.PI:0)+turn*Math.PI;
-    if((a.deer||id>=36)&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
+    if((a.deer||id>=36&&id<=40||kind==="marmot")&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(root.isEnabled()?Math.min(1,dt*11):1);
     root.setEnabled(true);

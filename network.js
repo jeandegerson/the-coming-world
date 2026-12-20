@@ -24,7 +24,7 @@ const valid = (p) =>
   /^[0-9a-f-]{36}$/.test(p.id) &&
   [p.x, p.z, p.yaw, p.t].every(Number.isFinite) &&
   (p.x >= -165 || (p.x>=-1465 && p.z>=-420 && p.z<=500)) &&
-  p.x <= 165 &&
+  (p.x<=165 || (p.x<=1310&&p.z>=224&&p.z<=996)) &&
   p.z >= -1560 &&
   p.z <= 1610;
 export async function connect(current, callbacks) {
@@ -105,6 +105,7 @@ export async function connect(current, callbacks) {
     })
     .on("broadcast",{event:"bell"},({payload:p})=>{
       const peer=world.peers.get(p?.id),last=peer?.samples.at(-1);
+      if(last&&p.side===2&&performance.now()-peer.last<4000&&Math.abs(last.x-107)<1.1&&Math.abs(last.z-618)<1.1){events.bell(2);return;}
       if(!last || ![-1,1].includes(p.side) || performance.now()-peer.last>4000 ||
          !(last.stair?.y>=11.8 && last.stair.y<=11.85) ||
          !(last.x*p.side>=4.29 && last.x*p.side<=5.09 && last.z>=70.35 && last.z<=71.56))return;
