@@ -31,3 +31,17 @@ for(let [x,z,n,h,e] of stairs)probe("stairs"+x,[[x,z-1],[x,x===94?572:e-.2]],.25
 import assert from "node:assert/strict";probe("donjon",[[112,817],[101,817],[101,842]],.257);assert.equal(T.floorHeight(101,842),132);
 import {errands} from "../alp.js";for(const [id,p] of Object.entries(errands))probe(id,p,.257);
 for(const [a,b] of [[90,572],[138,840]])probe("cellar",[[a,b-1],[a,b+7]],.257);
+// Continue on both mounts past the old fishing jetty to the start of the climb.
+const approach=[[113,131],[132,133],[141,145],[136,162],[114,170],[121,192],[115.15,217.8],[112,224]];
+for(const radius of [.257,.5])probe("Tarn approach",approach,radius);
+import {landings} from "../village.js";
+for(const z of landings){
+ const side=Math.sign(Math.sin(z-8));
+ const mid=T.RiverCenter(z),w=T.riverWidth(z);
+ for(let offset=-.42;offset<2.31;offset+=.15){
+  const x=mid+side*(w+offset);
+  assert(T.canExplore({x,z})&&Math.abs(T.floorHeight(x,z)-T.waterLevel(z)-.573)<.001);
+ }
+ assert(T.InRiver({x:mid,z}));
+}
+console.log("Village landings and both sides of the Tarn approach passed");

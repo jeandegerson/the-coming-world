@@ -191,7 +191,14 @@ export function pianoBar(track,index,play){
 const Module = {};
 // Filtered grains of the existing noise buffer. Each tuple gives frequency,
 // peak gain, duration, delay, resonance and optional final frequency.
+const localDetails=[[7,30,12,"pulley"],[6.5,14,6,"crock"],[14,31,6,"crock"],
+ [14,15,8,"hay"],[51,21,18,"mallet"],[-25,81,8,"crock"],[-39,46,13,"pulley"],
+ [-73,29,23,"hay"],[-33,-40,18,"hay"],[-132,32,11,"wood"],[143,378,16,"hay"]];
 const cues={
+  crock:[[1760,.019,.21,0,29],[2500,.014,.13,.13,33]],
+  pulley:[[258,.023,.45,0,13,462],[670,.016,.21,.4,9,510]],
+  hay:[[980,.023,.57,0,.7,2100],[631,.019,.68,.89,.89,1200]],
+  mallet:[[347,.045,.11,0,6],[563,.03,.12,.41,8],[310,.024,.1,.87,5]],
   cowbell:[[837,.055,.53,0,75],[1270,.026,.35,.016,57],[824,.041,.41,.68,64]],
   forge:[[370,.069,.08],[2110,.055,.42,.01,57],[1450,.038,.49,.51,48]],
   gust:[[330,.032,2.8,0,.92,642],[890,.018,2,.74,.73,520]],
@@ -338,7 +345,15 @@ export const audio = {
     const {heat,trees}=local(pos);
     scene.nextDetail=t+5+Math.random()*10;
     if(scene.speakers?.size)return;
-    if(heat>.08){
+    // Choose a single audible source at each pause, with soft spatial falloff.
+    let level=0,detail;
+    for(const [x,z,r,name] of localDetails){
+      const gain=1-Math.hypot(x-pos.x,z-pos.z)/r;
+      if(gain>level){level=gain;detail=name}
+    }
+    if(level>0 && Math.random()<.58){
+      this.cue(detail,.53*level*(dry&&detail!=="crock"?.43:1),scene);
+    }else if(heat>.08){
       this.cue("embers",heat);
       scene.nextDetail=t+1.6+Math.random()*4;
     }else if(!dry){
@@ -617,7 +632,7 @@ export const audio = {
           music: music,
           score,
           inn: inn,
-          rain,
+          rain,veil,
           river: river,
           mode: 0,
           flow: 0,
@@ -754,6 +769,7 @@ export const audio = {
     var now = scene.context.currentTime;
     if(scene.exposure==null || Math.abs(exposure-scene.exposure)>.01){
       scene.exposure=exposure;
+      scene.veil?.frequency.setTargetAtTime(585+1265*exposure,now,.69);
       scene.rain.gain.setTargetAtTime(.007*exposure,now,.55);
     }
     if (scene.mode !== place || Math.abs((scene.west??1)-west)>.01 || (west===0&&scene.west!==0)) {

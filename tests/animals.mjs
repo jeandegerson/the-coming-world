@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {R,T} from "../tools/scene.mjs";
 import {populateAnimals,animals,updateAnimals,react} from "../animals.js";
 populateAnimals();
-assert.equal(animals.length,52);
+assert.equal(animals.length,56);
 for(const a of animals){
   const r=a.deer?.65:a.sheep?.63:a.dog?.43:.2;
   for(let i=0;i<=40;i++){

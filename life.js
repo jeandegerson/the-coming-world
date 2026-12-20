@@ -1,3 +1,4 @@
+import {visits} from "./visits.js";
 import {homes as alpine,errands} from "./alp.js";
 import {residents} from "./woodmap.js";
 import * as T from "./town.js";
@@ -136,6 +137,7 @@ export function populate(trips) {
       const road=[[-23,-14],[-12,-30],[-7,-37],[-12,-51],[-39,-50],[-73,-43],[-97,-24],[-104,1],[-130,-9],[-155,-6],[-180,-18],[-206,-26],[-231,-5]];
       worker.exchange=path(i===15?road:road.reverse());
     }
+    if(visits[i])worker.exchange=path(visits[i]);
     if(errands[i])worker.exchange=path(errands[i]);
     folk.push(worker);
     h.worker=worker;
@@ -205,7 +207,7 @@ export function routines(dt,now) {
     f.rightElbow.rotation.copyFrom(w.restElbow);
     for(const ankle of f.boots)ankle.rotation.x=0;
     w.asleep=asleep;
-    w.onSite=false;
+    w.onSite=false;w.sit=0;
     w.quiet=false;
     w.carrying=carrying && !w.kit.empty;
     w.kit.setEnabled(w.carrying);
@@ -241,6 +243,12 @@ export function routines(dt,now) {
       angle=travel(w,round,distance+dir*(elapsed-from)*speed)+(dir<0?Math.PI:0);
       if(!moving && !distance)
         angle=[Math.PI/2,Math.PI/2,Math.PI/2,0,Math.PI][i]??(i===17?-1.25:h.cell?0:i*2.4);
+      if(i===3 && round===w.exchange && !moving && distance===round.length){
+        const u=Math.min(1,(elapsed-from)*1.6,(stage.to-elapsed)*1.6);
+        w.sit=Math.max(0,u*u*(3-2*u));
+        root.position.z-=.75*w.sit;
+        angle=0;
+      }
       w.action=action;
       w.quiet=!moving && action!=="At work" && action!=="At prayer";
     }
@@ -317,6 +325,7 @@ export function routines(dt,now) {
         tilt=-Math.acos(Math.min(1,(hand-.13*lift)/(w.kit.name==="rake"?.86:.763)));
       }else T.bend(f,f.body.rotation.x,Math.abs(f.body.rotation.x)*.85);
     }
+    if(w.sit)T.PoseSeated(f,.49,w.sit);
     w.kit.rotation.x=tilt-f.rightArm.rotation.x-f.rightElbow.rotation.x-f.body.rotation.x;
   }
 }

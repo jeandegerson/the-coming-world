@@ -140,6 +140,11 @@ export function populateAnimals(){
     const coat={cow:tawny,goat:silver,marmot:umber,sheep:cream,fox:russet,boar:dark,dog:tawny,deer:russet,crow:ink,owl:umber,squirrel:russet,hare:umber}[kind];
     add(kind,animals.length>=41?u:-u,z,5,2,coat,({cow:1.57,marmot:.38,goat:.83,hare:.44,squirrel:.29,fox:.75,boar:1.14,owl:1.34})[kind]||.9,kind==="sheep"?11:6,24,floorHeight(animals.length>=41?u:-u,z)+6);
   }
+  // Append so the existing animal identifiers stay stable.
+  add("deer",-157,49,4,6,tawny,.95,11,26);
+  add("deer",92,284,4,3,russet,1.06,13,22);
+  add("crow",-56,-52,6,4,ink,.82,4,21,2.72,.13);
+  add("crow",44,19,-8,1,ink,.76,3,29,1.28,-.85);
   bake();
   for(const a of animals)a.root.setEnabled(false);
 }
@@ -250,7 +255,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     head.position.y=.046-dip*(a.deer?.207:a.sheep?.173:a.hen?.054:.124);
     a.skull.rotation.x=.11-head.rotation.x*.59+dip*.27+.056*Math.sin(t*4.7)*dip;
     head.rotation.y=.19*Math.sin(t*.86)+.12*Math.sin(t*1.7)+down*.92;
-    a.skull.rotation.y=.23*Math.tanh(3*Math.sin(t*(a.bird?2.8:.51)))*(1-down)*(1-dip);
+    a.skull.rotation.y=(dist<4&&!active&&!moving?.32*Math.sin(t*1.3):0)+.23*Math.tanh(3*Math.sin(t*(a.bird?2.8:.51)))*(1-down)*(1-dip);
     if(!a.deer&&dist<32&&now>=(a.callAt??0)){
       if(a.callAt&&down<.5)audio.animal(kind,dist,pan(root.position,dist));
       a.callAt=now+(a.callAt?22000:2700)+Math.random()*(a.callAt?48000:16000);

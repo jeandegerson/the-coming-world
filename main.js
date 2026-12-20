@@ -1,4 +1,5 @@
-import {streamX} from "./alp.js";
+import {channel} from "./village.js";
+
 import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
 import {pineStream} from "./marches.js";
 import {stream,inChapel} from "./longwood.js";
@@ -790,7 +791,7 @@ function view(dt) {
   camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
-  const flow=Math.max(x>64&&z>485&&z<766?.64*ease((14-Math.abs(x-streamX(z)))/12):0,x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
+  const flow=Math.max(x>85&&z>163&&z<766?(.23+.41*ease((z-443)/54))*ease((14-Math.abs(x-channel(z)))/12)*ease((z-163)/9)*ease((766-z)/17):0,x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);
   audio.surroundings(pos,dry,flow,acousticSources,
     boat.mine ? Math.abs(boat.drive)/3+Math.abs(boat.spin)*.6 : 0,Math.sin(world.now()*.0037));
   audio.VillageSoundscape(
@@ -799,7 +800,7 @@ function view(dt) {
       : inChapel(x,z)||T.inChurch(x,z)
         ? 2
         : 0,
-    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -240 && x> -1260?1-.33*ease(clearing(-x,z)/11):1,ease((x+420)/245)*(1-ease((z-226)/190)*ease((x-60)/30)),
+    flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -175 && x> -1300?1-.33*ease((-x-175)/67)*ease((x+1300)/55)*ease(clearing(-x,z)/11):1,ease((x+420)/245)*(1-ease((z-226)/190)*ease((x-60)/30)),
   );
   for (let [id, b] of bubbles) {
     let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;

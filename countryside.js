@@ -383,6 +383,15 @@ export function buildCountry({
       a = w / 2,
       b = d / 2;
     const finishBuilding=open?null:building([x,z,a,b]);
+    if(!open){
+      const px=x+a-.23;
+      box("Peg shelf",px,y+1.87,z,.26,.071,1.61,timber);
+      for(let j=0;j<5;j++){
+        const v=z-.58+.29*j;
+        if(x===58||x===56)box("Tool haft",px,y+1.55,v,.061,.68,.063,wood).rotation.x=.16;
+        else Oval("Store",null,V(px,y+2.04,v),V(.22,.27,.23),x===-32?straw:x===-119?stone:wood);
+      }
+    }
     box("Cottage floor", x, y - 0.09, z, w, 0.18, d, paving);
     for (const s of [-1, 1]) {
       box("Sill", x + s * a, y + 0.15, z, 0.26, 0.56, d + 0.19, stone, true);
@@ -455,7 +464,13 @@ export function buildCountry({
           timber,
           true,
         );
+        box("Lintel peg",x+s*.71,y+2.41,z-b-.17,.093,.09,.21,wood);
+        box("Gutter",x+s*(a+.37),y+2.76,z,.17,.13,d+.81,wood);
         for (const t of [-1, 1]) {
+          const v=z+t*d*.23;
+          box("Stone sill",x+s*(a+.16),y+1.035,v,.39,.11,1.16,stone);
+          box("Shutter",x+s*(a+.18),y+1.65,v+t*.72,.087,1.21,.47,timber);
+          box("Shutter hinge",x+s*(a+.239),y+1.27,v+t*.72,.041,.05,.43,iron);
           box(
             "Cottage window",
             x + s * (a + 0.11),

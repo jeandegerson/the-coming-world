@@ -1,3 +1,4 @@
+import {visits} from "../visits.js";
 import assert from "node:assert/strict";
 import {R,T,L} from "../tools/scene.mjs";
 import {trips} from "../routes.js";
@@ -11,7 +12,8 @@ const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
 const hits=({x,y,z})=>walls.find(b=>Math.abs(x-b.p.x)<b.h.x+.255 &&
  Math.abs(z-b.p.z)<b.h.z+.255 && b.p.y+b.h.y>y+.24 && b.p.y-b.h.y<y+1.67);
 for(const [id,paths] of Object.entries(trips)){
- for(const points of paths)for(let i=1;i<points.length;i++){
+ if(visits[id])assert.deepEqual(visits[id][0],paths[2][0]);
+ for(const points of visits[id]?[...paths,visits[id]]:paths)for(let i=1;i<points.length;i++){
   const [a,b]=points[i-1],[c,d]=points[i],n=Math.ceil(Math.hypot(c-a,d-b)*12);
   let h=T.floorHeight(a,b);
   for(let j=0;j<=n;j++){

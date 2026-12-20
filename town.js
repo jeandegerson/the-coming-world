@@ -1,3 +1,4 @@
+import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground} from "./woodmap.js";
 import {walkHeight} from "./alp.js";
@@ -218,6 +219,7 @@ export function town() {
 
   buildWood({stone,paving,plaster,timber,roof,iron,amber,grain,sage,spruce,linen,leather,madder,RegisterSeat,sheet,door,fireplace,logFire,Taper});
   buildMarches({sheet,earth,timber,stone,iron,amber,RegisterSeat,grain,linen,madder,plaster,paving,leather,door,fireplace,Taper,SaleObject,bells});
+  commons({timber,stone,linen,iron,madder,sage,grain,leather,spruce,paving,roof,earth,sheet,terrain,RegisterSeat,RiverCenter,riverWidth,waterLevel});
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
   SpawnResident(-1.1, 0.78, [77, 74, 50, 255]);
@@ -408,7 +410,10 @@ function Room(x, z, side, kind) {
     );
   for (let j = 0; j < 3; j++)
     Piece("Joist", x, 2.15, z - .75 + j * 1.5, 4.5, 0.15, 0.16, timber);
-  Piece("Rug", x, 0.012, z - 0.46, 1.97, 0.018, 1.28, madder);
+  const weave=kind===null?[sage,leather,madder,linen,spruce,grain][homes.length%6]:madder;
+  Piece("Rug", x, 0.012, z - 0.46, 1.97, 0.018, 1.28, weave);
+  if(kind===null && homes.length%3!==1)
+    for(const i of [-1,0,1])Piece("Kilim",x+.5*i,.024,z-.46,.32,.004,.32,weave===linen?leather:linen).rotation.y=Math.PI/4;
   for (let s = -1; s <= 1; s += 2)
     Piece(
       "Woven border",
@@ -447,10 +452,21 @@ function Room(x, z, side, kind) {
     for(const dz of [-.88,-.79,.56]) Piece("Quilt binding",bx,.67,bz+dz,1.12,.018,.033,linen);
     Piece("Pillow",bx,.66,bz+.84,.87,.17,.44,linen);
     Piece("Headboard",bx,.48,bz+1.17,1.14,.97,.09,timber);
-    const tx=x-side*.19;
+    const tx=x-side*(id%3===0?.29:id%3===1?.04:.17);
+    if([0,2,3,4,8].includes(id)){
+      for(let k=0;k<3;k++)Oval("Provision",null,V(tx-.27+k*.14,.833,z+1.91),V(.13,id===0?.26:.15,.143),[leather,linen,grain,madder,sage][id%5]);
+    }else if([1,6,10,13].includes(id)){
+      Piece("Open binding",tx,.773,z+1.87,.53,.04,.37,leather);
+      for(const j of [-1,1])Piece("Page",tx+j*.121,.806,z+1.86,.23,.025,.32,linen).rotation.z=j*.064;
+    }
+    if(id%3===1){
+      Piece("Tester",bx,1.93,bz,1.23,.093,2.42,timber);
+      for(const j of [-1,1])Piece("Tester post",bx+side*.514,1.16,bz+j*1.03,.068,1.52,.068,timber);
+      Piece("Hanging wool",bx+side*.574,1.28,bz+.86,.042,1.31,.56,cloth);
+    }
     Table(tx,z+1.88,.99,.91,.75);
     Taper(tx,.75,z+2.16,.25);
-    Oval("Dish",null,V(tx,.79,z+1.72),V(.29,.069,.29),id%2?iron:leather);
+    if(![1,6,10,13].includes(id))Oval("Dish",null,V(tx,.79,z+1.72),V(.29,.069,.29),id%2?iron:leather);
     Piece("Dresser",x-side*1.73,2.67,z+1.89,.65,.94,1.11,timber,true);
     for(let i=0;i<2+id%3;i++) Piece("Folded linen",x-side*1.73,3.19+.098*i,z+1.93,.47,.09,.66,i%2?cloth:linen);
     Piece("Hanging",x+.15,1.35,z+2.58,.93,1.07,.045,cloth);
@@ -1356,6 +1372,10 @@ export const crossings = [
 ];
 export const tarnRadius=(x,z)=>Math.hypot((x-113)/22,(z-149)/16);
 function deckAt(x, z) {
+  if(z< -137 || z>287)for(const v of landings)if(Math.abs(z-v)<=1.07){
+    const s=Math.sin(v-8)>0?1:-1;
+    if(Math.abs(x-RiverCenter(v)-s*(riverWidth(v)+.96))<=1.45)return waterLevel(v)+.573;
+  }
   if(Math.abs(z+110)<=1.1 && Math.abs(x-36.25)>=5.55 && Math.abs(x-36.25)<=11.6)return 0;
   if(Math.abs(x-113)<1.09 && z>=131 && z<=139.14)return .09;
   for (const b of crossings) {
@@ -1796,6 +1816,7 @@ function House(x, z, side, variant) {
   let face = x + side * (width / 2 + 0.077);
   const shop = (variant===0 && side===1) || (variant===2 && side===-1) || (variant===7 && x>12);
   Room(x,z,side,shop ? variant : null);
+  frontage(x,z,side,height,variant,{timber,stone,linen,iron,madder,sage,grain,leather});
   lofts.push({x,z,side});
   for(const sign of [-1,1]){
     Piece("Upper plaster",x+sign*2.32,(height+2.2)/2,z,.19,height-2.2,5.82,plaster,true);
