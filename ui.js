@@ -133,7 +133,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, activity.gallop, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -162,6 +162,10 @@ export function draw() {
     return;
   }
   if (s.mount) {
+    button(bar,activity.gallop?"Trot":"Gallop",()=>{
+      activity.gallop=!activity.gallop;
+      draw();
+    });
     button(bar,"Dismount",()=> {
       if (activity.landing()) act("dismount");
       else note("Find open ground to dismount");
@@ -306,6 +310,7 @@ export function speech(id, text, distance=0) {
   line.textContent = (id===world.state.id?"You · ":"")+text;
   $("lines").append(line);
   if ($("lines").children.length > 3) $("lines").firstChild.remove();
+  $("lines").scrollTop=$("lines").scrollHeight;
   el.className = "bubble";
   el.textContent = text;
   el.hidden = true;

@@ -94,7 +94,7 @@ function horse(name,coat,ink,cloth,z) {
   const line=Joint(root,"Lead",V());
   Block("Leather lead",V(),V(.019,1,.019),T.leather,false,line);
   line.setEnabled(false);
-  return {line,root,name,body,head,reins,tail,neck,legs,phase:0,pace:0};
+  return {line,root,name,body,head,reins,tail,neck,legs,phase:0,pace:0,fast:0};
 }
 export function nearby(test) {
   for (const root of [fisherman.root,...horses.map(h=>h.root)])
@@ -142,7 +142,9 @@ export function ride(state,peers,local,dt,now) {
       const p=rider.root.position;
       const speed=Math.hypot(p.x-r.position.x,p.z-r.position.z)/dt;
       h.pace+=(Math.min(speed/3,1)-h.pace)*Math.min(1,dt*12);
-      h.phase+=Math.min(1,speed*dt*2.68);
+      const fast=Math.min(1,Math.max(0,(speed-5.35)/3.1));
+      h.fast+=(fast-h.fast)*Math.min(1,dt*7);
+      h.phase+=Math.min(1,speed*dt*(2.68-1.32*h.fast));
       r.position=p.clone();
       r.rotation.y=rider.root.rotation.y;
     } else {
@@ -152,17 +154,36 @@ export function ride(state,peers,local,dt,now) {
         r.rotation.y=m.yaw;
       }
     }
-    const bob=-.043*Math.sin(h.phase)**2*h.pace;
+    if(!rider)h.fast=0;
+    const g=h.fast*h.pace, cycle=h.phase/(2*Math.PI)%1;
+    // Hind pair, fore pair, then suspension. Phase zero is first hind contact.
+    const lift=Math.cos(h.phase-5.55);
+    const bob=-.043*Math.sin(h.phase)**2*h.pace*(1-g)+g*(.071*lift-.065);
+    h.body.rotation.x=.061*g*Math.sin(h.phase-1.42);
+    h.body.position.z=-1.12*h.body.rotation.x;
     h.body.position.y=bob;
     h.neck.rotation.x=.07*Math.sin(t*1.47)+.06*Math.sin(h.phase*2)*h.pace;
     h.tail.rotation.z=.14*Math.sin(t*2.1)+.08*Math.sin(t*4);
-    h.tail.rotation.x=.3*h.pace;
+    h.neck.rotation.x+=g*(.19-.105*Math.sin(h.phase));
+    h.head.rotation.x=-.68-g*.09*Math.cos(h.phase);
+    h.tail.rotation.x=.3*h.pace+g*(.31+.09*Math.sin(h.phase));
     for(const {thigh,shin,end,side} of h.legs) {
       // Diagonal pairs trot together. Fold the carpus and hock in opposite directions.
       const phase=h.phase+(side===end?0:Math.PI);
       const flex=end*.89*Math.max(0,Math.cos(phase))*h.pace;
       thigh.rotation.x=-.49*Math.sin(phase)*h.pace-flex*.5;
       shin.rotation.x=flex;
+      if(g>0){
+        const foot=(cycle+1-(end<0?0:.395)-(side>0?.145:0))%1;
+        const stance=.245;
+        // Sweep back at ground speed and fold on the return stroke.
+        const u=Math.max(0,(foot-stance)/(1-stance));
+        const swing=foot<stance?1-2*foot/stance:-Math.cos(Math.PI*u);
+        const fold=end*(end>0?1.46:1.21)*Math.sin(Math.PI*u)**2;
+        const reach=-.535*swing-.5*fold-h.body.rotation.x;
+        thigh.rotation.x+=(reach-thigh.rotation.x)*g;
+        shin.rotation.x+=(fold-flex)*g;
+      }
     }
     h.reins.setEnabled(!!rider);
     if(!rider) continue;
@@ -173,6 +194,11 @@ export function ride(state,peers,local,dt,now) {
     rider.rightKnee.rotation=rot(51,0,-53);
     rider.leftArm.rotation=rot(-40,0,-8);
     rider.rightArm.rotation=rot(-40,0,8);
+    rider.body.rotation.x+=g*(.39+.06*Math.sin(h.phase));
+    rider.body.position.y+=g*(.074-.038*lift);
+    rider.body.position.z-=.08*g;
+    rider.leftArm.rotation.x-=.44*g;
+    rider.rightArm.rotation.x-=.44*g;
     rider.riding=true;
     rider.leftElbow.rotation=rot(-44,0,0);
     rider.rightElbow.rotation=rot(-44,0,0);

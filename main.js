@@ -156,6 +156,7 @@ const pose = () => ({
   seat: seat?.height || 0,
 });
 const drops = new Map();
+let acceleration=0;
 let mounted=null, landing=null, reeling=false;
 let sleeping=null;
 let listenAfter=0;
@@ -225,6 +226,7 @@ function inventory(s) {
   }
   const lostMount=mounted && !s.mount && !landing;
   activity.leading=s.leading;
+  if(!s.mount){activity.gallop=false;acceleration=0;}
   mounted=s.mount;
   if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
@@ -682,8 +684,10 @@ function walk(dt) {
     f.casting=false;
     return;
   }
+  const gaitTarget=mounted && activity.gallop && Math.hypot(x,z)>.09?1:0;
+  acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 5.15 : 2.25) * dt) / Math.max(1, len),
+    step = ((mounted ? 5.15+4.05*acceleration : 2.25) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -713,17 +717,20 @@ function walk(dt) {
       keys.moving = true;
       const dx=(x*c+z*s)*step, dz=(z*c-x*s)*step;
       // Same camera-relative walking and axis sliding everywhere.
-      let p=pos.add(V(dx,0,0));
-      if(free(p,true))pos=p;
-      p=pos.add(V(0,0,dz));
-      if(free(p,true))pos=p;
+      const steps=mounted?Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16)):1;
+      for(let i=0;i<steps;i++){
+        let p=pos.add(V(dx/steps,0,0));
+        if(free(p,true))pos=p;
+        p=pos.add(V(0,0,dz/steps));
+        if(free(p,true))pos=p;
+      }
       facing=turn(facing,Math.atan2(dx,dz),dt*13);
       updateTower();
     }
     if (len <= 0.09) keys.moving = false;
     let delta = B.Vector3.Distance(pos, before);
     dist += delta;
-    const stepLength=mounted?.78:Math.PI*2.25/9.5;
+    const stepLength=mounted?.78+acceleration*.36:Math.PI*2.25/9.5;
     if (dist > stepLength) {
       dist -= stepLength;
       let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(

@@ -121,10 +121,11 @@ input::placeholder {
   color: #eedec3bd;
 }
 #lines {
-  position: absolute;
-  bottom: calc(100% + 65px);
+  position: fixed;
+  top: var(--top);
+  left: var(--left);
   font-size: 14px;
-  width: 100%;
+  width: min(340px,56vw);
   text-shadow: 0 1px 3px black;
   overflow-wrap: anywhere;
   line-height: 1.4;
@@ -216,9 +217,7 @@ svg {
   overflow-y: auto;
   touch-action: pan-y;
 }
-#hud:has(#actions:not(:empty)) #lines {
-  display: none;
-}
+
 #note {
   text-align: center;
   left: 50%;
@@ -270,8 +269,7 @@ body:has(#hud:not([hidden])) #update {
   overscroll-behavior: contain;
   align-content: start;
 }
-#hud:has(#items:not([hidden])) #actions,
-#hud:has(#items:not([hidden])) #lines {
+#hud:has(#items:not([hidden])) #actions {
   display: none;
 }
 #hud:has(input:focus) #actions {

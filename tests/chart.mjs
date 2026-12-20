@@ -30,3 +30,16 @@ for(const wide of [false,true]){
   assert(survey(wide,-6,5).every(a=>a>54&&a<746));
 }
 console.log("Map sheets, unfolding and release passed");
+const O=await import("../outdoors.js");
+O.stable();
+const horse=O.horses[0];
+for(let i=0;i<220;i++){
+  f.root.position.z+=i<150?.184:0;
+  O.ride({mount:horse.name},new Map(),f,.02,i*20);
+  if(i===130){
+    assert(horse.fast>.98 && f.body.rotation.x>.25);
+    assert(new Set(horse.legs.map(l=>l.thigh.rotation.x)).size===4);
+  }
+}
+assert(horse.fast<.01);
+console.log("Four separate footfalls, rider lean and halt passed");
