@@ -290,21 +290,22 @@ function door(id,x,y,z,side,home=null){
   doors.push({id,home,x,y,z,side,width,hinge,reverse,open:0});
 }
 export function updateDoors(dt,state,homes,player,peers){
+  const visitors=peers.size?Array.from(peers.values(),a=>a.f?.root.position):[];
   for(const d of doors){
     const {x,y,z,side,home,id,hinge}=d;
-    const near=(p,r)=>p && Math.abs(p.y-y)<1.75 && Math.hypot(x-p.x,z-p.z)<r;
+    const near=(p,r)=>p && Math.abs(p.y-y)<1.75 && (x-p.x)**2+(z-p.z)**2<r*r;
     const w=home==null?null:homes[home]?.worker;
     const crossing=id && people.some(a=>near(a.position,1.05));
     let open=id?!!state.doors?.[id]:!w || near(w.f.root.position,1.85);
     const inFrame=p=>p && Math.abs(p.y-y)<1.7 && Math.abs(p.x-x)<(side?.32:1) && Math.abs(p.z-z)<(side?1:.32);
-    if(crossing || (d.open>.8 && (inFrame(player) || [...peers.values()].some(a=>inFrame(a.f?.root.position)))))open=true;
+    if(crossing || (d.open>.8 && (inFrame(player) || visitors.some(inFrame))))open=true;
     // An occupied threshold stays clear until visitors can leave safely.
     if(w && !id){
       const h=homes[home];
       const inside=p=>p && (h.w?Math.abs(p.x-h.x)<h.w/2 && Math.abs(p.z-h.z)<h.d/2:h.cell
         ? p.x>=-34.4 && p.x<x && Math.abs(p.z-z)<1.93
         : Math.abs(p.x-h.x)<(side?2.23:2.6) && Math.abs(p.z-h.z)<(side?2.9:h.z-z-.01));
-      if(inside(player)||[...peers.values()].some(a=>inside(a.f?.root.position)))open=true;
+      if(inside(player)||visitors.some(inside))open=true;
     }
     d.open=approach(d.open,+open,dt*3.6);
     hinge.rotation.y=(d.reverse?1:-1)*(side?1+side*d.open:d.open)*Math.PI/2;
@@ -2391,15 +2392,15 @@ export function bend(f,pitch,knee){
   f.leftKnee.rotation.x=f.rightKnee.rotation.x=knee;
   for(const ankle of f.boots)ankle.rotation.x=-half;
 }
-export function Animate(f, amount, reverse=false) {
+export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
   for(const ankle of f.boots)ankle.rotation.x=0;
   if(f.stroking){
     f.leftArm.rotationQuaternion=f.leftElbow.rotationQuaternion=null;
     f.leftElbow.rotation=rot(-16,0,0);
     f.stroking=false;
   }
-  f.stride = approach(f.stride, amount, Time.deltaTime * 4.7);
-  f.phase += Time.deltaTime * (9.5 * f.stride) * (reverse?-1:1);
+  f.stride = approach(f.stride, amount, elapsed * 4.7);
+  f.phase += elapsed * (9.5 * f.stride) * (reverse?-1:1);
   let a = Math.sin(f.phase) * f.stride,
     b = Math.sin(f.phase * 2) * f.stride;
   let swing = Math.cos(f.phase) * f.stride;

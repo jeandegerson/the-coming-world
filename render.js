@@ -139,17 +139,13 @@ export function Beam(name, a, b, t, m) {
     new Q(),
   ).toEulerAngles();
 }
+const pyramidShape=D.CreateCylinder({diameterTop:0,diameterBottom:Math.SQRT2,height:1,tessellation:4});
 export function Pyramid(name, x, y, z, w, h, m) {
   let o = geometry(
-    D.CreateCylinder({
-      diameterTop: 0,
-      diameterBottom: w * Math.SQRT2,
-      height: h,
-      tessellation: 4,
-    }),
+    pyramidShape,
     name,
     V(x, y + h / 2, z),
-    one,
+    V(w,h,w),
     m,
   );
   o.rotation.y = Math.PI / 4;
@@ -463,7 +459,8 @@ function reveal(pos,eye,height,dt){
     dirty.add(b);
   }
   for(const b of dirty){
-    b.mesh.material=b.count?solidPass:mat;
+    const target=b.count?solidPass:mat;
+    if(b.mesh.material!==target)b.mesh.material=target;
     b.ghost.setEnabled(b.count>0 && b.mesh.isEnabled());
     b.mesh.updateVerticesData("uv3",b.mask);
   }
@@ -569,8 +566,10 @@ export function bake(tile=false) {
     }
     if (!g.parent) {
       mesh.freezeWorldMatrix();
-      if (typeof key === "string" && !key.endsWith("far"))
-        mesh.addLODLevel(key.endsWith("detail") ? 32 : 93, null);
+      const limit=typeof key==="string"&&!key.endsWith("far")?(key.endsWith("detail")?32:93):0;
+      if(limit)mesh.addLODLevel(limit,null);
+      // Harvestable trees can change bounds during a fall.
+      if(!g.parts.some(p=>p.tree))fixed.set(mesh,limit);
     }
   }
   if(lamps.length!==before){
@@ -593,6 +592,57 @@ export function bake(tile=false) {
   pending = [];
   return ()=>built.forEach(m=>m.dispose());
 }
+// Babylon still handles per-mesh frustum and LOD checks. Reject whole groups
+// of fixed geometry before walking their meshes or evaluating character rigs.
+const fixed=new WeakMap();
+export function partition(s){
+  const cells=new Map(),rigs=new Map(),loose=[],result={data:[],length:0};
+  let count=-1;
+  s.onMeshRemovedObservable.add(()=>{count=-1});
+  function rebuild(){
+    cells.clear();rigs.clear();loose.length=0;
+    count=s.meshes.length;
+    for(const m of s.meshes){
+      const limit=fixed.get(m);
+      if(limit!==undefined&&!m.parent&&m.isWorldMatrixFrozen){
+        const box=m.getBoundingInfo().boundingBox,c=box.centerWorld;
+        const key=Math.floor(c.x/32)*65536+Math.floor(c.z/32);
+        let cell=cells.get(key);
+        if(!cell)cells.set(key,cell={lo:box.minimumWorld.clone(),hi:box.maximumWorld.clone(),list:[]});
+        cell.lo.minimizeInPlace(box.minimumWorld);cell.hi.maximizeInPlace(box.maximumWorld);
+        cell.list.push({m,c,limit});
+      }else{
+        let root=m;
+        while(root.parent)root=root.parent;
+        if(!root.renderRange){loose.push(m);continue}
+        if(!rigs.has(root))rigs.set(root,[]);
+        rigs.get(root).push(m);
+      }
+    }
+  }
+  s.getActiveMeshCandidates=()=>{
+    const eye=s.activeCamera?.position,planes=s.frustumPlanes;
+    if(!eye||!planes?.length)return {data:s.meshes,length:s.meshes.length};
+    if(count!==s.meshes.length)rebuild();
+    const list=result.data;
+    list.length=0;
+    for(const m of loose)list.push(m);
+    for(const [root,parts] of rigs){
+      if(!root.isEnabled()||Vec.DistanceSquared(eye,root.position)>root.renderRange**2)continue;
+      for(const m of parts)list.push(m);
+    }
+    cells:for(const {lo,hi,list:parts} of cells.values()){
+      for(const plane of planes){
+        const {x,y,z}=plane.normal;
+        if(x*(x>0?hi.x:lo.x)+y*(y>0?hi.y:lo.y)+z*(z>0?hi.z:lo.z)+plane.d<-.5)continue cells;
+      }
+      for(const {m,c,limit} of parts)if(!limit||Vec.DistanceSquared(eye,c)<=limit*limit)list.push(m);
+    }
+    result.length=list.length;
+    return result;
+  };
+  return result;
+}
 export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
@@ -608,7 +658,7 @@ export function renderer(s) {
       attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
-      uniforms: ["world", "worldViewProjection", "eye", "walker", "clock"],
+      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock"],
       samplers: ["grain","lightMap","westMap"],
     },
   );
@@ -629,8 +679,16 @@ export function renderer(s) {
   dusk.disableDepthWrite=true;
   sky.material=dusk;
   const rain=drizzle(scene);
+  const lastPos=V(),lastEye=V();
+  let previousHeight=-1,idle=0;
   return (time, pos,height=1.05,dt=.033) =>{
-    reveal(pos,scene.activeCamera.position,height,dt);
+    const eye=scene.activeCamera.position;
+    idle+=dt;
+    if(idle>=.08||height!==previousHeight||fading.size||blockedTime>0&&!obscured||
+        Vec.DistanceSquared(lastPos,pos)>.0001||Vec.DistanceSquared(lastEye,eye)>.0001){
+      reveal(pos,eye,height,idle);
+      lastPos.copyFrom(pos);lastEye.copyFrom(eye);previousHeight=height;idle=0;
+    }
     rain(time,pos,scene.activeCamera.position);
 
     for(const material of materials)material
@@ -643,11 +701,22 @@ export function renderer(s) {
 const vertex = `precision highp float;
 attribute vec3 position,normal;attribute vec2 uv,uv2;attribute vec4 color;
 uniform mat4 world,worldViewProjection;
+#ifdef INSTANCES
+attribute vec4 world0,world1,world2,world3;
+uniform mat4 viewProjection;
+#endif
 varying vec4 tint,coords;varying vec3 P,N;
 #ifdef SCENERY
 attribute vec2 uv3;
 #endif
-void main(){P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;coords=vec4(uv,uv2);tint=color;gl_Position=worldViewProjection*vec4(position,1.);
+void main(){
+#ifdef INSTANCES
+ mat4 model=mat4(world0,world1,world2,world3);
+ P=(model*vec4(position,1.)).xyz;N=mat3(model)*normal;gl_Position=viewProjection*vec4(P,1.);
+#else
+ P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;gl_Position=worldViewProjection*vec4(position,1.);
+#endif
+ coords=vec4(uv,uv2);tint=color;
 #ifdef SCENERY
 #ifdef VEIL
  if(uv3.x==0. || uv3.x<=-1.)gl_Position=vec4(2.,2.,2.,1.);
@@ -793,9 +862,50 @@ function registerTree(t,mesh){
   });
   if(cuts[t.id])falling.add(t);
 }
+// A distant tile uses one shared low-detail pine model and a transform per
+// tree. Nearby tiles retain individual crowns, tree fading and felling.
+const distantCuts=new Map();
+export function distantPines(trees,wood,needles){
+  if(!scene.getEngine().getCaps().instancedArrays)return null;
+  const live=trees.filter(([x,,z])=>!cuts[treeKey({x,z})]);
+  if(!live.length)return ()=>{};
+  const mesh=new B.Mesh("Distant pine stand",scene);
+  const data=new D();
+  data.positions=[];data.indices=[];data.normals=[];data.uvs=[];data.uvs2=[];data.colors=[];
+  function tier(shape,w,h,y,m){
+    const base=data.positions.length/3;
+    for(const i of shape.indices)data.indices.push(i+base);
+    for(let i=0;i<shape.positions.length;i+=3){
+      data.positions.push(w*shape.positions[i],y+h*shape.positions[i+1],w*shape.positions[i+2]);
+      data.normals.push(shape.normals[i],shape.normals[i+1],shape.normals[i+2]);
+      data.colors.push(...m.color,0);data.uvs.push(0,0);data.uvs2.push(0,m.layer);
+    }
+  }
+  tier(cube,.037,.55,.19,wood);
+  tier(pyramidShape,.44,.57,.455,needles);
+  tier(pyramidShape,.31,.54,.72,needles);
+  data.applyToMesh(mesh);
+  const transforms=new Float32Array(live.length*16);
+  const keys=[];
+  live.forEach(([x,y,z,h],i)=>{
+    const key=treeKey({x,z});
+    keys.push(key);
+    B.Matrix.Compose(V(h,h,h),Q.RotationYawPitchRoll(x,0,0),V(x,y,z)).copyToArray(transforms,16*i);
+    distantCuts.set(key,()=>{
+      transforms.fill(0,16*i,16*i+16);
+      transforms[16*i+15]=1;
+      mesh.thinInstanceBufferUpdated("matrix");
+    });
+  });
+  mesh.material=mat;mesh.isPickable=false;
+  mesh.thinInstanceSetBuffer("matrix",transforms,16,false);
+  mesh.freezeWorldMatrix();
+  return ()=>{for(const key of keys)distantCuts.delete(key);mesh.dispose()};
+}
 export function syncForest(state,floor,onCut){
   groundAt=floor;
   for(const key in state)if(!cuts[key]){
+    distantCuts.get(key)?.();
     if(standing.has(key))falling.add(standing.get(key));
     onCut?.(key,state[key][0]);
   }

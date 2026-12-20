@@ -12,7 +12,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { partition,treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, sweep, bladeDuration, chopBeat, workForge,
@@ -32,9 +32,10 @@ if (!window.BABYLON?.Engine.isSupported()) {
   $("enter").hidden = true;
   throw new Error("WebGL unavailable");
 }
+const touchDisplay = matchMedia("(pointer: coarse)").matches;
 const B = BABYLON,
   canvas = $("view"),
-  engine = new B.Engine(canvas, true, {
+  engine = new B.Engine(canvas, !touchDisplay, {
     stencil: false,
     preserveDrawingBuffer: false,
   }),
@@ -49,7 +50,7 @@ const camera = new B.FreeCamera("Walk", V(), scene),
 camera.minZ = 0.065;
 camera.maxZ = 170;
 camera.inputs.clear();
-const touchDisplay = matchMedia("(pointer: coarse)").matches;
+partition(scene);
 if (touchDisplay) engine.maxFPS = 60;
 const pixelLimit = () => Math.min(
   devicePixelRatio,
@@ -1204,24 +1205,33 @@ window.addEventListener("item-animation-error", () =>
 );
 // Lower only the 3D buffer under sustained load. Keep the interface sharp.
 const mobile = touchDisplay;
-let frameTime = 0,
-  count = 0;
-function tune() {
-  const ms = engine.getDeltaTime();
-  if (!mobile || document.hidden || ms <= 0 || ms > 250) return;
-  frameTime += ms;
-  if (++count < 100) return;
-  const average = frameTime / count;
-  frameTime = count = 0;
-  const next =
-    average > 36
-      ? Math.max(Math.min(1, ceiling), resolution - 0.15)
-      : average < 21
-        ? Math.min(ceiling, resolution + 0.1)
-        : resolution;
-  if (Math.abs(next - resolution) > 0.01) {
-    resolution = next;
-    resize();
+// Measure delivered frames, without changing the render-loop target.
+const meter=new URLSearchParams(location.search).get("fps")==="1"?document.createElement("output"):null;
+if(meter){
+  meter.style.cssText="position:fixed;bottom:calc(34px + env(safe-area-inset-bottom));right:12px;background:#16120ddd;color:#ffe7bd;padding:4px 7px;font:12px monospace;pointer-events:none;z-index:10";
+  document.body.append(meter);
+}
+let frameTime=0,count=0,stableSamples=0,lastResize=0;
+function tune(){
+  if(!mobile&&!meter)return;
+  const ms=engine.getDeltaTime();
+  if(document.hidden||ms<=0||ms>250){frameTime=count=stableSamples=0;return}
+  frameTime+=ms;
+  count++;
+  if(frameTime<1000)return;
+  const average=frameTime/count,now=performance.now();
+  frameTime=count=0;
+  if(meter)meter.textContent=Math.round(1000/average)+" FPS · "+engine.getRenderWidth()+"×"+engine.getRenderHeight()+" · "+scene.getActiveMeshes().length+" meshes";
+  if(!mobile)return;
+  stableSamples=average<18?stableSamples+1:0;
+  // Step down sooner under load. Require sustained headroom before raising
+  // resolution, so a brief quiet view does not undo a thermal saving.
+  const floor=Math.min(ceiling,.93);
+  const next=average>22&&now-lastResize>1800
+    ?Math.max(floor,resolution-(average>32?.15:.08))
+    :stableSamples>=10&&now-lastResize>12000?Math.min(ceiling,resolution+.055):resolution;
+  if(Math.abs(next-resolution)>.01){
+    resolution=next;lastResize=now;stableSamples=0;resize();
   }
 }
 let failures = 0,
@@ -1250,7 +1260,7 @@ function playFrame() {
 function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
-  actors(dt, now);
+  actors(dt, now,pos);
   workForge(smith,now,pos);
   swordFrame(now);
   train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);

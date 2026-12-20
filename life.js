@@ -130,6 +130,7 @@ export function populate(trips) {
       f=T.CreateFigure(job,Surface(job,dyes[(j-8)%dyes.length],2),41+j);
       T.people.push(f.root);
     }
+    f.root.renderRange=104;
     h.owner={name,job,item,keepsake};
     const routes=(h.paths||trips[i]).map(path);
     const worker={f,h,i,name,job,kit:implement(f,item),routes};
@@ -214,9 +215,17 @@ function visit(w,n,budget,speed,round){
   }
   return {n,stages};
 }
-export function routines(dt,now) {
+export function routines(dt,now,viewer) {
   const clock=now/1000;
   for (const w of folk) {
+    // Route position comes from the shared clock, so skipping distant
+    // poses never changes where a villager is when approached.
+    const q=w.f.root.position;
+    const d2=viewer?(q.x-viewer.x)**2+(q.z-viewer.z)**2:0;
+    w.skip=!!(w.updated&&now>=w.updated&&now-w.updated<(d2>10404?450:d2>2025?100:d2>625?50:0));
+    if(w.skip)continue;
+    w.elapsed=w.updated&&now>w.updated?Math.min(.45,(now-w.updated)/1000):dt;
+    w.updated=now;
     const {i,f,h,routes:[room,commute,local]}=w;
     const {t,n,length,rest,asleep,carrying}=rhythm(i,now), speed=1.17+(i%4)*.058;
     const round=w.exchange && draw(i,n,8)%3===0?w.exchange:local;
@@ -228,7 +237,7 @@ export function routines(dt,now) {
     w.onSite=false;w.sit=0;
     w.quiet=false;
     w.carrying=carrying && !w.kit.empty;
-    w.kit.setEnabled(w.carrying);
+    if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
     if(w.asleep){
       w.action="Sleeping";
       lieDown(f,h,clock+i);
@@ -275,7 +284,7 @@ export function routines(dt,now) {
   }
   // Resolve glances only after everyone has arrived at their shared position.
   for(const w of folk){
-    if(w.asleep) continue;
+    if(w.asleep||w.skip) continue;
     const {f,i,moving}=w,root=f.root;
     let angle=w.angle;
     if(w.quiet){
@@ -291,8 +300,8 @@ export function routines(dt,now) {
       }
     }
     const delta=angle-root.rotation.y;
-    root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*9);
-    T.Animate(f,moving?.87:0);
+    root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,w.elapsed*9);
+    T.Animate(f,moving?.87:0,false,w.elapsed);
     const beat=Math.sin(clock*(1.2+i%4*.56)+i);
     if(w.quiet || (!moving && !w.onSite)){
       f.head.rotation.y=.32*Math.sin(clock*.23+i);

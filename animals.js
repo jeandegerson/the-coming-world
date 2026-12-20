@@ -147,7 +147,7 @@ export function populateAnimals(){
   add("crow",44,19,-8,1,ink,.76,3,29,1.28,-.85);
   routes();
   bake();
-  for(const a of animals)a.root.setEnabled(false);
+  for(const a of animals){a.root.renderRange=95;a.root.setEnabled(false)}
 }
 export function react(id,event,now){
   const a=animals[id];
@@ -266,8 +266,8 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,
     const wingbeat=a.crow?fly(a,now,floor,pos,request,peers):0;
     const far=a.crow?Math.hypot(root.position.x-pos.x,root.position.z-pos.z):Math.hypot(x+dx/2-pos.x,z+dz/2-pos.z);
     if(far>74){if(root.isEnabled())root.setEnabled(false);continue;}
-    if(far>28&&now<a.next)continue;
-    a.next=now+155;
+    if(far>19&&now<a.next&&root.isEnabled())continue;
+    a.next=now+(far>45?180:far>28?105:58);
     // Pause for contact, then gradually rejoin the shared route.
     a.delay=a.resume ? (now<=a.resume?now-a.pauseAt:(a.resume-a.pauseAt)*(1-ease((now-a.resume)/14000))):0;
     const t=(now-a.delay)/1000+id*19.731,half=walk+rest,phase=t%(2*half),back=phase>=half;
@@ -291,7 +291,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,
     if(a.crow)angle=a.direction??0;
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(root.isEnabled()?Math.min(1,dt*11):1);
-    root.setEnabled(true);
+    if(!root.isEnabled())root.setEnabled(true);
     const elapsed=Math.min(.24,Math.max(.001,(now-(a.tick??now-16))/1000));
     a.tick=now;
     const blend=1-Math.exp(-elapsed*9);

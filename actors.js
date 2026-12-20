@@ -152,12 +152,12 @@ export function recover(f,now){
 }
 
 export const chopBeat=1160;
-export function actors(dt, now) {
+export function actors(dt, now,viewer) {
   let t = now / 1000;
   T.Time.time = t;
   T.Time.deltaTime = dt;
   T.millWheel.rotation.x = ((t % 18) * Math.PI) / 9;
-  routines(dt,now);
+  routines(dt,now,viewer);
   // Let the camera frustum and depth buffer determine visibility.
   for (let [id, peer] of world.peers) {
     if (performance.now() - peer.last > 6500) {

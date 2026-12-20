@@ -1,4 +1,4 @@
-import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake} from "./render.js";
+import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake,distantPines} from "./render.js";
 import {marchHeight as H,westTrack,descent,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
 export {marchHeight,trailX} from "./alp.js";
 const {sin,cos,hypot,abs,min,max}=Math;
@@ -9,27 +9,38 @@ const B=(name,x,y,z,w,h,d,m,solid=false)=>Block(name,V(x,y,z),V(w,h,d),m,solid);
 const ball=(x,y,z,w,h,d,m)=>Oval("Detail",null,V(x,y,z),V(w,h,d),m);
 const groups=new Map(),active=new Map();
 let wood;
+let lastX=Infinity,lastZ=Infinity;
 export function pineStream(p){
- for(const [key,free] of active){
- const {x,z}=groups.get(key);
- if(hypot(x-p.x,z-p.z)>225){free();active.delete(key)}
+ if((lastX-p.x)**2+(lastZ-p.z)**2<4)return;
+ lastX=p.x;lastZ=p.z;
+ for(const [key,t] of active){
+   const {x,z}=groups.get(key);
+   if((x-p.x)**2+(z-p.z)**2>225**2){t.free();active.delete(key)}
  }
- if(p.z<55||p.x< -130)return;
- let count=0;
+ if(p.z<15||p.x< -145)return;
  const nearby=[];
- for(const pair of groups){
- const [id,g]=pair;
- if(!active.has(id)&&hypot(g.x-p.x,g.z-p.z)<206)nearby.push(pair);
+ // The 64 metre source grid begins at (64,224).
+ for(let a=max(64,64*Math.floor((p.x-238)/64));a<=p.x+174;a+=64)
+ for(let b=max(224,224+64*Math.floor((p.z-238-224)/64));b<=p.z+174;b+=64){
+   const key=a*10000+b,g=groups.get(key);
+   if(!g)continue;
+   const old=active.get(key),d=(g.x-p.x)**2+(g.z-p.z)**2;
+   if(d>206**2)continue;
+   const near=d<(old?.near?146:132)**2;
+   if(!old||old.near!==near)nearby.push({key,d,near,old,trees:g.trees});
  }
- nearby.sort(([,a],[,b])=>hypot(a.x-p.x,a.z-p.z)-hypot(b.x-p.x,b.z-p.z));
- for(const [key,{x,z,trees}] of nearby){
- if(active.has(key)||hypot(x-p.x,z-p.z)>206)continue;
+ nearby.sort((a,b)=>a.d-b.d);
+ if(nearby.length>2)lastX=Infinity;
+ for(const {key,trees,near,old} of nearby.slice(0,2)){
+ old?.free();
+ const far=!near&&distantPines(trees,wood,pine);
+ if(far){active.set(key,{free:far,near});continue}
  for(const [a,y,b,h,k] of trees){
  B("Forest trunk",a,y+h*.23-.4,b,.38,h*.53+1,.38,wood);
  for(let j=0;j<3;j++)Pyramid("Fir branches",a,y+h*(.17+j*.205),b,h*(.44-.084*j),h*(.51-.05*j),[pine,blue,larch][k]).rotation.y+=a+j*.51;
  if(k===2)ball(a+.6,y+.08,b,.94,.5,.81,pine);
  }
- active.set(key,bake(true));if(++count===2)break;
+ active.set(key,{free:bake(true),near});
  }
 }
 function roadDist(x,z){
