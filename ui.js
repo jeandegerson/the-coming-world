@@ -144,6 +144,7 @@ export function choose(a) {
 export function draw() {
   let s = world.state;
   if (!s || busy) return;
+  if(activity.down){lastBar=null;$("actions").replaceChildren();return}
   let bar = $("actions"),
     i = held(),
     a = choice;
@@ -468,6 +469,7 @@ export function ui(opts) {
   ({ sit, stand, currentSeat } = opts);
   $("bag").innerHTML = icon("bag");
   $("bag").onclick = () => {
+    if(activity.down)return;
     trading=null;audio.cue("bag",.7);
     $("message").blur();
     lastBag = null;

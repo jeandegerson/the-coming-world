@@ -23,10 +23,10 @@ let b=start(1000);
 b.mine=b.goal-3;
 run(1200,{mode:"cut",at:1000,power:1,side:0});
 assert(!m.b&&m.fallen&&!drops.length);
-for(let t=1225;t<=6500;t+=25)run(t);
+for(let t=1225;t<=7500;t+=25)run(t);
 assert(!m.fallen&&m.f.held==="ward-blade");
-b=start(6600);
-for(let t=6600;t<95000&&m.b;t+=25){
+b=start(7600);
+for(let t=7600;t<95000&&m.b;t+=25){
  run(t);
  assert(inWard(m.f.root.position)&&!m.f.failedAction);
 }
@@ -39,3 +39,46 @@ b=bout(0);b.move={mode:"cut",at:0,power:.7,side:1};
 contact(b,200,me,foe,{mode:"guard",at:50,side:-1},assert.fail);
 assert.equal(b.move.mode,"stun");assert.equal(b.theirs,0);
 console.log("Master of arms passed",notes);
+const walls=R.solids.filter(b=>Math.abs(b.p.z-139)<20&&Math.abs(b.p.x-39)<20);
+const clear=q=>!walls.some(b=>b.p.y+b.h.y>15.24&&b.p.y-b.h.y<16.68&&Math.abs(q.x-b.p.x)<b.h.x+.28&&Math.abs(q.z-b.p.z)<b.h.z+.28);
+let clock=101000;
+for(const [x,z] of [[32.4,144],[45.6,144],[39,131.5],[33,132.1],[45,132.1]]){
+ p.set(x,15,z);assert(inWard(p)&&clear(p));
+ start(clock);
+ for(let j=0;j<800&&BABYLON.Vector3.Distance(p,m.f.root.position)>2.3;j++){
+   clock+=25;
+   train(m,clock,.025,p,0,null,weapon,()=>{},()=>{},()=>{},clear);
+ }
+ assert(m.b&&BABYLON.Vector3.Distance(p,m.f.root.position)<=2.3,JSON.stringify([x,z,m.f.root.position.asArray()]));
+}
+assert(!inWard(R.V(39,15,143)));
+console.log("Both flanks, gate and front corners reachable");
+const {recover,fallDuration,traveler,hold}=await import("../actors.js");
+const actor=traveler("adced123");
+for(const fps of [30,60]){
+ T.Time.deltaTime=1/fps;
+ actor.downAt=10000;
+ for(let t=0;t<fallDuration+50;t+=1000/fps){
+  T.Animate(actor,0);hold(actor,null,null,10000+t,false);recover(actor,10000+t);
+  for(const joint of [actor.head,actor.leftKnee,actor.rightKnee,...actor.boots,actor.leftElbow,actor.rightElbow]){
+   const y=joint.computeWorldMatrix(true).getTranslation().y;
+   assert(y>.025&&y<1.8,JSON.stringify([t,joint.name,y]));
+   if(t>1200&&t<3100)assert(y<.32);
+  }
+ }
+ assert(!actor.downAt&&actor.body.position.y>.85);
+ const depths=[];
+ for(const power of [0,.55,1]){
+  actor.swordPose=null;
+  const length=240+power*640;
+  actor.blade={mode:"stun",at:0,length,power,hit:true,side:1};
+  let min=1;
+  for(let t=0;t<length;t+=1000/fps){
+    T.Animate(actor,0);hold(actor,weapon,null,t,false);
+    min=Math.min(min,actor.body.position.y);
+  }
+  depths.push(min);
+ }
+ assert(depths[0]>depths[1]&&depths[1]>depths[2],JSON.stringify(depths));
+}
+console.log("Ground clearance, recovery and graded recoil passed");

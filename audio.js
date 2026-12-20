@@ -260,35 +260,11 @@ function voiceBuffer(ctx,kind){
   }
   return b;
 }
-// Short, breathy exertion with a falling fundamental and shifting vowels.
-function painVoice(ctx,variant){
-  const hz=22050,duration=.31+variant*.058;
-  const buffer=ctx.createBuffer(1,Math.ceil(hz*duration),hz),data=buffer.getChannelData(0);
-  let phase=0,breath=0;
-  for(let i=0;i<data.length;i++){
-    const t=i/hz,u=t/duration,f=(115+variant*11+55*Math.exp(-((u-.17)**2)/.015)-44*u)*(1+.026*Math.sin(139*t));
-    phase+=2*Math.PI*f/hz;
-    breath+=.54*(Math.random()*2-1-breath);
-    let voiced=0;
-    for(let h=1;h<=19;h++){
-      const freq=h*f,amp=.28/h+.24*Math.exp(-((freq-665+255*u)**2)/32000)+.095*Math.exp(-((freq-1180+110*u)**2)/65000);
-      voiced+=amp*Math.sin(phase*h+.12*h*h);
-    }
-    data[i]=Math.tanh((voiced*(1-u)+breath*(.13+.36*u))*Math.min(1,t/.021)*(1-u)**.58);
-  }
-  return buffer;
-}
 export const audio = {
   swordImpact(result,power,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running")return;
     const hit=result==="hit";
     this.cue(hit?"bodyHit":"bladeClash",.72+.28*power,scene);
-    if(!hit)return;
-    const ctx=scene.context,bank=scene.grunts??=new Map(),variant=Math.floor(Math.random()*3);
-    if(!bank.has(variant))bank.set(variant,painVoice(ctx,variant));
-    const src=ctx.createBufferSource(),g=ctx.createGain();
-    src.buffer=bank.get(variant);src.playbackRate.value=.94+Math.random()*.12;
-    g.gain.value=.32+.16*power;src.connect(g);g.connect(scene.master);src.start(ctx.currentTime+.046);
   },
   animal(kind,distance,pan=0,deliberate=false,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running"||!Object.hasOwn(calls,kind))return;

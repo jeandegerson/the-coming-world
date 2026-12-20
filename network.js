@@ -84,6 +84,7 @@ export async function connect(current, callbacks) {
       }
       if (!Object.hasOwn(finds,p.item?.sku) && !["meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
+      p.downAt=Number.isFinite(p.downAt)&&p.downAt<=p.t+100&&p.downAt>p.t-5400?p.downAt:0;
       const move=p.blade;
       if(p.item?.sku!=="sword"||!["guard","wind","cut","lower","stun"].includes(move?.mode)||
         !Number.isFinite(move.at)||move.at>p.t+100||
@@ -92,7 +93,7 @@ export async function connect(current, callbacks) {
       else p.blade={mode:move.mode,at:move.at,
         side:[-1,0,1,2].includes(move.side)?move.side:0,
         changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=p.t+100?move.changed:move.at,
-        power:["cut","lower"].includes(move.mode)?move.power:0,length:move.mode==="stun"?move.length:0};
+        hit:move.mode==="stun"&&move.hit===true,power:Number.isFinite(move.power)?Math.min(1,Math.max(0,move.power)):0,length:move.mode==="stun"?move.length:0};
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
       if(!Number.isFinite(p.spin) || Math.abs(p.spin)>2) p.spin=0;
@@ -280,7 +281,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >

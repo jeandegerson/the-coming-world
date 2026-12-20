@@ -15,7 +15,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, retreatYaw, backstep, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
+  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -153,7 +153,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  reading,blade:f?.blade??null,chopping:f?.chopping??null,
+  downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -214,9 +214,10 @@ function inventory(s) {
     note(d.done?(d.mine>=d.goal?"Duel won · Opponent disarmed":"Duel lost · Sword dropped"):
       "Duel · You "+d.mine+" – "+d.theirs+" opponent · First to "+d.goal);
     if(d.done&&d.theirs>=d.goal){
-      if(swordInput)activity.endBlade(swordInput.id,false);
-      if(f)f.blade=null;
-      readyAt=world.now()+1200;
+      if(f&&world.now()-d.at<fallDuration){
+        if(s.mount)request("dismount").then(()=>{if(!mounted)defeat(world.now())});
+        else defeat(d.at);
+      }
     }
   }
 
@@ -682,7 +683,7 @@ function pick(x,y){
 }
 let nextFocus=0;
 function updateFocus(time){
-  if(time<nextFocus || !world.state)return;
+  if(activity.down||time<nextFocus || !world.state)return;
   nextFocus=time+65;
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
   if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
@@ -840,9 +841,16 @@ function clearWard(p){
   return !(grid.get(key(p.x,p.z))||[]).some(b=>b.p.y+b.h.y>15.24&&b.p.y-b.h.y<16.68&&hits(p,b,.28))
     &&!horses.some(h=>B.Vector3.DistanceSquared(h.root.position,p)<.64);
 }
+function defeat(at){
+  if(sleeping||boat.mine||passage||seat)return;
+  releaseInput();
+  f.blade=null;f.downAt=at;
+  readyAt=at+fallDuration;
+  activity.down=true;
+  choose(null);
+}
 function losePractice(id){
-  if(swordInput)activity.endBlade(swordInput.id,false);
-  f.blade=null;readyAt=world.now()+1200;
+  defeat(world.now());
   request("drop",id).then(()=>{if(held()?.id===id)note("Duel lost · Could not drop sword")});
 }
 // Camera-relative stick. A neutral stick keeps the high guard.
@@ -860,7 +868,7 @@ function aimBlade(now){
   swordInput.button.textContent=swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
 }
 function armed(){
-  return held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
+  return !activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
 activity.blade=(mode,id,button)=>{
   const now=world.now();
@@ -889,10 +897,10 @@ activity.endBlade=(id,commit)=>{
 };
 for(const kind of ["pointerup","pointercancel","lostpointercapture"])
   window.addEventListener(kind,e=>activity.endBlade(e.pointerId,kind==="pointerup"),true);
-function stagger(now,length){
+function stagger(now,length,hit=false,power=0,side=0){
   if(swordInput)activity.endBlade(swordInput.id,false);
   readyAt=Math.max(readyAt,now+length);
-  f.blade={mode:"stun",at:now,length};
+  f.blade={mode:"stun",at:now,length,hit,power,side};
 }
 function swordFrame(now){
   if(!armed()){
@@ -927,7 +935,7 @@ function swordFrame(now){
         request("contact",target);
       }
       if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
-      if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640);
+      if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640,true,cut.power,cut.side);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
     }
   }
@@ -1004,7 +1012,7 @@ function walk(dt) {
   if(rival)facing=turn(facing,Math.atan2(rival.x-pos.x,rival.z-pos.z),dt*14);
   else if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
   else if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=turn(facing,yaw,dt*16);
-  if (f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
+  if (activity.down || f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   if(boat.mine || sleeping || mounted || passage)rising=null;
@@ -1258,7 +1266,11 @@ function frame() {
   }
   f.reading=reading;
   f.inSaddle=!!mounted;
-  if(!mounted)hold(f, held(), world.state.started, now, true);
+  if(!mounted)hold(f, f.downAt?null:held(), world.state.started, now, true);
+  if(activity.down){
+    recover(f,now);
+    if(!f.downAt){activity.down=false;choose(null)}
+  }
   if(activity.pet){
     const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;
     if(t>=1||sleeping||boat.mine||passage)activity.pet=null;

@@ -12,5 +12,5 @@ const scene={context};
 audio.swordImpact("block",1,scene);assert(!voices.length&&Math.max(...filters)>4000);
 filters.length=0;context.currentTime++;
 audio.swordImpact("hit",1,scene);assert(Math.max(...filters)<1900);
-assert(voices.length===1&&voices[0].every(Number.isFinite)&&Math.max(...voices[0])>.1);
-console.log("Blade ring, body thud and hit-only voice passed");
+assert.equal(voices.length,0);
+console.log("Blade ring and body thud without voice passed");

@@ -46,6 +46,54 @@ export function bladeContact(attacker,defender,guard,impact,side=0){
     return impact-guard.at<=270?"parry":"block";
   return "hit";
 }
+// Relative to the original standing position. Pitch, hip height, setback,
+// left and right heel advances, arm sweep, arm spread, head pitch.
+const fallKeys=[
+ [0,0,.86,0,0,0,.07,.1,0],
+ [145,-.24,.79,-.075,0,.08,-.55,.56,-.14],
+ [370,-.05,.51,-.26,0,.24,-.83,.9,.23],
+ [595,-.62,.19,-.41,.18,.29,.42,.67,.31],
+ [805,-1.54,.166,-.43,.27,.29,.08,.77,.15],
+ [945,-1.42,.173,-.43,.27,.29,-.07,.72,.22],
+ [1160,-1.55,.164,-.43,.27,.29,-.04,.69,.04],
+ [3140,-1.55,.164,-.43,.27,.29,-.04,.69,.04],
+ [3520,-1.18,.17,-.43,.25,-.14,.08,.59,.35],
+ [3910,-.12,.202,-.42,.2,-.15,.62,.37,.3],
+ [4240,.57,.314,-.32,-.12,.09,.25,.28,.12],
+ [4560,.66,.529,-.17,-.12,.09,-.91,.26,-.12],
+ [4920,.16,.811,-.02,-.04,.04,-.3,.13,-.07],
+ [5160,0,.86,0,0,0,.07,.1,0]
+];
+export const fallDuration=fallKeys.at(-1)[0];
+export function recover(f,now){
+  if(!f.downAt||f.inSaddle)return;
+  const t=Math.max(0,now-f.downAt);
+  if(t>=fallDuration){f.downAt=0;return}
+  const i=fallKeys.findIndex(row=>row[0]>t),a=fallKeys[i-1],b=fallKeys[i];
+  const u=smooth((t-a[0])/(b[0]-a[0]));
+  const [,pitch,height,z,l,r,arm,spread,nod]=a.map((v,j)=>v+u*(b[j]-v));
+  f.body.position.set(0,height,z);
+  f.body.rotation.set(pitch,0,0);
+  f.head.rotation.x=nod;
+  f.cape.rotation.set(0,0,0);
+  f.release=0;f.stroking=true;
+  // Solve each knee from the pelvis to its planted boot. The feet slide
+  // forward on impact and tuck back separately for the push to standing.
+  for(const [j,leg,knee,shoulder,elbow,heel] of [
+    [0,f.leftLeg,f.leftKnee,f.leftArm,f.leftElbow,l],
+    [1,f.rightLeg,f.rightKnee,f.rightArm,f.rightElbow,r]]){
+    const dy=height-.06*Math.cos(pitch)-.072,dz=heel-z+.06*Math.sin(pitch);
+    const half=Math.acos(clamp(Math.hypot(dy,dz)/.728));
+    const thigh=-Math.atan2(dz,dy)-half;
+    leg.rotation.set(thigh-pitch,0,0);
+    knee.rotation.set(2*half,0,0);
+    f.boots[j].rotation.x=Math.min(0,thigh+2*half)*.88-thigh-2*half;
+    shoulder.rotationQuaternion=elbow.rotationQuaternion=null;
+    shoulder.rotation.set(arm,0,(j?1:-1)*spread);
+    elbow.rotation.set(-.28-.45*Math.max(0,-arm),0,0);
+  }
+}
+
 export const chopBeat=1160;
 export function actors(dt, now) {
   let t = now / 1000;
@@ -91,7 +139,8 @@ export function actors(dt, now) {
       if(beat>=0 && f.lastStroke!==beat)audio.cue("axeBite",.62*(1-Vec.Distance(f.root.getScene().activeCamera?.position??v,v)/21));
       f.lastStroke=beat;
     }
-    if(!p.mount)hold(f, p.item, p.started, now, false);
+    f.downAt=p.downAt;
+    if(!p.mount){hold(f, p.item, p.started, now, false);recover(f,now)}
   }
 }
 export function portion(item, started, now) {
@@ -327,7 +376,12 @@ function animateItem(f, item, start, now, local) {
     const recovery=cut?smooth((t-315)/(bladeDuration(power)-315)):0;
     const slash=cut?smooth((t-50)/225)*(1-recovery):0;
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
-    const recoil=m?.mode==="stun"?Math.sin(Math.PI*clamp(t/m.length)):0;
+    const struck=m?.mode==="stun"&&m.hit;
+    const force=struck?.25+.75*power:0;
+    const phase=m?.mode==="stun"?clamp(t/m.length):0;
+    const recoil=m?.mode==="stun"?(struck?smooth(phase/.19)*(1-smooth((phase-.23)/.77)):Math.sin(Math.PI*phase)):0;
+    const shock=force*recoil,twist=m?.side===-1?-1:1;
+    const buckle=struck?force*smooth(phase/.39)*(1-smooth((phase-.4)/.6)):0;
     const active=Math.min(1,wind+slash+guard+recoil);
     // Blend the previous pose into each new target. Keep the swing itself
     // fast, but carry the arms and knees through turns and interruptions.
@@ -335,14 +389,20 @@ function animateItem(f, item, start, now, local) {
     const k=prev?1-Math.exp(-dt*(cut?32:18)):1;
     const blend=(old,value)=>old==null?value:old+(value-old)*k;
     const weight=blend(prev?.weight,active);
-    const lean=blend(prev?.lean,.19*slash-.12*recoil+.06*guard-.16*load);
-    const knees=blend(prev?.knees,.46*active+.32*slash+.29*load);
+    const lean=blend(prev?.lean,.19*slash-.12*recoil-.39*shock+.26*buckle+.06*guard-.16*load);
+    const knees=blend(prev?.knees, .46*active+.32*slash+.29*load+.72*buckle);
     const planted=1-smooth(f.stride/.42);
     if(weight>.002&&planted&&!f.inSaddle){
       const hips=f.body.position.clone(),angles=[f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].map(j=>j.rotation.x);
       T.bend(f,lean*planted,knees*planted);
       f.body.position=Vec.Lerp(hips,f.body.position,planted);
       [f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].forEach((j,i)=>j.rotation.x=angles[i]+(j.rotation.x-angles[i])*planted);
+    }
+    if(struck){
+      f.body.rotation.y+=twist*.39*shock;
+      f.body.rotation.z+=twist*.15*shock;
+      if(f.inSaddle)f.body.rotation.x-=.28*shock;
+      else f.body.position.z-=.19*buckle;
     }
     const hand=f.inSaddle?V(.43+.05*wind-.08*guard,.26+.49*wind-.09*slash+.27*guard,.14+.27*slash+.18*guard):V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
       .24-.12*wind+.20*slash+.17*guard-.13*recoil);
@@ -361,6 +421,8 @@ function animateItem(f, item, start, now, local) {
     hand.x+=(lateral?sign*.145:.075)*load;
     hand.y+=(low?-.105:lateral?.17:.13)*load;
     hand.z+=.08*guard-.23*load;
+    hand.x+=.19*shock;
+    hand.y+=.19*shock-.23*buckle;
     const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
     const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
     const fore=reachPalm(f,grip);
@@ -374,7 +436,7 @@ function animateItem(f, item, start, now, local) {
     const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
     const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash+.13*load);
     const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
-    const nod=blend(prev?.nod,-.09*slash+.14*recoil);
+    const nod=blend(prev?.nod,-.09*slash+.14*recoil-.39*shock+.24*buckle);
     f.swordPose={weight,lean,knees,grip,angle,support,nod};
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(angle);
     f.lastArm=f.rightArm.rotationQuaternion;f.lastElbow=f.rightElbow.rotationQuaternion;

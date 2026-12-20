@@ -1,13 +1,27 @@
 import * as T from "./town.js";
 import {V,Surface,Block} from "./render.js";
-import {hold,prop,turn,bladeContact,bladeDuration,smooth} from "./actors.js";
+import {recover,fallDuration,hold,prop,turn,bladeContact,bladeDuration,smooth} from "./actors.js";
 import {audio} from "./audio.js";
 
 const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
 const mirror=s=>Math.abs(s)===1?-s:s;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const points=p=>p<1/3?1:p<2/3?2:3;
-export const inWard=p=>Math.abs(p.x-39)<8 && p.z>132.8 && p.z<139 && Math.abs(p.y-15)<.6;
+// Inner faces of the curtain walls, gate threshold and great hall.
+export const inWard=p=>Math.abs(p.x-39)<8.57&&p.z>131&&p.z<146.58&&
+  (p.z<139.5||Math.abs(p.x-39)>5.55)&&Math.abs(p.y-15)<.6;
+function route(q,p){
+  // Follow the apron around either corner before entering a side passage.
+  const side=v=>Math.sign(v.x-39);
+  const deep=v=>v.z>138.65&&Math.abs(v.x-39)>5.55;
+  if(deep(q)&&(!deep(p)||side(p)!==side(q)))
+    return {x:39+side(q)*6.55,z:137.65};
+  if(q.z<133.95&&Math.abs(q.x-p.x)>1&&(Math.abs(q.x-39)<1.5||side(q)!==side(p)))return {x:q.x,z:134.5};
+  if(p.z<133.95&&Math.abs(q.x-p.x)>1&&(Math.abs(p.x-39)<1.5||Math.abs(q.x-39)<3.65||side(q)!==side(p)))return {x:p.x,z:134.35};
+  if(deep(p)&&!deep(q)&&(side(q)!==side(p)||Math.abs(q.x-39)<6.1))
+    return {x:39+side(p)*6.55,z:137.65};
+  return p;
+}
 
 export function instructor(){
   const f=T.CreateFigure("Master of arms",Surface("Oxblood wool",[101,37,32],2),179);
@@ -100,9 +114,9 @@ export function contact(b,now,me,foe,blade,stagger){
     audio.swordImpact(result,cut.power);
     if(result==="block")continue;
     const length=result==="hit"?240+cut.power*640:780+cut.power*380;
-    if(incoming===(result==="hit"))stagger(now,length);
+    if(incoming===(result==="hit"))stagger(now,length,result==="hit",cut.power,cut.side);
     else{
-      b.move={mode:"stun",at:now,length};
+      b.move={mode:"stun",at:now,length,hit:result==="hit",power:cut.power,side:cut.side};
       b.ready=now+length;b.next=b.ready+90;
     }
     if(result==="hit"){
@@ -127,10 +141,13 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
       master.b=null;master.until=now+900;note("Practice ended");
     }else{
       const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw};
-      if(contact(b,now,me,foe,blade,stagger)){
+      // A gate leaf can separate fighters even within blade reach.
+      const open=d<=1.85&&[.25,.5,.75].every(k=>clear(V(q.x+dx*k,15,q.z+dz*k)));
+      if(open&&contact(b,now,me,foe,blade,stagger)){
         if(Math.max(b.mine,b.theirs)>=b.goal){
-          master.b=null;master.until=now+5200;
+          master.b=null;master.until=now+fallDuration+1040;
           if(b.mine>=b.goal){
+            f.downAt=now;
             master.fallen=prop(sword,null,q.add(V(.36,1,.04)),1);
             note("Duel won · "+b.mine+" – "+b.theirs);
           }else{
@@ -156,6 +173,12 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
     const x=40.5-q.x,z=136.8-q.z;
     if(Math.hypot(x,z)>.1){vx=x;vz=z;look=Math.atan2(x,z)}
   }
+  const goal=master.b?p:{x:40.5,z:136.8};
+  const via=route(q,goal);
+  if(via!==goal&&(vx||vz)){
+    vx=via.x-q.x;vz=via.z-q.z;
+    look=Math.atan2(vx,vz);
+  }
   const step=dt*Math.min(1,(master.b?2.15:1.15)/Math.max(.01,Math.hypot(vx,vz)));
   const prev=q.clone();
   for(const axis of ["x","z"]){
@@ -165,10 +188,10 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
     if(inWard(t)&&Math.hypot(t.x-p.x,t.z-p.z)>Math.min(d,.76)&&clear(t))q.copyFrom(t);
     else if(master.b&&now>master.b.change-700){master.b.circle*=-1;master.b.change=now+1150}
   }
-  f.root.rotation.y=turn(f.root.rotation.y,look,dt*(master.b?10:4));
+  if(!f.downAt)f.root.rotation.y=turn(f.root.rotation.y,look,dt*(master.b?10:4));
   T.Animate(f,Math.min(1,Math.hypot(q.x-prev.x,q.z-prev.z)/dt/2.25),(q.x-prev.x)*dx+(q.z-prev.z)*dz<0&&!!master.b);
   if(master.fallen){
-    const t=clamp((now-master.until+5200)/470,0,1);
+    const t=clamp((now-master.until+fallDuration+1040)/470,0,1);
     master.fallen.position.y=15.04+1-t*t;
     master.fallen.rotation.z=.46+1.11*t;
     if(t===1&&!master.landed){master.landed=true;audio.cue("bladeDrop",.55)}
@@ -186,4 +209,5 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
     else if(beat<2010)f.blade={mode:"cut",side,at:now-beat+900,power:2/3};
   }
   hold(f,master.fallen?null:sword,null,now,false);
+  recover(f,now);
 }
