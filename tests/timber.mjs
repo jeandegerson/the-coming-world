@@ -1,16 +1,21 @@
 import {R,T,L} from "../tools/scene.mjs";
-import {traveler,hold,workForge} from "../actors.js";
+import {traveler,hold,workForge,bladeContact,bladeDuration} from "../actors.js";
 import assert from "node:assert/strict";
 const npc=T.forge(),player=traveler("ccbb0012");
 R.bake();
 assert(npc.root.getChildMeshes().length);
 assert(R.targets.some(o=>o.action.coffer==="forge"));
 T.Time.deltaTime=.025;
-for(const sku of ["axe","log","axe"]){
+for(const sku of ["axe","log","axe","sword"]){
  player.chopping=sku==="axe"?0:null;
  for(let k=0;k<150;k++){
+  if(sku==="sword")player.blade={mode:["wind","cut","guard","lower","stun"][Math.floor(k/30)],at:Math.floor(k/30)*750,power:.8,length:750};
   T.Animate(player,0);
   hold(player,{id:sku,sku,remaining:1},null,k*25,false);
+  if(sku==="axe")for(const boot of player.boots){
+    const p=boot.computeWorldMatrix(true).getTranslation();
+    assert(Math.abs(p.y-.072)<.0001&&Math.abs(p.z)<.0001,"ankle "+p);
+  }
   assert(!player.failedAction&&player.prop);
   assert(player.prop.computeWorldMatrix(true).asArray().every(Number.isFinite));
  }
@@ -23,7 +28,7 @@ for(let i=0;i<90;i++)R.fallTrees(100+i*20);
 console.log("Forge, axe swings, carrying and tree fall passed",key);
 const {world}=await import("../network.js"),{activity}=await import("../outdoors.js"),{ui,choose,held}=await import("../ui.js");
 const elements={};
-function el(){return {hidden:true,style:{},children:[],addEventListener(){},setAttribute(){},querySelector:el,replaceChildren(){this.children=[]},append(c){this.children.push(c)},insertAdjacentHTML(){},set innerHTML(value){this.children=[];this.heading=value}}}
+function el(){return {hidden:true,dataset:{},style:{},children:[],addEventListener(){},setAttribute(){},querySelector:el,replaceChildren(){this.children=[]},append(c){this.children.push(c)},insertAdjacentHTML(){},set innerHTML(value){this.children=[];this.heading=value}}}
 globalThis.document={getElementById:id=>elements[id]??=el(),createElement:el};
 const timer=globalThis.setInterval;globalThis.setInterval=()=>{};
 ui({currentSeat:()=>null});
@@ -39,3 +44,19 @@ world.state.bag.push({sku:"log",id:"L"});world.state.hand="L";
 choose({coffer:"forge"});
 assert(held().sku==="log"&&elements.actions.children.some(b=>b.textContent==="Store log"));
 console.log("Merchant and chest controls passed");
+
+{
+const a={x:0,z:0,yaw:0},b={x:0,z:1.5,yaw:Math.PI};
+assert.equal(bladeContact(a,b,null,500),"hit");
+assert.equal(bladeContact(a,b,{mode:"guard",at:400},500),"parry");
+assert.equal(bladeContact(a,b,{mode:"guard",at:10},500),"block");
+assert(!bladeContact(a,{...b,z:-1},null,500));
+assert(bladeDuration(1)>bladeDuration(0));
+choose({person:17});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+assert(elements.items.children.some(b=>b.textContent.startsWith("Sell trout")));
+choose({person:60});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+assert(elements.items.children.some(b=>b.textContent==="Sword · 20 gold"));
+world.state.bag.push({id:"S",sku:"sword"});world.state.hand="S";choose(null);
+for(const name of ["Attack","Defend"])assert(elements.actions.children.some(b=>b.textContent===name));
+console.log("Planted boots, guard timing, sword actions and merchants passed");
+}

@@ -381,5 +381,17 @@ assert(taken.bag.some(o=>o.id===carried.hand));
 await shop("drop",carried.hand);
 await shop("trade","4:cheese");
 console.log("Trade, chop, log carry, chest, retrieval and drop passed");
+await db.exec("reset role;update tcw.players set stamp=0,gold=20");
+await db.exec(readFileSync(new URL("../db/blades.sql",import.meta.url),"utf8"));
+const blade=await shop("trade","60:sword");
+const sword=blade.bag.find(i=>i.sku==="sword").id;
+await assert.rejects(shop("trade","60:sword"),/gold/);
+await shop("hold",sword);await shop("drop",sword);await shop("pickup",sword);
+await db.exec("reset role;update tcw.players set stamp=0,hand=null;insert into tcw.objects(id,sku,place,owner,remaining) select 'trout','fish','bag',owner,1 from tcw.objects where sku='sword'");
+const sell=id=>play(1,"trade","17:sellfish:"+id,46,19);
+await play(1,"hold","trout",46,19);
+await assert.rejects(sell(sword),/fish/);
+const sold=await sell("trout");assert.equal(sold.hand,null);assert.equal(sold.bag.find(o=>o.sku==="gold").count,3);
+await assert.rejects(sell("trout"),/fish/);console.log("Sword and fish sales passed");
 await db.close();
 }

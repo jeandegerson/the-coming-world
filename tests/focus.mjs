@@ -4,14 +4,14 @@ import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,world:{state:{},preview:true},
+const ctx={V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
   nearby(){},held(){},obstructed:()=>false,smith:{root:{isEnabled:()=>true,action:{person:60},position:V(0,0,2)}},
   focusAction:a=>ctx.selected=a,project:p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9}),height:1.2};
 runInNewContext(src.slice(src.indexOf("function stackLogs"),src.indexOf("let lastPatch"))+
- src.slice(src.indexOf("let nextFocus"),src.indexOf("function obstructed")),ctx);
+ src.slice(src.indexOf("let tapped"),src.indexOf("function obstructed")),ctx);
 let time=0;
 function aim(){ctx.updateFocus(time+=70);return ctx.selected}
 assert.equal(aim().person,60);
@@ -26,7 +26,10 @@ ctx.stackLogs([...wood].reverse().concat(log(5,"far"),log(0,"loft",2.2)));
 assert(wood.every(o=>o.root.metadata.pile===6));
 assert.equal(new Set(wood.map(o=>o.root.position.toString())).size,6);
 for(const o of wood)ctx.drops.set(o.id,o.root);
+assert.equal(aim(),null);
+ctx.pick(422,195);
 assert.equal(aim().id,"5");
+ctx.yaw=1;assert.equal(aim(),null);ctx.yaw=0;
 ctx.drops.clear();
 const pair=[log(0,"a"),log(.4,"b")];
 ctx.stackLogs(pair);
@@ -34,3 +37,23 @@ assert(pair[1].root.position.y>pair[0].root.position.y);
 ctx.stackLogs(pair.slice(0,1));assert.equal(pair[0].root.metadata.pile,1);
 assert.equal(aim(),null);
 console.log("Camera focus, reach, obstruction, log piles and pickup passed");
+
+const chair={position:V(0,0,1.2),height:.46};
+ctx.targets=[{mesh:{isEnabled:()=>true},position:chair.position,action:chair}];
+assert.equal(aim(),null);
+chair.position.z=.9;assert.equal(aim(),chair);
+let clock=100;
+Object.assign(ctx,{world:{state:{},peers:new Map(),now:()=>clock},held:()=>({sku:"sword"}),
+  rising:null,facing:0,window:{addEventListener(){}},audio:{cue(){}},bladeDuration:p=>630+720*p});
+runInNewContext(src.slice(src.indexOf("let swordInput"),src.indexOf("let smith,cutting")),ctx);
+const press=(mode="Attack")=>ctx.activity.blade(mode,12,{style:{}});
+const release=(ok=true)=>ctx.activity.endBlade(12,ok);
+press();clock+=65;release();
+assert(ctx.f.blade.power<.05);
+clock+=500;press();assert.equal(ctx.f.blade.mode,"cut");
+clock+=200;press();assert.equal(ctx.f.blade.mode,"wind");
+clock+=1600;release();assert.equal(ctx.f.blade.power,1);
+clock+=1100;press();assert.equal(ctx.f.blade.mode,"cut");
+clock+=260;press("Defend");assert.equal(ctx.f.blade.mode,"guard");
+release(false);assert.equal(ctx.f.blade,null);
+console.log("Close seating, taps, charge, recovery and guard cancellation passed");

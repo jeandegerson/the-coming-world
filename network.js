@@ -82,8 +82,14 @@ export async function connect(current, callbacks) {
         peer.samples.length=0;
         peer.rejoined=true;
       }
-      if (!Object.hasOwn(finds,p.item?.sku) && !["axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
+      if (!Object.hasOwn(finds,p.item?.sku) && !["sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
+      const move=p.blade;
+      if(p.item?.sku!=="sword"||!["guard","wind","cut","lower","stun"].includes(move?.mode)||
+        !Number.isFinite(move.at)||move.at>p.t+100||
+        (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
+        (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))p.blade=null;
+      else p.blade={mode:move.mode,at:move.at,power:["cut","lower"].includes(move.mode)?move.power:0,length:move.mode==="stun"?move.length:0};
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
       if(!Number.isFinite(p.spin) || Math.abs(p.spin)>2) p.spin=0;
@@ -263,7 +269,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >

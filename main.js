@@ -14,7 +14,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, strokeBack, chopBeat, workForge,
+  actors, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -152,7 +152,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  reading,chopping:f?.chopping??null,
+  reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -429,7 +429,7 @@ ui({
   currentSeat: () => seat,
   stand,
   sit: (a) => {
-    if (B.Vector3.Distance(a.position, pos) > 3.6 ||
+    if (B.Vector3.Distance(a.position, pos) > 1.05 ||
         obstructed(pos.add(V(0,1.15,0)),a.position.add(V(0,1.15,0)),a))
       return note("Move closer");
     if (
@@ -454,11 +454,12 @@ onkeydown = (e) => {
   if(reading)return;
   if (e.target.tagName !== "INPUT") {
     keys[e.code] = 1;
-    if (e.code === "Escape") choose(null);
+    if (e.code === "Escape") {tapped=null;choose(null);}
   }
 };
 onkeyup = (e) => delete keys[e.code];
 function releaseInput() {
+  if(typeof activity!=="undefined"&&activity.endBlade)activity.endBlade(swordInput?.id,false);
   keys = {};
   fingers.clear();
   resetStick();
@@ -504,6 +505,7 @@ canvas.onpointerdown=e=>{if(!useTouchList(e))startPointer(e,null)};
 function startPointer(e,control){
   if(reading || (landing && mounted))return;
 
+  const dismiss=document.activeElement===$("message")||!$("items").hidden;
   if(document.activeElement===$("message"))$("message").blur();
   if(!$("items").hidden)choose(null);
 
@@ -516,7 +518,7 @@ function startPointer(e,control){
   let x = e.clientX,
     y = e.clientY;
   fingers.set(e.pointerId, {
-    type: e.pointerType, control,
+    type: e.pointerType, control,dismiss,
     x,
     y,
     u: x,
@@ -561,6 +563,7 @@ function finishPointer(id, tap = false) {
   if (!a) return;
   fingers.delete(id);
   if (a.walk) resetStick();
+  if(tap&&!a.moved&&!a.control&&!a.dismiss)pick(a.x,a.y);
   if(a.control && a.moved)setTimeout(()=>blockedClicks.delete(a.control),450);
 
 }
@@ -585,6 +588,7 @@ if(nativeTouch){
     for(const t of e.changedTouches){
       const control=actions.contains(t.target)?t.target:null;
       if(control){
+        if(control.dataset?.blade)continue;
         blockedClicks.delete(control);
         if(t.clientX<innerWidth*.46 || !actions.classList.contains("orbit"))continue;
       }else if(t.target!==canvas)continue;
@@ -636,6 +640,25 @@ activity.touchAnimal=async(id,event)=>{
   sendAnimal(id,event);
   audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
 };
+let tapped=null;
+function pick(x,y){
+  if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
+  let best=34;
+  tapped=null;
+  for(const o of drops.values()){
+    if(!o.isEnabled())continue;
+    const a=o.topLog||o.metadata;
+    if(Math.hypot(a.x-pos.x,a.z-pos.z)>3.59||Math.abs(o.position.y-pos.y)>1.95)continue;
+    const samples=a.sku==="log"?[-.5,-.25,0,.25,.5]:[0];
+    for(const t of samples){
+      const p=o.position.add(V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
+      const pt=project(p),d=Math.hypot(pt.x-x,pt.y-y);
+      if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
+      best=d;tapped={id:a.id,yaw,pitch};
+    }
+  }
+  focusAction(tapped?drops.get(tapped.id).metadata:null);
+}
 let nextFocus=0;
 function updateFocus(time){
   if(time<nextFocus || !world.state)return;
@@ -643,6 +666,15 @@ function updateFocus(time){
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
   if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
     return focusAction(null);
+  if(f.blade)return;
+  if(tapped){
+    const o=drops.get(tapped.id);
+    if(o?.isEnabled()&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
+       Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=3.59&&
+       Math.abs(o.position.y-pos.y)<1.95&&!obstructed(pos.add(V(0,1.25,0)),o.position,o.metadata))
+      return focusAction(o.metadata);
+    tapped=null;
+  }
   const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
   let best=Infinity,action=null;
   const reachBoat = !world.preview && (
@@ -656,7 +688,7 @@ function updateFocus(time){
     if(!a || a.fisher && a.person==null || a.fire!=null && held()?.sku!=="log")return;
     const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
     if(dx*forwardX+dz*forwardZ<d*.55 || d<.05)return;
-    if(a.position && (seat===a||B.Vector3.Distance(a.position,pos)>3.6))return;
+    if(a.position && (seat===a||B.Vector3.Distance(a.position,pos)>1.05))return;
     if(a.animal!=null && d>2.35 || a.floor && Math.hypot(a.x-pos.x,a.z-pos.z)>3.59)return;
     if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.z<224 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
@@ -702,7 +734,7 @@ function updateFocus(time){
   test(boat.root.position.add(V(0,.34,0)),{board:true});
   for (let o of targets) if (o.mesh.isEnabled() && !o.action.door && !o.action.sku) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
-  for(const o of drops.values())if(o.isEnabled())test(o.position,o.topLog||o.metadata);
+
   focusAction(action);
 }
 function obstructed(from, to, a) {
@@ -768,6 +800,71 @@ function addLog(id,from){
   if(d<6)audio.cue("wood",.68*(1-d/6));
   return true;
 }
+let swordInput=null,readyAt=0;
+function armed(){
+  return held()?.sku==="sword"&&!seat&&!rising&&!mounted&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
+}
+activity.blade=(mode,id,button)=>{
+  const now=world.now();
+  if(!armed()||swordInput||now<readyAt)return;
+  swordInput={id,button};
+  facing=yaw;
+  f.blade={mode:mode==="Attack"?"wind":"guard",at:now};
+};
+activity.endBlade=(id,commit)=>{
+  if(!swordInput||id!==swordInput.id)return;
+  swordInput.button.style.backgroundImage="";
+  swordInput=null;
+  if(!commit||!armed()){f.blade=null;return}
+  const now=world.now(),power=Math.min(1,Math.max(0,(now-f.blade.at)/1350));
+  if(f.blade.mode==="guard"){
+    f.blade={mode:"lower",at:now,power};readyAt=now+210;
+  }else{
+    f.blade={mode:"cut",power,at:now};readyAt=now+bladeDuration(power);
+    audio.cue("cloth",.65+power*.35);
+  }
+};
+for(const kind of ["pointerup","pointercancel","lostpointercapture"])
+  window.addEventListener(kind,e=>activity.endBlade(e.pointerId,kind==="pointerup"),true);
+function stagger(now,length){
+  if(swordInput)activity.endBlade(swordInput.id,false);
+  readyAt=Math.max(readyAt,now+length);
+  f.blade={mode:"stun",at:now,length};
+}
+function swordFrame(now){
+  if(!armed()){
+    if(swordInput)activity.endBlade(swordInput.id,false);
+    f.blade=null;
+    return;
+  }
+  const m=f.blade;
+  if(swordInput){
+    const percent=Math.min(100,(now-m.at)/13.5);
+    swordInput.button.style.backgroundImage=m.mode==="wind"?
+      "linear-gradient(to right,#ad732d99 "+percent+"%,transparent "+percent+"%)":
+      "linear-gradient(#59738c99,#59738c99)";
+  }else if(now>=readyAt)f.blade=null;
+  // Resolve only local reactions. No remote message can change inventory or position.
+  const me={x:pos.x,z:pos.z,yaw:facing};
+  for(const peer of world.peers.values()){
+    const other=peer.samples.at(-1),root=peer.f?.root;
+    if(!root||other?.item?.sku!=="sword"||other.mount||other.seat||other.aboard||other.sleeping||
+       Math.abs(root.position.y-pos.y)>.85||performance.now()-peer.last>2200)continue;
+    const incoming=other.blade;
+    for(const incomingHit of [true,false]){
+      const cut=incomingHit?incoming:m,flag=incomingHit?"receivedCut":"sentCut";
+      if(cut?.mode!=="cut"||peer[flag]===cut.at||now<cut.at+(incomingHit?195:330)||now>cut.at+530)continue;
+      peer[flag]=cut.at;
+      const result=incomingHit?bladeContact(other,me,m,cut.at+195):bladeContact(me,other,incoming,cut.at+195);
+      if(!result||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
+      audio.cue(result==="hit"?"wood":"anvil",.42+.38*cut.power);
+      if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
+      if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640);
+      if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
+    }
+  }
+}
+
 let smith,cutting;
 activity.atShop=id=>{
  const worker=homes[id]?.worker;
@@ -834,7 +931,8 @@ function walk(dt) {
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
-  if (reading || !$("items").hidden || (landing && mounted)) {
+  if(f.blade?.mode==="wind"||f.blade?.mode==="guard")facing=yaw;
+  if (f.blade || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   if(boat.mine || sleeping || mounted || passage)rising=null;
@@ -1045,7 +1143,7 @@ function frame() {
     now = world.now();
   actors(dt, now);
   workForge(smith,now,pos);
-  chopFrame(now);fallTrees(now);
+  swordFrame(now);chopFrame(now);fallTrees(now);
   for(const o of drops.values())if(o.appear&&now>=o.appear){refreshDrops(world.state);break}
   T.burnLogs(performance.now());
   T.animateBells(performance.now());

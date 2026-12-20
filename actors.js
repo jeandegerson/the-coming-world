@@ -20,6 +20,15 @@ export function traveler(id) {
   bake();
   return f;
 }
+export const bladeDuration=power=>630+720*power;
+export function bladeContact(attacker,defender,guard,impact){
+  const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
+  if(!d||d>1.85||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
+  if(guard?.mode==="guard"&&guard.at<=impact&&
+     -(x*Math.sin(defender.yaw)+z*Math.cos(defender.yaw))>.32*d)
+    return impact-guard.at<=270?"parry":"block";
+  return "hit";
+}
 export const chopBeat=1160;
 export function actors(dt, now) {
   let t = now / 1000;
@@ -56,7 +65,7 @@ export function actors(dt, now) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
-    f.reading=!!p.reading;f.chopping=p.chopping??null;
+    f.blade=p.blade;f.reading=!!p.reading;f.chopping=p.chopping??null;
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;
     f.saddleStart=p.started;
@@ -69,7 +78,7 @@ export function actors(dt, now) {
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["axe","map","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["sword","axe","map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -87,6 +96,16 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="sword"){
+    Form(root,"Double edged blade",T.paving,[.12,.035,.009],[.58,.028,.007],[.89,.019,.005],[1.02,.001,.001]);
+    for(const side of [-1,1]){
+      Block("Fuller",V(0,.405,.008*side),V(.014,.54,.003),T.iron,false,root);
+      Block("Quillon",V(.077*side,.113,0),V(.165,.023,.028),T.iron,false,root).rotation.z=side*.09;
+    }
+    Block("Leather grip",V(0,-.012,0),V(.038,.22,.034),T.leather,false,root);
+    for(let j=0;j<7;j++)Block("Grip binding",V(0,-.095+j*.03,0),V(.04,.005,.036),T.iron,false,root);
+    Oval("Disc pommel",root,V(0,-.144,0),V(.087,.084,.048),T.iron);
+    if(!parent)root.rotation.z=1.57;
   } else if(sku==="axe"){
     Block("Ash haft",V(0,.15,0),V(.046,.81,.045),T.timber,false,root);
     Block("Poll",V(0,.487,.02),V(.087,.115,.18),T.iron,false,root);
@@ -276,20 +295,47 @@ function animateItem(f, item, start, now, local) {
     f.release=0;
     return;
   }
+  if(item.sku==="sword"){
+    const m=f.blade, t=m?Math.max(0,now-m.at):0;
+    const power=m?.power||0,cut=m?.mode==="cut";
+    const wind=m?.mode==="wind"?smooth(t/300):cut?
+      (1-smooth((t-55)/190))*smooth((power*1350+2*t)/300):0;
+    const recovery=cut?smooth((t-315)/(bladeDuration(power)-315)):0;
+    const slash=cut?smooth((t-50)/225)*(1-recovery):0;
+    const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
+    const recoil=m?.mode==="stun"?Math.sin(Math.PI*clamp(t/m.length)):0;
+    const active=Math.min(1,wind+slash+guard+recoil);
+    if(active&&f.stride<.12&&!f.inSaddle)T.bend(f,.19*slash-.12*recoil+.06*guard,.46*active+.32*slash);
+    const hand=V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
+      .24-.12*wind+.20*slash+.17*guard-.13*recoil);
+    const fore=reachPalm(f,hand);
+    f.prop.position=V(0,-.308,0);
+    // Turn the point through a forward arc before following through across the body.
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(
+      V(.65-1.29*wind+1.24*slash-.39*guard-.5*recoil,-.16+.5*guard,
+        -.35-.56*wind+1.09*slash+1.47*guard-.43*recoil)));
+    if(active){
+      f.stroking=true;
+      reachPalm(f,V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash),true,active);
+      f.head.rotation.x=-.09*slash;
+    }
+    return;
+  }
   if(item.sku==="log"||item.sku==="axe"){
     const log=item.sku==="log",swing=!log&&f.chopping!=null;
-    const phase=swing?Math.min(1,Math.max(0,(now-f.chopping)/chopBeat)%1):0;
-    const strike=phase<.57?smooth(phase/.57):1-smooth((phase-.57)/.31);
-    const angle=log?0:swing?1.6-2.24*strike:.54;
-    const grip=log?V(.25,.17,.33):swing?V(.09,.18+.54*strike,.45-.24*strike):V(.36,.14,.31);
+    const phase=swing?Math.max(0,(now-f.chopping)/chopBeat)%1:0;
+    const lift=smooth((phase-.07)/.51),drive=smooth((phase-.58)/.29);
+    const high=lift-drive, recoil=.055*Math.sin(Math.PI*clamp((phase-.87)/.13));
+    const angle=log?0:swing?1.31-1.94*high-recoil:.54;
+    const grip=log?V(.25,.17,.33):swing?V(.035+.21*high,.21+.55*high+recoil,.465-.31*high):V(.36,.14,.31);
     const fore=reachPalm(f,grip);
     if(log||swing)f.stroking=true;
-    if(log||swing)reachPalm(f,log?V(-.25,.17,.33):grip.add(V(-.12,-.115*Math.cos(angle),-.115*Math.sin(angle))),true);
+    const spacing=.12+.085*high;
+    if(log||swing)reachPalm(f,log?V(-.25,.17,.33):grip.add(V(-.047,-spacing*Math.cos(angle),-spacing*Math.sin(angle))),true);
     if(swing){
-      f.body.rotation.x+=.32*(1-strike)-.08*strike;
-      f.body.rotation.y+=.28*strike-.11;
-      f.head.rotation.x+=.12*(1-strike);
-      f.body.position.y-=.065*(1-strike);
+      // Counter-rotate the hips and ankles to preserve sole contact.
+      T.bend(f,.31-.36*high-recoil,.80-.46*high);
+      f.head.rotation.x=-.16+.25*high;
     }
     f.prop.position=V(0,-.308,0);
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));

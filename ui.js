@@ -15,6 +15,7 @@ const shops={
 activity.canTrade=id=>!!shops[id];
 let trading=null;
 const icons = {
+  sword:'<path fill="#dbd9c5" stroke="#645548" d="M14 44L47 8L59 5L56 17L21 51Z"/><path fill="#929291" d="M59 5L56 17L21 51L18 47Z"/><path stroke="#daaa58" stroke-width="5" d="M8 37L28 57M18 47L6 59"/>',
   axe:'<g transform="rotate(34 24 22)"><path fill="#ae7044" stroke="#5d3821" stroke-width="2" d="M23 9h6v48h-7z"/><path fill="#90949a" stroke="#413830" stroke-width="2" d="M14 10h17l18-8q7 14 1 27l-19-9H14Z"/><path fill="#ede3c7" d="M45 5l4-3q7 14 1 27l-4-2q4-11-1-22"/></g>', 
   map:'<path fill="#e4c081" stroke="#794321" stroke-width="2" d="M4 13L22 6L42 14L59 8V51L42 57L22 49L4 55Z"/><path fill="none" stroke="#476f79" stroke-width="3" d="M32 11Q11 29 32 34T32 53"/><path stroke="#87572d" opacity=".5" d="M22 7V49M42 14V57"/><circle fill="#a42d1e" cx="43" cy="28" r="5"/>',
   rod: '<path fill="none" stroke="#ddaf69" stroke-width="4" d="M6 58Q26 8 52 6"/><path fill="none" stroke="#ede2ba" stroke-width="2" d="M52 6V50q-5 13-10 2"/><ellipse cx="52" cy="36" rx="5" ry="8" fill="#be5634"/>',
@@ -64,7 +65,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -104,7 +105,7 @@ async function act(op, id) {
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
-    if(ok&&op==="trade")note("Purchased · "+label({sku:id.split(":")[1],remaining:180000}));
+    if(ok&&op==="trade")note(id.startsWith("17:sellfish:")?"Sold trout · +3 gold":"Purchased · "+label({sku:id.split(":")[1],remaining:180000}));
     if(ok&&op==="store")note("Log stored in chest");
     if(ok&&op==="take")note("Carrying a log");
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
@@ -257,11 +258,25 @@ export function draw() {
     });
 
   if (i) {
-    if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
+    if(i.sku==="sword"&&!currentSeat()&&!s.mount){
+      for(const mode of ["Attack","Defend"]){
+        const b=button(bar,mode,()=>{});
+        b.style.touchAction="none";
+        b.dataset.blade=mode;
+        b.onpointerdown=e=>{
+          if(e.button!==0)return;
+          e.stopPropagation();
+          try{b.setPointerCapture(e.pointerId)}catch{}
+          activity.blade(mode,e.pointerId,b);
+        };
+        b.onkeydown=e=>{if(!e.repeat&&["Enter"," "].includes(e.key))activity.blade(mode,"key",b)};
+        b.onkeyup=e=>{if(["Enter"," "].includes(e.key))activity.endBlade("key",true)};
+      }
+    }else if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+    } else if (!["sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
       text.id = "timer";
@@ -327,6 +342,17 @@ function bag() {
     entry.insertAdjacentHTML("afterbegin",icon(sku));
     entry.disabled=stock===0||gold<price;
     entry.style.gridColumn="1/-1";
+    if(sku==="axe"||id===17){
+      const fish=s.bag.filter(o=>o.sku==="fish");
+      const sale=id===17;
+      const extra=button(panel,sale?"Sell trout · 3 gold ("+fish.length+" owned)":"Sword · 20 gold",()=>{
+        if(!activity.atShop(id)){choose(null);return note("Move closer to the merchant")}
+        act("trade",sale?"17:sellfish:"+fish[0].id:id+":sword");
+      });
+      extra.insertAdjacentHTML("afterbegin",icon(sale?"fish":"sword"));
+      extra.disabled=sale?!fish.length:gold<20;
+      extra.style.gridColumn="1/-1";
+    }
     button(panel,"Close",()=>choose(null));
     return;
   }
