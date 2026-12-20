@@ -79,3 +79,18 @@ for(const side of [-1,0,1,2])for(const block of [-1,0,1,2]){
  assert.equal(result,block===(Math.abs(side)===1?-side:side)?"parry":"hit");
 }
 console.log("All sixteen directional exchanges passed");
+player.inSaddle=false;
+for(const step of [1/60,1/30]){
+ T.Time.deltaTime=step;
+ for(const side of [-1,1,2,0])for(let k=0;k<20;k++){
+  const old=player.swordPose;
+  T.Animate(player,0);
+  player.blade={mode:"guard",side,at:0};
+  hold(player,{id:"S",sku:"sword"},null,500+k*1000*step,false);
+  const next=player.swordPose;
+  assert(!player.failedAction&&next!==old);
+  assert(BABYLON.Vector3.Distance(next.grip,old.grip)<=step*4.31);
+  assert(2*Math.acos(Math.min(1,Math.abs(BABYLON.Quaternion.Dot(next.angle,old.angle))))<=step*13.1);
+ }
+}
+console.log("Guard transition speed checks passed at 30 and 60 fps");

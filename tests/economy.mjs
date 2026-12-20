@@ -420,5 +420,40 @@ for(let n=0;n<5;n++){
  }
 }
 console.log("Five shared portions and simultaneous peck protection passed");
+await db.exec("reset role;update tcw.players set stamp=0,hand=null,started=null,gold=40;update tcw.horses set rider=null");
+await db.exec(readFileSync(new URL("../db/duels.sql",import.meta.url),"utf8"));
+const fight=(n,op,id)=>play(n,op,id,12+n,41);
+const fighters=[];
+for(const n of [1,2]){
+ const bought=await fight(n,"trade","60:sword");
+ const weapon=bought.bag.find(o=>o.sku==="sword").id;
+ fighters[n]=await fight(n,"hold",weapon);
+}
+let last=0;
+async function score(n,points){
+ const other=3-n,t=last=Math.max(Date.now(),last+1);
+ await fight(n,"swing",t+":"+points);
+ const key=t+":"+fighters[n].id+":"+fighters[other].hand+":0";
+ const result=await fight(other,"contact",key);
+ assert(result.accepted);
+ assert(!(await fight(other,"contact",key)).accepted);
+ return result;
+}
+let duelState=await score(1,1);
+assert.equal(duelState.duel.theirs,1);
+assert(duelState.duel.goal>=15&&duelState.duel.goal<=20);
+assert.equal((await score(2,2)).duel.theirs,2);
+let hits=1;
+while(!duelState.duel.done&&hits<20){
+ duelState=await score(1,3);hits+=3;
+ assert.equal(duelState.duel.theirs,hits);
+ assert.equal(duelState.duel.mine,2);
+}
+assert(duelState.duel.done&&duelState.hand===null);
+assert.equal(duelState.floor.filter(o=>o.id===fighters[2].hand).length,1);
+const won=await fight(1,"read","");
+assert.equal(won.hand,fighters[1].hand);assert.equal(won.duel.mine,hits);
+assert.equal((await fight(2,"pickup",fighters[2].hand)).hand,fighters[2].hand);
+console.log("Shared duel scoring, duplicate protection and disarm passed");
 await db.close();
 }

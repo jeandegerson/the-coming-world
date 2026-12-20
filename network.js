@@ -197,7 +197,7 @@ export async function say(text) {
   events.speech(world.state.id, text);
   return true;
 }
-async function rpc(op, target = "") {
+async function rpc(op, target = "", retried=false) {
   const a = pose(),
     before = Date.now();
   let { data, error } = await db
@@ -223,11 +223,19 @@ async function rpc(op, target = "") {
       else localStorage.removeItem(key);
     }catch{}
   }
+  // A fast realtime cut can arrive before its database registration.
+  // One retry is safe because the server consumes the swing atomically.
+  if(!retried&&op==="contact"&&!data.accepted&&data.hand===target.split(":")[2]&&
+     world.now()-Number(target.split(":")[0])<1100){
+    await new Promise(resolve=>setTimeout(resolve,220));
+    world.state=data;
+    return rpc("contact",target,true);
+  }
   world.state = data;
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if (["scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
+    if ((op==="contact"&&data.accepted)||["scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 // Keep one unsent checkpoint and one pending refresh. Always capture the

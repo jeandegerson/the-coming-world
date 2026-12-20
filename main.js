@@ -205,7 +205,19 @@ function voices(sale=false){
 }
 activity.sale=()=>voices(true);
 activity.shore=()=>land(p=>free(p));
+let duelUpdate=0;
 function inventory(s) {
+  const d=s.duel;
+  if(d&&d.at>duelUpdate){
+    duelUpdate=d.at;
+    note(d.done?(d.mine>=d.goal?"Duel won · Opponent disarmed":"Duel lost · Sword dropped"):
+      "Duel · You "+d.mine+" – "+d.theirs+" opponent · First to "+d.goal);
+    if(d.done&&d.theirs>=d.goal){
+      if(swordInput)activity.endBlade(swordInput.id,false);
+      if(f)f.blade=null;
+      readyAt=world.now()+1200;
+    }
+  }
 
   const wasAboard=boat.mine, wasSleeping=sleeping;
   syncBoat(s);
@@ -297,6 +309,10 @@ function refreshDrops(s){
     if(!o){
       o=prop(i,null,V(i.x,y+(i.height??(i.sku==="gold"?.025:.087)),i.z),portion(i,null,world.now()));
       o.metadata={...i,floor:true};
+      if(i.sku==="sword"&&world.now()-i.dropped<950){
+        o.fall={start:performance.now(),ground:o.position.y};
+        o.position.y+=1.08;
+      }
       drops.set(i.id,o);
     }
     if(i.pecks){
@@ -841,7 +857,9 @@ activity.endBlade=(id,commit)=>{
   if(f.blade.mode==="guard"){
     f.blade={mode:"lower",at:now,side,power};readyAt=now+210;
   }else{
-    f.blade={mode:"cut",power,side,at:now};readyAt=now+bladeDuration(power);
+    const at=Math.round(now);
+    f.blade={mode:"cut",power,side,at};readyAt=now+bladeDuration(power);
+    if(world.online&&world.peers.size)request("swing",at+":"+(power<1/3?1:power<2/3?2:3));
     audio.cue("cloth",.65+power*.35);
   }
 };
@@ -879,7 +897,11 @@ function swordFrame(now){
       peer[flag]=cut.at;
       const result=incomingHit?bladeContact(other,me,m,cut.at+195,cut.side):bladeContact(me,other,incoming,cut.at+195,cut.side);
       if(!result||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
-      audio.cue(result==="hit"?"wood":"anvil",.42+.38*cut.power);
+      audio.swordImpact(result,cut.power);
+      if(result==="hit"&&incomingHit&&world.online){
+        const target=[cut.at,other.id,held().id,pose().loft?1:0].join(":");
+        request("contact",target);
+      }
       if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
       if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
@@ -1166,6 +1188,15 @@ function frame() {
   actors(dt, now);
   workForge(smith,now,pos);
   swordFrame(now);chopFrame(now);fallTrees(now);
+  for(const o of drops.values())if(o.fall){
+    const t=Math.min(1,(performance.now()-o.fall.start)/470);
+    o.position.y=o.fall.ground+1.08*(1-t*t);
+    o.rotation.z=.46+1.11*t;
+    if(t===1){
+      audio.cue("bladeDrop",.58*Math.max(0,1-B.Vector3.Distance(pos,o.position)/16));
+      o.fall=null;
+    }
+  }
   for(const o of drops.values())if(o.appear&&now>=o.appear){refreshDrops(world.state);break}
   T.burnLogs(performance.now());
   T.animateBells(performance.now());

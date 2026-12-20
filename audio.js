@@ -195,6 +195,9 @@ const localDetails=[[7,30,12,"pulley"],[6.5,14,6,"crock"],[14,31,6,"crock"],
  [14,15,8,"hay"],[51,21,18,"mallet"],[-25,81,8,"crock"],[-39,46,13,"pulley"],
  [-73,29,23,"hay"],[-33,-40,18,"hay"],[-132,32,11,"wood"],[143,378,16,"hay"]];
 const cues={
+  bladeClash:[[4200,.16,.056,0,1.2,2000],[1720,.31,.57,.002,53],[2830,.22,.73,.004,78],[4920,.15,.42,.008,95],[980,.14,.19,.009,20]],
+  bodyHit:[[186,.29,.19,0,3,69],[610,.18,.12,.007,1.8,220],[1560,.095,.074,0,.8,440],[93,.22,.21,.018,4,53]],
+  bladeDrop:[[840,.19,.19,0,4],[2030,.14,.32,.004,46],[1310,.12,.14,.108,24]],
   axeBite:[[2800,.085,.046,0,1,960],[630,.12,.115,.008,3,420],[162,.17,.27,.011,5,116],[1380,.052,.055,.056],[875,.036,.081,.105]],
   timberFall:[[650,.088,.53,0,10,176],[1730,.08,.095,.19],[920,.086,.17,.35,3,260],[2300,.058,.089,.44],[1150,.057,.14,.56],[1260,.085,1.26,.42,.9,410],[2850,.051,.61,.9],[95,.27,.78,1.39,2,48],[340,.15,.34,1.42,2,160],[1640,.095,.67,1.48,.8,510],[510,.043,.32,1.77]],
   anvil:[[280,.071,.095],[2900,.064,.07,0,3],[1230,.13,.56,.002,55],[2210,.117,.72,.004,72],[3560,.085,.34,.01,49]],
@@ -257,7 +260,36 @@ function voiceBuffer(ctx,kind){
   }
   return b;
 }
+// Short, breathy exertion with a falling fundamental and shifting vowels.
+function painVoice(ctx,variant){
+  const hz=22050,duration=.31+variant*.058;
+  const buffer=ctx.createBuffer(1,Math.ceil(hz*duration),hz),data=buffer.getChannelData(0);
+  let phase=0,breath=0;
+  for(let i=0;i<data.length;i++){
+    const t=i/hz,u=t/duration,f=(115+variant*11+55*Math.exp(-((u-.17)**2)/.015)-44*u)*(1+.026*Math.sin(139*t));
+    phase+=2*Math.PI*f/hz;
+    breath+=.54*(Math.random()*2-1-breath);
+    let voiced=0;
+    for(let h=1;h<=19;h++){
+      const freq=h*f,amp=.28/h+.24*Math.exp(-((freq-665+255*u)**2)/32000)+.095*Math.exp(-((freq-1180+110*u)**2)/65000);
+      voiced+=amp*Math.sin(phase*h+.12*h*h);
+    }
+    data[i]=Math.tanh((voiced*(1-u)+breath*(.13+.36*u))*Math.min(1,t/.021)*(1-u)**.58);
+  }
+  return buffer;
+}
 export const audio = {
+  swordImpact(result,power,scene=Module.villageAudio){
+    if(!scene||scene.context.state!=="running")return;
+    const hit=result==="hit";
+    this.cue(hit?"bodyHit":"bladeClash",.72+.28*power,scene);
+    if(!hit)return;
+    const ctx=scene.context,bank=scene.grunts??=new Map(),variant=Math.floor(Math.random()*3);
+    if(!bank.has(variant))bank.set(variant,painVoice(ctx,variant));
+    const src=ctx.createBufferSource(),g=ctx.createGain();
+    src.buffer=bank.get(variant);src.playbackRate.value=.94+Math.random()*.12;
+    g.gain.value=.32+.16*power;src.connect(g);g.connect(scene.master);src.start(ctx.currentTime+.046);
+  },
   animal(kind,distance,pan=0,deliberate=false,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running"||!Object.hasOwn(calls,kind))return;
     const ctx=scene.context,t=ctx.currentTime,range=calls[kind][6];

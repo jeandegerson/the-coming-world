@@ -256,6 +256,7 @@ function animateItem(f, item, start, now, local) {
     f.servingStart = start;
   }
   if (changed) {
+    f.swordPose=null;
     f.unfold=0;
     f.prop?.dispose();
     f.held = item?.id;
@@ -310,7 +311,21 @@ function animateItem(f, item, start, now, local) {
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
     const recoil=m?.mode==="stun"?Math.sin(Math.PI*clamp(t/m.length)):0;
     const active=Math.min(1,wind+slash+guard+recoil);
-    if(active&&f.stride<.12&&!f.inSaddle)T.bend(f,.19*slash-.12*recoil+.06*guard,.46*active+.32*slash);
+    // Blend the previous pose into each new target. Keep the swing itself
+    // fast, but carry the arms and knees through turns and interruptions.
+    const prev=f.swordPose;
+    const k=prev?1-Math.exp(-dt*(cut?32:18)):1;
+    const blend=(old,value)=>old==null?value:old+(value-old)*k;
+    const weight=blend(prev?.weight,active);
+    const lean=blend(prev?.lean,.19*slash-.12*recoil+.06*guard);
+    const knees=blend(prev?.knees,.46*active+.32*slash);
+    const planted=1-smooth(f.stride/.42);
+    if(weight>.002&&planted&&!f.inSaddle){
+      const hips=f.body.position.clone(),angles=[f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].map(j=>j.rotation.x);
+      T.bend(f,lean*planted,knees*planted);
+      f.body.position=Vec.Lerp(hips,f.body.position,planted);
+      [f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].forEach((j,i)=>j.rotation.x=angles[i]+(j.rotation.x-angles[i])*planted);
+    }
     const hand=f.inSaddle?V(.43+.05*wind-.08*guard,.26+.49*wind-.09*slash+.27*guard,.14+.27*slash+.18*guard):V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
       .24-.12*wind+.20*slash+.17*guard-.13*recoil);
     const side=m?.side??0;
@@ -326,18 +341,28 @@ function animateItem(f, item, start, now, local) {
     hand.y+=((low?.04:lateral?.39:.73)-hand.y)*raised;
     hand.y+=((low?.55:lateral?.35:.15)-hand.y)*slash;
     hand.z+=.08*guard;
-    const fore=reachPalm(f,hand);
+    const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
+    const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
+    const fore=reachPalm(f,grip);
     f.prop.position=V(0,-.308,0);
     const pitch=.65+((low?2.35:lateral?.36:-.55)-.65)*wind+
       ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil;
     const roll=-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
-    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(pitch,
-      lateral?sign*(.42*wind-.56*slash):-.12,roll)));
-    if(active&&!f.inSaddle){
+    const desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash):-.12,roll));
+    const arc=prev?2*Math.acos(clamp(Math.abs(Q.Dot(prev.angle,desired)))):0;
+    const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
+    const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash);
+    const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
+    const nod=blend(prev?.nod,-.09*slash+.14*recoil);
+    f.swordPose={weight,lean,knees,grip,angle,support,nod};
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(angle);
+    f.lastArm=f.rightArm.rotationQuaternion;f.lastElbow=f.rightElbow.rotationQuaternion;
+    f.release=1;f.lastNod=nod;
+    if(weight>.002&&!f.inSaddle){
       f.stroking=true;
-      reachPalm(f,V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash),true,active);
-      f.head.rotation.x=-.09*slash;
+      reachPalm(f,support,true,weight);
+      f.head.rotation.x=nod;
     }
     return;
   }
