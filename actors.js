@@ -38,6 +38,54 @@ export function backstep(from,to,yaw){
 }
 export const bladeDuration=power=>630+720*power;
 export const impactDelay=power=>275+90*power;
+// Sword coordinates relative to the fighter, metres from the pelvis.
+// Positive phases carry the edge beyond the midline on an unopposed cut.
+export function edge(side,phase,drive=0){
+  const across=Math.abs(side)===1;
+  const angle=phase*(across?1.43:1.25);
+  const s=Math.sin(angle),c=Math.cos(angle);
+  return {
+    x:.075-(across?side*.23*s:0), y:.42+(across?-.08*s:(side===2?1:-1)*.25*s),
+    z:.53+.07*drive-.16*s*s,
+    pitch:Math.PI/2+(across?.08:side===2?-angle:angle),
+    roll:across?side*angle:0
+  };
+}
+export const sweepSpan=power=>134+power*24;
+export function contactForce(cut,along){
+  const leverage=.45+.55*smooth((along-.15)/.59);
+  return clamp((.15+.78*cut.power+.17*(cut.drive||0))*leverage);
+}
+// Integrate the path between updates. Keep a separate cursor per target so
+// slow frames and late movement packets never skip the middle of a swing.
+export function sweep(cut,attacker,defender,guard,now,tracker,key){
+  if(cut?.mode!=="cut"||tracker[key]===cut.at)return;
+  const mid=cut.at+impactDelay(cut.power),span=sweepSpan(cut.power);
+  if(now<mid-span*.62||now>cut.at+620)return;
+  const cursor=key+"Cursor",previous=tracker[cursor];
+  const from=previous?.at===cut.at?previous.time:mid-span*.62;
+  const end=Math.min(now,mid+span*.62);
+  tracker[cursor]={at:cut.at,time:end};
+  if(end>=mid+span*.62)tracker[key]=cut.at;
+  const dx=defender.x-attacker.x,dz=defender.z-attacker.z;
+  const sin=Math.sin(attacker.yaw),cos=Math.cos(attacker.yaw);
+  const x=dx*cos-dz*sin,z=dx*sin+dz*cos;
+  if(z<.38||z>1.86)return;
+  const n=Math.max(1,Math.ceil((end-from)/10));
+  for(let j=0;j<=n;j++){
+    const time=from+(end-from)*j/n,phase=(time-mid)/span;
+    const e=edge(cut.side,phase,cut.drive);
+    const ux=-Math.sin(e.roll),uz=Math.cos(e.roll)*Math.sin(e.pitch);
+    const along=Math.max(.13,Math.min(1.02,((x-e.x)*ux+(z-e.z)*uz)/(ux*ux+uz*uz)));
+    const y=.86+e.y+along*Math.cos(e.roll)*Math.cos(e.pitch);
+    const gap=Math.hypot(x-e.x-along*ux,z-e.z-along*uz,Math.max(0,y-1.57,.53-y));
+    if(gap>.245)continue;
+    const result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
+    if(!result)continue;
+    tracker[key]=cut.at;
+    return {result,force:contactForce(cut,along),at:cut.at,phase,time};
+  }
+}
 export function bladeContact(attacker,defender,guard,impact,side=0,power=0){
   const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
   if(!d||d>1.85||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
@@ -423,7 +471,9 @@ function animateItem(f, item, start, now, local) {
     // Keep the rein hand free. A lateral cut crosses the body, while
     // the high and rising cuts travel in a near-vertical plane.
     const raised=wind+guard;
-    f.body.rotation.y+=(lateral?side:low?-.55:.55)*(.34*wind-.25*slash);
+    const follow=cut&&f.bind?.at===m.at&&f.bind.result!=="hit"?.26:1;
+    const torque=blend(prev?.torque,(lateral?side:low?-.55:.55)*(.34*wind-(.21+.14*power)*slash*follow));
+    f.body.rotation.y+=torque;
     f.body.rotation.x+=(low?.13:-.05)*wind;
     const sign=lateral?side:0;
     const targetX=f.inSaddle?.29:.09;
@@ -441,6 +491,20 @@ function animateItem(f, item, start, now, local) {
       f.body.rotation.x-=.18*jolt;
       hand.z-=.12*jolt;
     }
+    // On a bind, reverse the blade along its own line and lift it clear.
+    const bound=cut&&f.bind?.at===m.at&&f.bind.result!=="hit";
+    const span=sweepSpan(power);
+    // Compensate for the smoothing of the wrist as the blade crosses centre.
+    const raw=(t-impactDelay(power)+16)/span;
+    const bounce=bound?smooth((now-f.bind.time)/155):0;
+    const phaseCut=bound?Math.max(-.86,f.bind.phase-.48*bounce):Math.min(1,raw);
+    const path=cut?edge(side,phaseCut,m.drive):null;
+    const pathWeight=cut?smooth((raw+1.35)/.67)*(1-recovery):0;
+    if(pathWeight){
+      const inv=Q.Inverse(Q.FromEulerVector(f.body.rotation));
+      const local=rotate(V(path.x+(f.inSaddle?.16:0),path.y+.12*bounce,path.z),inv);
+      Vec.LerpToRef(hand,local,pathWeight,hand);
+    }
     const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
     const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
     const fore=reachPalm(f,grip);
@@ -449,13 +513,17 @@ function animateItem(f, item, start, now, local) {
       ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil+(low?.72:lateral?-.48:-.83)*load;
     const roll=-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
-    const desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
+    let desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
+    if(pathWeight){
+      const aim=Q.FromEulerVector(V(path.pitch-.23*bounce,0,path.roll));
+      desired=Q.Slerp(desired,Q.Inverse(Q.FromEulerVector(f.body.rotation)).multiply(aim),pathWeight);
+    }
     const arc=prev?2*Math.acos(clamp(Math.abs(Q.Dot(prev.angle,desired)))):0;
     const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
     const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash+.13*load);
     const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
     const nod=blend(prev?.nod,-.09*slash+.14*recoil-.39*shock+.24*buckle);
-    f.swordPose={weight,lean,knees,grip,angle,support,nod};
+    f.swordPose={weight,lean,knees,grip,angle,support,nod,torque};
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(angle);
     f.lastArm=f.rightArm.rotationQuaternion;f.lastElbow=f.rightElbow.rotationQuaternion;
     f.release=1;f.lastNod=nod;

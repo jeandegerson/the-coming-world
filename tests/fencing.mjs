@@ -105,3 +105,46 @@ lesson.move={mode:"cut",at:10000,power:.95,side:1};
 contact(lesson,10400,me,foe,{mode:"guard",side:-1,at:10200},assert.fail);
 assert(lesson.skill>prior);
 console.log("Neutral cover, release grace, corrected parry and adaptive instructor passed");
+const {sweep,contactForce,impactDelay}=await import("../actors.js");
+const cut={mode:"cut",at:20000,power:.65,side:0,drive:0};
+assert(contactForce({...cut,drive:1},.85)>contactForce(cut,.85));
+assert(contactForce(cut,.85)>contactForce({...cut,drive:-1},.85));
+assert(contactForce(cut,.85)>contactForce(cut,.19));
+const check=(x,z,side,drive=0)=>sweep({...cut,side,drive},me,{...foe,x,z},null,20500,{},"test");
+assert(!check(.63,1.28,0)&&check(.63,1.28,1));
+assert(!check(0,1.9,0)&&!check(0,-1,2));
+assert(check(0,1.8,0,1)&&!check(0,1.8,0,-1));
+for(const fps of [20,30,60])for(const side of [-1,1,0,2]){
+ const tracker={};let count=0;
+ const swing={...cut,side};
+ for(let ms=0;ms<620;ms+=1000/fps){
+   if(sweep(swing,me,foe,guard,20000+ms,tracker,"test"))count++;
+ }
+ assert.equal(count,1);
+}
+T.Time.deltaTime=1/60;
+function tip(side,blocked){
+ const a=traveler("ea111111");
+ const move={...cut,side,power:1};
+ const target={...foe,z:1.4};
+ const impact=move.at+impactDelay(1);
+ const tracker={};
+ const trajectory=[];
+ for(let i=-100;i<=6;i++){
+   const t=impact+i*1000/60;
+   a.blade=t<move.at?{mode:"wind",at:move.at-1350,side}:move;
+   const hit=sweep(move,me,target,blocked?{...guard,at:move.at}:null,t,tracker,"test");
+   if(hit)a.bind=hit;
+   T.Animate(a,0);hold(a,weapon,null,t,false);
+   if(i>=0)trajectory.push(BABYLON.Vector3.TransformCoordinates(R.V(0,1.02,0),a.prop.computeWorldMatrix(true)));
+ }
+ assert.equal(a.bind.result,blocked?"block":"hit");
+ if(!blocked)assert(trajectory[0].z>1.27);
+ else assert(trajectory.every(v=>v.y>0));
+ return trajectory.at(-1);
+}
+assert(tip(1,false).x<0&&tip(1,true).x>0);
+assert(tip(-1,false).x>0&&tip(-1,true).x<0);
+assert(tip(0,false).y<tip(0,true).y);
+assert(tip(2,false).y>tip(2,true).y);
+console.log("Reach, footwork, frame rates and four blade deflections passed");

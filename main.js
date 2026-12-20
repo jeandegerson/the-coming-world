@@ -15,7 +15,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, bladeContact, impactDelay, bladeDuration, chopBeat, workForge,
+  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, sweep, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -906,7 +906,7 @@ activity.endBlade=(id,commit)=>{
     f.blade={...f.blade,mode:"lower",since:f.blade.at,at:now,power};readyAt=now+145;
   }else{
     const at=Math.round(now);
-    f.blade={mode:"cut",power,side,at};readyAt=now+bladeDuration(power);
+    f.blade={mode:"cut",power,side,at,drive:f.advance||0};readyAt=now+bladeDuration(power);
     if(world.online&&world.peers.size)request("swing",at+":"+(power<1/3?1:power<2/3?2:3));
     audio.cue("cloth",.65+power*.35);
   }
@@ -944,18 +944,18 @@ function swordFrame(now){
     const incoming=other.blade;
     for(const incomingHit of [true,false]){
       const cut=incomingHit?incoming:m,flag=incomingHit?"receivedCut":"sentCut";
-      if(cut?.mode!=="cut"||peer[flag]===cut.at||now<cut.at+impactDelay(cut.power)+(incomingHit?0:135)||now>cut.at+620)continue;
-      peer[flag]=cut.at;
-      const result=incomingHit?bladeContact(other,me,m,cut.at+impactDelay(cut.power),cut.side,cut.power):bladeContact(me,other,incoming,cut.at+impactDelay(cut.power),cut.side,cut.power);
-      if(!result||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
-      audio.swordImpact(result,cut.power);
+      const contact=incomingHit?sweep(cut,other,me,m,now,peer,flag):sweep(cut,me,other,incoming,now,peer,flag);
+      if(!contact||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
+      const {result,force}=contact;
+      (incomingHit?peer.f:f).bind=contact;
+      audio.swordImpact(result,force);
       if((result==="hit"||result==="partial")&&incomingHit&&world.online){
         const target=[cut.at,other.id,held().id,pose().loft?1:0,result==="partial"?"partial":"full"].join(":");
         request("contact",target);
       }
       if(result!=="hit")separate(now,result==="partial"&&incomingHit);
       if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
-      if(result==="hit"&&incomingHit)stagger(now,240+cut.power*640,true,cut.power,cut.side);
+      if(result==="hit"&&incomingHit)stagger(now,240+force*640,true,force,cut.side);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
     }
   }
@@ -1093,6 +1093,8 @@ function walk(dt) {
       updateTower();
     }
     if (len <= 0.09) keys.moving = false;
+    const forward=((pos.x-before.x)*Math.sin(facing)+(pos.z-before.z)*Math.cos(facing))/dt;
+    f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
     let delta = B.Vector3.Distance(pos, before);
     dist += delta;
     const stepLength=mounted?.78+acceleration*.36:Math.PI*2.25/9.5;
@@ -1251,7 +1253,7 @@ function frame() {
   actors(dt, now);
   workForge(smith,now,pos);
   swordFrame(now);
-  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate);
+  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);
   chopFrame(now);fallTrees(now);
   for(const o of drops.values())if(o.fall){
     const t=Math.min(1,(performance.now()-o.fall.start)/470);

@@ -1,6 +1,6 @@
 import * as T from "./town.js";
 import {V,Surface,Block} from "./render.js";
-import {recover,fallDuration,hold,prop,turn,bladeContact,impactDelay,bladeDuration,smooth} from "./actors.js";
+import {recover,fallDuration,hold,prop,turn,sweep,impactDelay,bladeDuration,smooth} from "./actors.js";
 import {audio} from "./audio.js";
 
 const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
@@ -60,7 +60,7 @@ export function think(b,now,d,player){
   if(m?.mode==="wind"){
     if(now>=b.release){
       const power=clamp((now-m.at-b.pause)/1350,0,1);
-      b.move={mode:"cut",side:m.side,at:now,power};
+      b.move={mode:"cut",side:m.side,at:now,power,drive:b.advance||0};
       b.ready=now+bladeDuration(power);
       b.next=b.ready+310+r()*350-245*b.skill;
     }else if(b.feint&&now>b.release-290&&seen?.mode==="guard"&&seen.side===mirror(m.side)){
@@ -112,11 +112,11 @@ export function think(b,now,d,player){
 export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
   for(const incoming of [false,true]){
     const cut=incoming?b.move:blade,key=incoming?"sent":"received";
-    if(cut?.mode!=="cut"||b[key]===cut.at||now-cut.at<impactDelay(cut.power)||now-cut.at>620)continue;
-    b[key]=cut.at;
-    const result=bladeContact(incoming?foe:me,incoming?me:foe,incoming?blade:b.move,cut.at+impactDelay(cut.power),cut.side,cut.power);
-    if(!result)continue;
-    audio.swordImpact(result,cut.power);
+    const hit=sweep(cut,incoming?foe:me,incoming?me:foe,incoming?blade:b.move,now,b,key);
+    if(!hit)continue;
+    const {result,force}=hit;
+    b[incoming?"teacherBind":"studentBind"]=hit;
+    audio.swordImpact(result,force);
     if(incoming)b.skill=clamp(b.skill+({hit:-.21,partial:-.09,block:.13,parry:.24})[result],-1,1);
     else if(result==="hit")b.skill=clamp(b.skill+.07,-1,1);
     if(result!=="hit"){
@@ -131,10 +131,10 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
       if(!incoming)b.evade=now+400;
       return damage>0;
     }
-    const length=result==="hit"?240+cut.power*640:780+cut.power*380;
-    if(incoming===(result==="hit"))stagger(now,length,result==="hit",cut.power,cut.side);
+    const length=result==="hit"?240+force*640:780+cut.power*380;
+    if(incoming===(result==="hit"))stagger(now,length,result==="hit",force,cut.side);
     else{
-      b.move={mode:"stun",at:now,length,hit:result==="hit",power:cut.power,side:cut.side};
+      b.move={mode:"stun",at:now,length,hit:result==="hit",power:force,side:cut.side};
       b.ready=now+length;b.next=b.ready+90;
     }
     if(result==="hit"){
@@ -145,7 +145,7 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
   }
 }
 
-export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,separate){
+export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,separate,student){
   const {f,b}=master,q=f.root.position;
   const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);
   if(!b&&!master.fallen&&d>35){
@@ -173,6 +173,8 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
           }
         }else note("You "+b.mine+" · Master "+b.theirs+" · First to "+b.goal);
       }
+      if(b.teacherBind)f.bind=b.teacherBind;
+      if(student&&b.studentBind)student.bind=b.studentBind;
       if(master.b){
         think(b,now,d,blade);
         look=Math.atan2(dx,dz);
@@ -205,6 +207,10 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     if(t[axis]===q[axis])continue;
     if(inWard(t)&&Math.hypot(t.x-p.x,t.z-p.z)>Math.min(d,.76)&&clear(t))q.copyFrom(t);
     else if(master.b&&now>master.b.change-700){master.b.circle*=-1;master.b.change=now+1150}
+  }
+  if(master.b){
+    const speed=((q.x-prev.x)*Math.sin(f.root.rotation.y)+(q.z-prev.z)*Math.cos(f.root.rotation.y))/dt;
+    master.b.advance=clamp(speed/2.25,-1,1);
   }
   if(!f.downAt)f.root.rotation.y=turn(f.root.rotation.y,look,dt*(master.b?10:4));
   T.Animate(f,Math.min(1,Math.hypot(q.x-prev.x,q.z-prev.z)/dt/2.25),(q.x-prev.x)*dx+(q.z-prev.z)*dz<0&&!!master.b);
