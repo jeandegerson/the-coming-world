@@ -23,7 +23,7 @@ import {
   smooth,
 } from "./actors.js";
 import { audio } from "./audio.js";
-import { $, speech, bubbles, held, ui, choose, draw, note } from "./ui.js";
+import { $, speech, bubbles, held, ui, choose, focusAction, draw, note } from "./ui.js";
 if (!window.BABYLON?.Engine.isSupported()) {
   audio.PaintTownMenu();
   $("warning").textContent =
@@ -252,6 +252,33 @@ function inventory(s) {
   refreshDrops(s);
   draw();
 }
+// Rebuild from shared floor coordinates in stable order. Each piece keeps
+// its database identity even as the pile shrinks or another player adds wood.
+function stackLogs(logs){
+  const piles=[];
+  logs.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  for(const item of logs){
+    let pile=piles.find(g=>g.every(o=>Math.abs(o.y-item.y)<.42 &&
+      Math.hypot(o.x-item.x,o.z-item.z)<=1.85) &&
+      g.some(o=>Math.hypot(o.x-item.x,o.z-item.z)<=1.05));
+    if(!pile)piles.push(pile=[]);
+    pile.push(item);
+  }
+  for(const group of piles){
+    const n=group.length, x=group.reduce((t,o)=>t+o.x,0)/n,
+      z=group.reduce((t,o)=>t+o.z,0)/n, angle=group[0].angle;
+    const base=T.indoorHeight(x,z,group[0].loft?2.2:0)+.096;
+    const width=Math.max(1,Math.ceil(Math.sqrt(n/2)));
+    for(let i=0;i<n;i++){
+      const o=group[i].root, row=Math.floor(i/width);
+      const side=.201*(i%width-(Math.min(width,n-row*width)-1)/2);
+      o.position.set(x+side*Math.sin(angle),base+row*.191,z+side*Math.cos(angle));
+      o.rotation.y=angle;
+      o.metadata.pile=n;
+      o.topLog=group[n-1].root.metadata;
+    }
+  }
+}
 let lastPatch;
 function refreshDrops(s){
   lastPatch=pos.clone();
@@ -262,21 +289,25 @@ function refreshDrops(s){
       root.dispose();
       drops.delete(id);
     }
-  for (let i of visible)
-    if (!drops.has(i.id) && !T.InRiver(i)) {
-      let p = V(
-          i.x,
-          T.indoorHeight(i.x,i.z,i.loft?2.2:0) + (i.height ?? (i.sku === "gold" ? 0.025 : 0.087)),
-          i.z,
-        ),
-        o = prop(i, null, p, portion(i, null, world.now()));
-      if(i.sku==="log"&&i.id.startsWith("wood/")){
-        const cut=s.cuts?.[i.id.split("/")[1]];
-        if(cut){o.rotation.y=cut[1]+Math.PI/2;o.appear=cut[0]+1450;o.setEnabled(world.now()>=o.appear)}
-      }
-      o.metadata = { ...i, floor: true };
-      drops.set(i.id, o);
+  const logs=[];
+  for(const i of visible){
+    if(T.InRiver(i))continue;
+    let o=drops.get(i.id);
+    const y=T.indoorHeight(i.x,i.z,i.loft?2.2:0);
+    if(!o){
+      o=prop(i,null,V(i.x,y+(i.height??(i.sku==="gold"?.025:.087)),i.z),portion(i,null,world.now()));
+      o.metadata={...i,floor:true};
+      drops.set(i.id,o);
     }
+    if(i.sku!=="log")continue;
+    const cut=i.id.startsWith("wood/")&&s.cuts?.[i.id.split("/")[1]];
+    if(cut&&world.now()<cut[0]+1450){
+      o.appear=cut[0]+1450;o.setEnabled(false);continue;
+    }
+    o.appear=null;o.setEnabled(true);
+    logs.push({...i,y,root:o,angle:cut?cut[1]+Math.PI/2:0});
+  }
+  stackLogs(logs);
 }
 const grid = new Map(),
   key = (x, z) => Math.floor(x / 5) + 4096 * Math.floor(z / 5);
@@ -472,7 +503,7 @@ actions.addEventListener("pointerdown",e=>{
 canvas.onpointerdown=e=>{if(!useTouchList(e))startPointer(e,null)};
 function startPointer(e,control){
   if(reading || (landing && mounted))return;
-  const dismiss=document.activeElement===$("message") || !$("items").hidden;
+
   if(document.activeElement===$("message"))$("message").blur();
   if(!$("items").hidden)choose(null);
 
@@ -485,7 +516,7 @@ function startPointer(e,control){
   let x = e.clientX,
     y = e.clientY;
   fingers.set(e.pointerId, {
-    type: e.pointerType, control, dismiss,
+    type: e.pointerType, control,
     x,
     y,
     u: x,
@@ -519,7 +550,7 @@ function movePointer(e){
     yaw += (e.clientX - a.u) * 0.004;
     pitch = Math.max(
       (boat.mine?-9:stair?-65:-22) * degree,
-      Math.min((stair?66:42) * degree, pitch + (e.clientY - a.v) * 0.004),
+      Math.min((stair?66:boat.mine?42:72) * degree, pitch + (e.clientY - a.v) * 0.004),
     );
   }
   a.u = e.clientX;
@@ -531,7 +562,7 @@ function finishPointer(id, tap = false) {
   fingers.delete(id);
   if (a.walk) resetStick();
   if(a.control && a.moved)setTimeout(()=>blockedClicks.delete(a.control),450);
-  if (tap && !a.moved && !a.control && !a.dismiss) pick(a.x, a.y);
+
 }
 function clearTouches() {
   for (const [id, a] of fingers) if (a.type === "touch") finishPointer(id);
@@ -605,11 +636,15 @@ activity.touchAnimal=async(id,event)=>{
   sendAnimal(id,event);
   audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
 };
-function pick(x, y) {
-  if(passage || stair)return;
-  let best = Infinity,
-    action;
-  // Use the hull centre for the boarding range, even when tapping the bow.
+let nextFocus=0;
+function updateFocus(time){
+  if(time<nextFocus || !world.state)return;
+  nextFocus=time+65;
+  if(reading || !$("items").hidden || document.activeElement===$("message"))return;
+  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
+    return focusAction(null);
+  const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
+  let best=Infinity,action=null;
   const reachBoat = !world.preview && (
     Math.hypot(boat.x-pos.x,boat.z-pos.z)<=4.3 ||
     (!boat.crew.length && Math.abs(pos.z-boat.z)<=5 &&
@@ -618,52 +653,57 @@ function pick(x, y) {
       !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half))
   );
   function test(p, a) {
-    let d = B.Vector3.Distance(p, pos);
+    if(!a || a.fisher && a.person==null || a.fire!=null && held()?.sku!=="log")return;
+    const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
+    if(dx*forwardX+dz*forwardZ<d*.55 || d<.05)return;
+    if(a.position && (seat===a||B.Vector3.Distance(a.position,pos)>3.6))return;
+    if(a.animal!=null && d>2.35 || a.floor && Math.hypot(a.x-pos.x,a.z-pos.z)>3.59)return;
     if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.z<224 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
-    if (screen.z <= 0 || screen.z >= 1 || r > (a.sku ? 30 : 44) || r >= best)
+    if (screen.z <= 0 || screen.z >= 1 || r > innerHeight*(a.sku?.057:.084))return;
+    r+=d*innerHeight*.004;
+    if (r >= best)
       return;
     if (obstructed(pos.add(V(0,1.25,0)), p, a)) return;
     best = r;
     action = a;
   }
-  if(held()?.sku==="axe"&&!mounted){
+  if(activity.bell){
+    const bell=T.bells.get(activity.bell);
+    if(bell){
+      for(const offset of [-.8,0,.6])test(bell.rope.position.add(V(0,offset,0)),{ring:true});
+      test(bell.frame.position.add(V(0,-1,0)),{ring:true});
+    }
+    if(stair)return focusAction(action);
+  }
+  if(held()?.sku==="axe"&&!mounted&&!seat){
     for(const b of grid.get(key(pos.x,pos.z))||[]){
-      if(!b.tree||Math.hypot(b.p.x-pos.x,b.p.z-pos.z)>3.5)continue;
+      if(!b.tree||Math.hypot(b.p.x-pos.x,b.p.z-pos.z)>2.8)continue;
       const tree=treeKey(b.p);
       if(world.state.cuts?.[tree])continue;
       const y=T.floorHeight(b.p.x,b.p.z);
       for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,x:b.p.x,z:b.p.z,blows:5+Math.max(1,Math.min(6,Math.round((b.size||b.h.y*3.6)/3)))});
     }
   }
-  test(smith.root.position.add(V(0,1.1,0)),smith.root.action);
+  function person(root){
+    if(!root.isEnabled()||!root.action||!activity.canTrade(root.action.person)||!activity.atShop(root.action.person))return;
+    for(const h of [.72,1.18,1.58])test(root.position.add(V(0,h,0)),root.action);
+  }
+  person(smith.root);
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
   for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
     test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
-    test(r.position.add(V(0,h.worker.asleep?.85:1.14,0)),r.action);
+    if(!h.worker.asleep)person(r);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
   for (let o of targets) if (o.mesh.isEnabled() && !o.action.door && !o.action.sku) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
-  for (let o of drops.values()) if(o.isEnabled())test(o.position, o.metadata);
-  let exact = scene.pick(
-    x,
-    y,
-    (mesh) => mesh.isPickable && mesh.isEnabled() && !!mesh.metadata,
-  );
-  if (
-    exact.hit &&
-    (exact.pickedMesh.metadata.board ? reachBoat : B.Vector3.Distance(exact.pickedPoint, pos) < 3.8 && Math.abs(exact.pickedPoint.y-pos.y)<1.95) &&
-    !obstructed(pos.add(V(0,1.25,0)), exact.pickedPoint, exact.pickedMesh.metadata)
-  )
-    action = exact.pickedMesh.metadata;
-  if(action?.door && pos.x> -165 && pos.z<224 && pos.y>1.8)return;
-  if(action?.waymark)return note(action.waymark);
-  choose(action);
+  for(const o of drops.values())if(o.isEnabled())test(o.position,o.topLog||o.metadata);
+  focusAction(action);
 }
 function obstructed(from, to, a) {
   let dir = to.subtract(from),
@@ -1006,7 +1046,7 @@ function frame() {
   actors(dt, now);
   workForge(smith,now,pos);
   chopFrame(now);fallTrees(now);
-  for(const o of drops.values())if(o.appear&&now>=o.appear){o.setEnabled(true);o.appear=null}
+  for(const o of drops.values())if(o.appear&&now>=o.appear){refreshDrops(world.state);break}
   T.burnLogs(performance.now());
   T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
@@ -1062,6 +1102,7 @@ function frame() {
   publish(performance.now());
   stream(pos);pineStream(pos);
   scene.render();
+  updateFocus(performance.now());
 }
 async function run() {
   T.town();

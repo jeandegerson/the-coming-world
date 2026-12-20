@@ -12,6 +12,7 @@ const shops={
   38:["Baker","bread",2],39:["Cheesemonger","cheese",3],40:["Smith","axe",10],
   42:["Innkeeper","ale",3],60:["Blacksmith","axe",10]
 };
+activity.canTrade=id=>!!shops[id];
 let trading=null;
 const icons = {
   axe:'<g transform="rotate(34 24 22)"><path fill="#ae7044" stroke="#5d3821" stroke-width="2" d="M23 9h6v48h-7z"/><path fill="#90949a" stroke="#413830" stroke-width="2" d="M14 10h17l18-8q7 14 1 27l-19-9H14Z"/><path fill="#ede3c7" d="M45 5l4-3q7 14 1 27l-4-2q4-11-1-22"/></g>', 
@@ -124,6 +125,13 @@ async function act(op, id) {
   }
 }
 let sit, stand, currentSeat;
+export function focusAction(a){
+  if(busy || !$("items").hidden || trading!=null)return;
+  if(a?.person!=null&&!shops[a.person])a=null;
+  if(!a&&!choice)return;
+  choice=a;
+  draw();
+}
 export function choose(a) {
   trading=null;
   choice = a;
@@ -153,7 +161,7 @@ export function draw() {
   }
   lastBar = key;
   bar.replaceChildren();
-  if(activity.bell)button(bar,"Ring bell",()=>activity.ring());
+
   if(s.sleeping){
     button(bar,"Wake up",()=>act("wake"));
     return;
@@ -197,7 +205,8 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.tree){
+  if(a?.ring)button(bar,"Ring bell",()=>activity.ring());
+  else if(a?.tree){
     if(i?.sku==="axe")button(bar,"Chop tree",()=>{choose(null);activity.chop(a)});
   }else if(a?.animal!=null){
     const pet=a.kind==="cat"||a.kind==="dog";
@@ -238,7 +247,7 @@ export function draw() {
       choose(null);trading=a.person;lastBag=null;$("items").hidden=false;bag();
     });
   else if(a?.sku && a.floor)
-    button(bar,(a.wild?"Gather ":"Pick up ")+label(a),()=>act("pickup",a.id));
+    button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>act("pickup",a.id));
   else if (a && !home)
     button(bar, "Sit down", () => {
       choice = null;
@@ -247,8 +256,7 @@ export function draw() {
       draw();
     });
 
-  if (a) button(bar, home && a.person!=null ? "Close" : "Cancel", () => choose(null));
-  else if (i) {
+  if (i) {
     if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
