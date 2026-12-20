@@ -43,7 +43,7 @@ ctx.targets=[{mesh:{isEnabled:()=>true},position:chair.position,action:chair}];
 assert.equal(aim(),null);
 chair.position.z=.9;assert.equal(aim(),chair);
 let clock=100;
-Object.assign(ctx,{world:{state:{},peers:new Map(),now:()=>clock},held:()=>({sku:"sword"}),
+Object.assign(ctx,{stick:V(),keys:{},world:{state:{},peers:new Map(),now:()=>clock},held:()=>({sku:"sword"}),
   rising:null,facing:0,window:{addEventListener(){}},audio:{cue(){}},bladeDuration:p=>630+720*p});
 runInNewContext(src.slice(src.indexOf("let swordInput"),src.indexOf("let smith,cutting")),ctx);
 const press=(mode="Attack")=>ctx.activity.blade(mode,12,{style:{}});
@@ -59,3 +59,17 @@ release(false);assert.equal(ctx.f.blade,null);
 console.log("Close seating, taps, charge, recovery and guard cancellation passed");
 ctx.mounted="Ash";press("Defend");assert.equal(ctx.f.blade.mode,"guard");
 release(false);press();clock+=400;release();assert.equal(ctx.f.blade.mode,"cut");
+clock+=2000;ctx.mounted=null;ctx.stick=V(-1,0,0);press("Defend");assert.equal(ctx.f.blade.side,-1);
+ctx.stick=V(1,0,0);ctx.swordFrame(clock+=100);assert.equal(ctx.f.blade.side,1);
+release(false);ctx.stick=V(0,0,-1);press();release();assert.equal(ctx.f.blade.side,2);
+Object.assign(ctx,{pos:V(),yaw:0,landing:false,acceleration:0,free:()=>true,updateTower(){},dist:0,draw(){}});
+ctx.f.root={rotation:{}};
+ctx.T.Animate=()=>{};
+runInNewContext(src.slice(src.indexOf("function walk(dt)"),src.indexOf("let followHeight")),ctx);
+ctx.stick=V(1,0,0);
+for(const mode of ["wind","cut","guard","lower"]){
+ ctx.f.blade={mode};const start=ctx.pos.x;
+ ctx.walk(.04);
+ assert(ctx.pos.x>start&&ctx.facing===0);
+}
+console.log("Continuous strafing through windup, release and guard passed");

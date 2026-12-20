@@ -299,6 +299,10 @@ function refreshDrops(s){
       o.metadata={...i,floor:true};
       drops.set(i.id,o);
     }
+    if(i.pecks){
+      o.scaling.setAll(Math.pow(1-i.pecks/5,.55));
+      o.position.y=y+.087*o.scaling.y;
+    }
     if(i.sku!=="log")continue;
     const cut=i.id.startsWith("wood/")&&s.cuts?.[i.id.split("/")[1]];
     if(cut&&world.now()<cut[0]+1450){
@@ -801,26 +805,43 @@ function addLog(id,from){
   return true;
 }
 let swordInput=null,readyAt=0;
+// Camera-relative stick. A neutral stick keeps the high guard.
+function bladeSide(){
+  const x=stick.x+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),
+    z=stick.z+(keys.KeyW||keys.ArrowUp||0)-(keys.KeyS||keys.ArrowDown||0);
+  if(Math.hypot(x,z)<.2)return 0;
+  return Math.abs(x)>Math.abs(z)?Math.sign(x):z<0?2:0;
+}
+function aimBlade(now){
+  const side=bladeSide(),m=f.blade;
+  if(side!==m.side)f.blade={...m,side,changed:now};
+  if(swordInput.shown===side)return;
+  swordInput.shown=side;
+  swordInput.button.textContent=swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
+}
 function armed(){
   return held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
 activity.blade=(mode,id,button)=>{
   const now=world.now();
   if(!armed()||swordInput||now<readyAt)return;
-  swordInput={id,button};
+  swordInput={id,button,label:mode};
   if(!mounted)facing=yaw;
-  f.blade={mode:mode==="Attack"?"wind":"guard",at:now};
+  f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()};
+  aimBlade(now);
 };
 activity.endBlade=(id,commit)=>{
   if(!swordInput||id!==swordInput.id)return;
+  const side=bladeSide();
+  swordInput.button.textContent=swordInput.label;
   swordInput.button.style.backgroundImage="";
   swordInput=null;
   if(!commit||!armed()){f.blade=null;return}
   const now=world.now(),power=Math.min(1,Math.max(0,(now-f.blade.at)/1350));
   if(f.blade.mode==="guard"){
-    f.blade={mode:"lower",at:now,power};readyAt=now+210;
+    f.blade={mode:"lower",at:now,side,power};readyAt=now+210;
   }else{
-    f.blade={mode:"cut",power,at:now};readyAt=now+bladeDuration(power);
+    f.blade={mode:"cut",power,side,at:now};readyAt=now+bladeDuration(power);
     audio.cue("cloth",.65+power*.35);
   }
 };
@@ -837,6 +858,7 @@ function swordFrame(now){
     f.blade=null;
     return;
   }
+  if(swordInput)aimBlade(now);
   const m=f.blade;
   if(swordInput){
     const percent=Math.min(100,(now-m.at)/13.5);
@@ -855,7 +877,7 @@ function swordFrame(now){
       const cut=incomingHit?incoming:m,flag=incomingHit?"receivedCut":"sentCut";
       if(cut?.mode!=="cut"||peer[flag]===cut.at||now<cut.at+(incomingHit?195:330)||now>cut.at+530)continue;
       peer[flag]=cut.at;
-      const result=incomingHit?bladeContact(other,me,m,cut.at+195):bladeContact(me,other,incoming,cut.at+195);
+      const result=incomingHit?bladeContact(other,me,m,cut.at+195,cut.side):bladeContact(me,other,incoming,cut.at+195,cut.side);
       if(!result||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
       audio.cue(result==="hit"?"wood":"anvil",.42+.38*cut.power);
       if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
@@ -932,7 +954,7 @@ function walk(dt) {
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
   if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=yaw;
-  if ((f.blade&&(!mounted||f.blade.mode==="stun")) || reading || !$("items").hidden || (landing && mounted)) {
+  if (f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   if(boat.mine || sleeping || mounted || passage)rising=null;
@@ -971,7 +993,7 @@ function walk(dt) {
       }
     }
     if (len > 0.09) {
-      if (!keys.moving) choose(null);
+      if (!keys.moving&&!f.blade) choose(null);
       keys.moving = true;
       const dx=(x*c+z*s)*step, dz=(z*c-x*s)*step;
       // Same camera-relative walking and axis sliding everywhere.
@@ -982,7 +1004,7 @@ function walk(dt) {
         p=pos.add(V(0,0,dz/steps));
         if(free(p,true))pos=p;
       }
-      facing=turn(facing,Math.atan2(dx,dz),dt*13);
+      if(!f.blade||mounted)facing=turn(facing,Math.atan2(dx,dz),dt*13);
       updateTower();
     }
     if (len <= 0.09) keys.moving = false;
@@ -1192,7 +1214,7 @@ function frame() {
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
-  updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request);
+  updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers);
   view(dt);
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);

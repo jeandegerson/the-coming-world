@@ -21,10 +21,11 @@ export function traveler(id) {
   return f;
 }
 export const bladeDuration=power=>630+720*power;
-export function bladeContact(attacker,defender,guard,impact){
+export function bladeContact(attacker,defender,guard,impact,side=0){
   const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
   if(!d||d>1.85||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
-  if(guard?.mode==="guard"&&guard.at<=impact&&
+  const cover=Math.abs(side)===1?-side:side;
+  if(guard?.mode==="guard"&&(guard.side??0)===cover&&(guard.changed??guard.at)<=impact&&
      -(x*Math.sin(defender.yaw)+z*Math.cos(defender.yaw))>.32*d)
     return impact-guard.at<=270?"parry":"block";
   return "hit";
@@ -312,12 +313,27 @@ function animateItem(f, item, start, now, local) {
     if(active&&f.stride<.12&&!f.inSaddle)T.bend(f,.19*slash-.12*recoil+.06*guard,.46*active+.32*slash);
     const hand=f.inSaddle?V(.43+.05*wind-.08*guard,.26+.49*wind-.09*slash+.27*guard,.14+.27*slash+.18*guard):V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
       .24-.12*wind+.20*slash+.17*guard-.13*recoil);
+    const side=m?.side??0;
+    const lateral=Math.abs(side)===1;
+    const low=side===2;
+    // Keep the rein hand free. A lateral cut crosses the body, while
+    // the high and rising cuts travel in a near-vertical plane.
+    const raised=wind+guard;
+    const sign=lateral?side:0;
+    const targetX=f.inSaddle?.29:.09;
+    hand.x+=(targetX+.27*sign-hand.x)*raised;
+    hand.x+=(targetX-.24*sign-hand.x)*slash;
+    hand.y+=((low?.04:lateral?.39:.73)-hand.y)*raised;
+    hand.y+=((low?.55:lateral?.35:.15)-hand.y)*slash;
+    hand.z+=.08*guard;
     const fore=reachPalm(f,hand);
     f.prop.position=V(0,-.308,0);
-    // Turn the point through a forward arc before following through across the body.
-    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(
-      f.inSaddle?V(.62-1.2*wind+1.54*slash-.4*guard,-.37+.7*guard,-.68-.34*wind+.29*slash+1.63*guard):V(.65-1.29*wind+1.24*slash-.39*guard-.5*recoil,-.16+.5*guard,
-        -.35-.56*wind+1.09*slash+1.47*guard-.43*recoil)));
+    const pitch=.65+((low?2.35:lateral?.36:-.55)-.65)*wind+
+      ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil;
+    const roll=-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
+      (f.inSaddle?-.24:0);
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(pitch,
+      lateral?sign*(.42*wind-.56*slash):-.12,roll)));
     if(active&&!f.inSaddle){
       f.stroking=true;
       reachPalm(f,V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash),true,active);

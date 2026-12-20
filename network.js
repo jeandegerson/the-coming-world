@@ -89,7 +89,10 @@ export async function connect(current, callbacks) {
         !Number.isFinite(move.at)||move.at>p.t+100||
         (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
         (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))p.blade=null;
-      else p.blade={mode:move.mode,at:move.at,power:["cut","lower"].includes(move.mode)?move.power:0,length:move.mode==="stun"?move.length:0};
+      else p.blade={mode:move.mode,at:move.at,
+        side:[-1,0,1,2].includes(move.side)?move.side:0,
+        changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=p.t+100?move.changed:move.at,
+        power:["cut","lower"].includes(move.mode)?move.power:0,length:move.mode==="stun"?move.length:0};
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
       if(!Number.isFinite(p.spin) || Math.abs(p.spin)>2) p.spin=0;

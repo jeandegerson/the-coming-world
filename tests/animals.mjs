@@ -76,14 +76,22 @@ for(let k=0;k<360;k++){
   }
 }
 assert(nave&&homes);
-const meal=[{id:"lunch",sku:"meat",x:0,z:17,dropped:base+181000}];
-let eaten=false;
-for(let k=0;k<350;k++){
- updateAnimals(base+181000+k*100,.1,R.V(0,0,17),()=>{},0,[],meal,(op,target)=>{
-   assert.equal(op,"scavenge");assert.equal(target,"lunch@"+meal[0].dropped);
-   assert(flock.some(a=>a.meal&&!a.trip&&Math.abs(a.root.position.y)<.03));
-   meal.length=0;eaten=true;
- });
+let clock=base+181000;
+for(const n of [1,2,3]){
+ for(const a of flock){a.trip=a.meal=null;a.retry=0;a.untilFlight=clock+80000}
+ const meal=[{id:"lunch",sku:"meat",x:0,z:17,dropped:clock-clock%3+n-1,pecks:0}];
+ const tick=(x,peers)=>updateAnimals(clock+=100,.1,R.V(x,0,17),()=>{},0,[],meal,(op,target)=>{
+   assert.equal(op,"scavenge");assert.equal(target,"lunch@"+meal[0].dropped+"@"+meal[0].pecks);
+   if(++meal[0].pecks===5)meal.length=0;
+ },peers);
+ for(let k=0;k<30;k++)tick(1);
+ assert(!flock.some(a=>a.meal));
+ for(let k=0;k<10;k++)tick(5);
+ assert.equal(flock.filter(a=>a.meal).length,n);
+ tick(5,new Map([[1,{f:{root:{position:R.V(0,0,18)}}}]]));
+ assert(!flock.some(a=>a.meal));
+ for(let k=0;k<550&&meal.length;k++)tick(5);
+ assert.equal(meal.length,0);
+ tick(5);
 }
-assert(eaten);
-console.log("House and nave landings, descent and scavenging passed");
+console.log("House and nave landings, group feeding and human proximity passed");

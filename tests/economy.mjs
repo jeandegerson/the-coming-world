@@ -406,5 +406,19 @@ await db.exec("reset role;update tcw.objects set dropped_ms=dropped_ms-10000 whe
 assert((await eat(food.dropped)).floor.some(o=>o.id===food.id));
 assert(!(await eat(food.dropped-10000)).floor.some(o=>o.id===food.id));
 console.log("Crow feeding and stale drop protection passed");
+await db.exec('reset role');
+await db.exec(readFileSync(new URL("../db/pecks.sql",import.meta.url),"utf8"));
+await db.exec("insert into tcw.objects(id,sku,place,x,z,remaining,dropped_ms) values('lunch','fish','floor',5,19,1,10)");
+for(let n=0;n<5;n++){
+ await db.exec("reset role;update tcw.objects set last_peck=0 where id='lunch'");
+ const result=await atInn("scavenge","lunch@10@"+n);
+ const left=result.floor.find(o=>o.id==="lunch");
+ if(n===4)assert(!left);
+ else{
+  assert.equal(left.pecks,n+1);
+  assert.equal((await atInn("scavenge","lunch@10@"+(n+1))).floor.find(o=>o.id==="lunch").pecks,n+1);
+ }
+}
+console.log("Five shared portions and simultaneous peck protection passed");
 await db.close();
 }
