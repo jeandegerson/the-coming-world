@@ -457,5 +457,10 @@ const won=await fight(1,"read","");
 assert.equal(won.hand,fighters[1].hand);assert.equal(won.duel.mine,hits);
 assert.equal((await fight(2,"pickup",fighters[2].hand)).hand,fighters[2].hand);
 console.log("Shared duel scoring, duplicate protection and disarm passed");
+await db.exec(readFileSync(new URL("../db/sprint.sql",import.meta.url),"utf8"));
+await db.exec("reset role;update tcw.players set stamp=stamp-10000");
+await play(1,"save","",13,87);
+await assert.rejects(play(1,"save","",13,125),/Invalid position/);
+console.log("Sustained sprint and excessive speed rejection passed");
 await db.close();
 }

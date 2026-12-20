@@ -179,6 +179,7 @@ export function actors(dt, now,viewer) {
     r.position = reset?v:Vec.Lerp(prev,v,1-Math.exp(-dt*19));
     peer.rejoined=false;
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
+    f.sprint=Number.isFinite(p.sprint)&&!p.mount&&!p.aboard?clamp(p.sprint):0;
     T.Animate(f, reset||p.aboard ? 0 : clamp(Vec.Distance(prev,r.position)/dt/2.25),!reset&&!p.mount&&p.item?.sku==="sword"&&backstep(prev,r.position,p.yaw));
     if(p.seat)peer.seatHeight=p.seat;
     peer.sitting=reset?+!!p.seat:clamp((peer.sitting||0)+(p.seat?1:-1)*dt*2.2);
@@ -385,7 +386,7 @@ function animateItem(f, item, start, now, local) {
     f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
   }
   f.head.rotation.x = 0;
-  if(!f.inSaddle || item)f.rightElbow.rotation = rot(-16, 0, 0);
+  if(!f.inSaddle || item)f.rightElbow.rotation = rot(-16-(item?0:53*(f.runWeight||0)), 0, 0);
   if (!item) {
     // Ease back into the current walking or sitting pose after releasing.
     f.lift = f.tip = 0;

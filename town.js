@@ -2400,7 +2400,8 @@ export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
     f.stroking=false;
   }
   f.stride = approach(f.stride, amount, elapsed * 4.7);
-  f.phase += elapsed * (9.5 * f.stride) * (reverse?-1:1);
+  const run=f.runWeight=(f.sprint||0)*f.stride;
+  f.phase += elapsed * ((9.5+3.6*run) * f.stride) * (reverse?-1:1);
   let a = Math.sin(f.phase) * f.stride,
     b = Math.sin(f.phase * 2) * f.stride;
   let swing = Math.cos(f.phase) * f.stride;
@@ -2419,9 +2420,34 @@ export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
   if (f.riding) { f.leftElbow.rotation = rot(-16,0,0); f.riding=false; }
   f.leftArm.rotation = rot(-a * 21 + 4, 0, -6);
   f.rightArm.rotation = rot(a * 21 + 4, 0, 6);
+  if(run>0){
+    // Each foot sweeps back through stance then folds up and through.
+    // Solve hip and knee angles from the ankle path, keeping the trunk
+    // pitched independently of the lower body.
+    const lean=reverse?.06:.23;
+    const height=.804-.043*Math.cos(2*f.phase);
+    f.body.position.y+=(height-f.body.position.y)*run;
+    f.body.rotation.x+=(lean-f.body.rotation.x)*run;
+    f.body.rotation.y-=.095*a*run;
+    for(let i=0;i<2;i++){
+      const leg=i?f.rightLeg:f.leftLeg,knee=i?f.rightKnee:f.leftKnee;
+      const phase=f.phase+i*Math.PI;
+      const swing=Math.max(0,-Math.cos(phase));
+      const forward=-.35*Math.sin(phase),lift=swing*(.235-.12*forward/.35);
+      const drop=height-.06*Math.cos(lean)-.072-lift;
+      const half=Math.acos(Math.min(1,Math.hypot(drop,forward)/.728));
+      const hip=-Math.atan2(forward,drop)-half;
+      leg.rotation.x+=(hip-lean-leg.rotation.x)*run;
+      knee.rotation.x+=(2*half-knee.rotation.x)*run;
+      f.boots[i].rotation.x=(.7*swing-hip-2*half)*run;
+    }
+    f.leftArm.rotation.x-=run*(.39*a+.17);
+    f.rightArm.rotation.x+=run*(.39*a-.17);
+  }
+  if(f.sprint!==undefined)f.leftElbow.rotation.x=(-16-53*run)*degree;
   const breath=Math.sin(Time.time*1.48+f.breath)*(1-f.stride);
   f.leftArm.position.y=f.rightArm.position.y=.46+.004*breath;
-  f.cape.rotation = rot(7*f.stride+2*Math.sin(2*f.phase-.52)*f.stride+.52*breath,3*a,-2*swing);
+  f.cape.rotation = rot(7*f.stride+19*run+2*Math.sin(2*f.phase-.52)*f.stride+.52*breath,3*a,-2*swing);
 }
 function Chair(x, z, heading) {
   let seat = { position: V(x, 0, z), heading, height: 0.46 };

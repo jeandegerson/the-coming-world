@@ -79,6 +79,10 @@ for(let i=0;i<50;i++){
  assert(!$("stick").hidden);
 }
 assert(Math.abs(ios.yaw-4)<.0001);
+for(const [distance,expected] of [[75,false],[90,true],[70,true],[55,false]]){
+ left.clientX=80+distance;window.touchmove({touches:[left]});
+ assert.equal(runInNewContext("stick.sprint",ios),expected);
+}
 window.touchend({touches:[],changedTouches:[left]});
 assert($("stick").hidden);
 console.log("50 repeated camera drags during one continuous walk passed");

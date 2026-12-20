@@ -154,7 +154,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
+  sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -490,6 +490,7 @@ function releaseInput() {
 function resetStick() {
   stick = V();
   $("stick").firstChild.style.transform = "";
+  $("stick").style.borderColor="";
   $("stick").hidden = true;
 }
 for (const event of [
@@ -563,7 +564,10 @@ function movePointer(e){
   if (!a.moved) return;
   if(a.control)blockedClicks.add(a.control);
   if (a.walk) {
-    stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
+    const radius=Math.hypot(dx,dy);
+    a.sprint=radius>=(a.sprint?64:82);
+    stick=V(dx,0,-dy).scale(1/Math.max(46,radius));
+    stick.sprint=a.sprint;
     let ring = $("stick");
     ring.hidden = false;
     ring.style.left = a.x + "px";
@@ -611,7 +615,10 @@ if(nativeTouch){
     for(const t of e.changedTouches){
       const control=actions.contains(t.target)?t.target:null;
       if(control){
-        if(control.dataset?.blade)continue;
+        if(control.dataset?.blade){
+          activity.blade(control.dataset.blade,touchId(t),control);
+          continue;
+        }
         blockedClicks.delete(control);
         if(t.clientX<innerWidth*.46 || !actions.classList.contains("orbit"))continue;
       }else if(t.target!==canvas)continue;
@@ -622,6 +629,10 @@ if(nativeTouch){
     let handled=false;
     for(const t of e.touches){
       const id=touchId(t);
+      if(t.target?.dataset?.blade==="Attack"&&(swordInput?.id===id||pendingBlade?.id===id)){
+        const guard=document.elementFromPoint(t.clientX,t.clientY);
+        if(guard?.dataset?.blade==="Defend")activity.blade("Defend",id,guard);
+      }
       if(!fingers.has(id))continue;
       movePointer(sample(t));
       handled ||= fingers.get(id).moved;
@@ -633,6 +644,7 @@ for(const event of ["touchend","touchcancel"])
   window.addEventListener(event,e=>{
     for(const t of e.changedTouches||[]){
       if(event==="touchend")movePointer(sample(t));
+      if(t.target?.dataset?.blade)activity.endBlade(touchId(t),event==="touchend");
       finishPointer(touchId(t),event==="touchend");
     }
     if(!e.touches.length)clearTouches();
@@ -885,17 +897,39 @@ function aimBlade(now){
 function armed(){
   return !activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
-activity.blade=(mode,id,button)=>{
-  const now=world.now();
-  if(mode==="Defend"&&swordInput&&f.blade?.mode==="wind")activity.endBlade(swordInput.id,false);
-  if(mode==="Defend"&&f.blade?.mode==="lower")readyAt=now;
-  if(!armed()||swordInput||now<readyAt)return;
+// One pending intent, never a chain of attacks. A guard can interrupt a
+// wind-up, or take over after the damaging portion of a committed cut.
+let pendingBlade=null,guardAt=0;
+function clearPending(){
+  if(pendingBlade)pendingBlade.button.style.opacity="";
+  pendingBlade=null;
+}
+function beginBlade(mode,id,button,now){
   swordInput={id,button,label:mode};
-
   f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()??0};
   aimBlade(now);
+}
+activity.blade=(mode,id,button)=>{
+  const now=world.now();
+  if(!armed())return;
+  if(swordInput?.label===mode||pendingBlade?.mode===mode&&!pendingBlade.released&&now<pendingBlade.start)return;
+  clearPending();
+  if(swordInput)activity.endBlade(swordInput.id,false);
+  const start=mode==="Defend"?guardAt:readyAt;
+  if(now<start){
+    pendingBlade={mode,id,button,start};
+    button.style.opacity=".68";
+    return;
+  }
+  beginBlade(mode,id,button,now);
 };
 activity.endBlade=(id,commit)=>{
+  if(pendingBlade?.released&&id!=null&&!commit)return; // capture loss after pointerup
+  if(pendingBlade&&(id===pendingBlade.id||id==null)){
+    if(!commit)clearPending();
+    else pendingBlade.released=world.now();
+    return;
+  }
   if(!swordInput||id!==swordInput.id)return;
   const side=bladeSide()??0;
   swordInput.button.textContent=swordInput.label;
@@ -904,19 +938,30 @@ activity.endBlade=(id,commit)=>{
   if(!commit||!armed()){f.blade=null;return}
   const now=world.now(),power=Math.min(1,Math.max(0,(now-f.blade.at)/1350));
   if(f.blade.mode==="guard"){
-    f.blade={...f.blade,mode:"lower",since:f.blade.at,at:now,power};readyAt=now+145;
+    f.blade={...f.blade,mode:"lower",since:f.blade.at,at:now,power};
   }else{
     const at=Math.round(now);
     f.blade={mode:"cut",power,side,at,drive:f.advance||0};readyAt=now+bladeDuration(power);
+    guardAt=now+370+power*270;
     if(world.online&&world.peers.size)request("swing",at+":"+(power<1/3?1:power<2/3?2:3));
     audio.cue("cloth",.65+power*.35);
   }
 };
+function resumeBlade(now){
+  const q=pendingBlade;
+  if(!q||now<q.start)return;
+  clearPending();
+  if(q.released&&now-q.released>460)return;
+  beginBlade(q.mode,q.id,q.button,now);
+  if(q.released)activity.endBlade(q.id,true);
+}
 for(const kind of ["pointerup","pointercancel","lostpointercapture"])
   window.addEventListener(kind,e=>activity.endBlade(e.pointerId,kind==="pointerup"),true);
 function stagger(now,length,hit=false,power=0,side=0){
   if(swordInput)activity.endBlade(swordInput.id,false);
-  readyAt=Math.max(readyAt,now+length);
+  clearPending();
+  guardAt=now+length;
+  readyAt=Math.max(readyAt,guardAt);
   f.blade={mode:"stun",at:now,length,hit,power,side};
 }
 function separate(now,partial=false){
@@ -924,10 +969,12 @@ function separate(now,partial=false){
 }
 function swordFrame(now){
   if(!armed()){
+    clearPending();
     if(swordInput)activity.endBlade(swordInput.id,false);
     f.blade=null;
     return;
   }
+  resumeBlade(now);
   if(swordInput)aimBlade(now);
   const m=f.blade;
   if(swordInput){
@@ -935,7 +982,7 @@ function swordFrame(now){
     swordInput.button.style.backgroundImage=m.mode==="wind"?
       "linear-gradient(to right,#ad732d99 "+percent+"%,transparent "+percent+"%)":
       "linear-gradient(#59738c99,#59738c99)";
-  }else if(now>=readyAt)f.blade=null;
+  }else if(m?.mode==="lower"?now-m.at>=145:now>=readyAt)f.blade=null;
   // Resolve only local reactions. No remote message can change inventory or position.
   const me={x:pos.x,z:pos.z,yaw:facing};
   for(const peer of world.peers.values()){
@@ -1036,6 +1083,11 @@ function walk(dt) {
   if (activity.down || f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
+  const run=stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
+    !world.state.leading&&!f.casting&&!cutting&&Math.hypot(x,z)>.9;
+  f.sprint=mounted||boat.mine||sleeping||seat||activity.down?0:
+    Math.max(0,Math.min(1,(f.sprint||0)+dt*(run?2.95:-4.7)));
+  if(stick.sprint!==undefined)$("stick").style.borderColor=run?"#ffce77":"";
   if(boat.mine || sleeping || mounted || passage)rising=null;
   if(boat.mine || sleeping) {
     if(boat.helm) row(x,z,dt);
@@ -1046,7 +1098,7 @@ function walk(dt) {
   const gaitTarget=mounted && !held() && activity.gallop && Math.hypot(x,z)>.09?1:0;
   acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 5.15+3.15*acceleration : 2.25) * dt) / Math.max(1, len),
+    step = ((mounted ? 5.15+3.15*acceleration : 2.25+2.35*f.sprint) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -1083,7 +1135,7 @@ function walk(dt) {
       keys.moving = true;
       const dx=(x*c+z*s)*step, dz=(z*c-x*s)*step;
       // Same camera-relative walking and axis sliding everywhere.
-      const steps=mounted?Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16)):1;
+      const steps=mounted||f.sprint?Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16)):1;
       for(let i=0;i<steps;i++){
         let p=pos.add(V(dx/steps,0,0));
         if(free(p,true))pos=p;
@@ -1098,7 +1150,7 @@ function walk(dt) {
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
     let delta = B.Vector3.Distance(pos, before);
     dist += delta;
-    const stepLength=mounted?.78+acceleration*.36:Math.PI*2.25/9.5;
+    const stepLength=mounted?.78+acceleration*.36:Math.PI*(2.25+2.35*f.sprint)/(9.5+3.6*f.sprint);
     if (dist > stepLength) {
       dist -= stepLength;
       let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(

@@ -14,7 +14,7 @@ assert(!inWard(R.V(39,15,131)));
 const wind={mode:"wind",at:0,side:1};
 for(const n of [0,4]){
  const b=bout(0,()=>.8);b.next=3000;b.history=Array(n).fill(1);
- think(b,2000,1.6,wind);think(b,2200,1.6,wind);assert(!b.move);
+ think(b,2000,1.6,wind);think(b,2160,1.6,wind);assert(!b.move);
  think(b,2250,1.6,wind);
  assert.equal(b.move?.mode==="guard",n===4);
  if(n)assert.equal(b.move.side,-1);
@@ -148,3 +148,31 @@ assert(tip(-1,false).x>0&&tip(-1,true).x<0);
 assert(tip(0,false).y<tip(0,true).y);
 assert(tip(2,false).y>tip(2,true).y);
 console.log("Reach, footwork, frame rates and four blade deflections passed");
+const riposte=bout(0,()=>.2);
+riposte.move={mode:"guard",at:2220,side:-1};riposte.lower=3000;
+const quick={mode:"cut",side:1,at:2100,power:.1};
+contact(riposte,2400,me,foe,quick,()=>{});
+think(riposte,2510,1.45,null);
+assert.equal(riposte.move?.mode,"wind");
+assert(riposte.release<2800);
+const veteran=bout(0,()=>.3);
+veteran.next=2200;
+const passive={mode:"guard",auto:true,at:1000};
+think(veteran,1800,1.6,passive);think(veteran,2250,1.6,passive);
+assert(veteran.release-2250>900);
+console.log("Riposte and sustained guard counter passed");
+for(const fps of [30,60]){
+ const runner=traveler("adced123");
+ T.Time.deltaTime=1/fps;
+ runner.sprint=runner.stride=1;
+ let min=1,max=-1;
+ for(let i=0;i<fps;i++){
+  T.Animate(runner,1);
+  for(const boot of runner.boots){
+   const y=BABYLON.Vector3.TransformCoordinates(R.V(0,-.072,0),boot.computeWorldMatrix(true)).y;
+   min=Math.min(min,y);max=Math.max(max,y);
+  }
+ }
+ console.log("Sprint clearance",fps,min,max);
+ assert(min>-.05&&min<.045&&max>.18);
+}
