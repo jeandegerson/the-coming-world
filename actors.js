@@ -20,6 +20,7 @@ export function traveler(id) {
   bake();
   return f;
 }
+export const chopBeat=1160;
 export function actors(dt, now) {
   let t = now / 1000;
   T.Time.time = t;
@@ -59,6 +60,11 @@ export function actors(dt, now) {
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;
     f.saddleStart=p.started;
+    if(Number.isFinite(f.chopping)){
+      const beat=Math.floor((now-f.chopping)/chopBeat-.87);
+      if(beat>=0 && f.lastStroke!==beat)audio.cue("axeBite",.62*(1-Vec.Distance(f.root.getScene().activeCamera?.position??v,v)/21));
+      f.lastStroke=beat;
+    }
     if(!p.mount)hold(f, p.item, p.started, now, false);
   }
 }
@@ -272,14 +278,19 @@ function animateItem(f, item, start, now, local) {
   }
   if(item.sku==="log"||item.sku==="axe"){
     const log=item.sku==="log",swing=!log&&f.chopping!=null;
-    const phase=swing?Math.min(1,Math.max(0,(now-f.chopping)/940)%1):0;
+    const phase=swing?Math.min(1,Math.max(0,(now-f.chopping)/chopBeat)%1):0;
     const strike=phase<.57?smooth(phase/.57):1-smooth((phase-.57)/.31);
-    const angle=log?0:swing?1.55-2.08*strike:.54;
+    const angle=log?0:swing?1.6-2.24*strike:.54;
     const grip=log?V(.25,.17,.33):swing?V(.09,.18+.54*strike,.45-.24*strike):V(.36,.14,.31);
     const fore=reachPalm(f,grip);
     if(log||swing)f.stroking=true;
     if(log||swing)reachPalm(f,log?V(-.25,.17,.33):grip.add(V(-.12,-.115*Math.cos(angle),-.115*Math.sin(angle))),true);
-    if(swing)f.body.rotation.x+=.23*(1-strike);
+    if(swing){
+      f.body.rotation.x+=.32*(1-strike)-.08*strike;
+      f.body.rotation.y+=.28*strike-.11;
+      f.head.rotation.x+=.12*(1-strike);
+      f.body.position.y-=.065*(1-strike);
+    }
     f.prop.position=V(0,-.308,0);
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));
     if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
@@ -385,4 +396,53 @@ export function strokeBack(f,a,t){
   f.stroking=true;
   const back=Vec.TransformCoordinates(V(0,(a.cat?.185:.235)+lift*.055,.055+.135*Math.cos(cycle)),a.body.computeWorldMatrix(true));
   reachPalm(f,Vec.TransformCoordinates(back,f.body.computeWorldMatrix(true).clone().invert()),true,weight);
+}
+
+// Walk the short arc between the anvil, hearth and quenching tub.
+export function workForge(f,now,listener){
+ const t=(now%29000)/1000;
+ const pulse=(a,b,c,d)=>smooth((t-a)/(b-a))-smooth((t-c)/(d-c));
+ const heat=pulse(0,1.7,6,7.7),cool=pulse(17,18.55,20.5,22);
+ const walk=pulse(0,.3,1.45,1.7)+pulse(6,6.3,7.45,7.7)+pulse(17,17.3,18.25,18.55)+pulse(20.5,20.8,21.7,22);
+ const p=f.root.position;
+ p.set(13.78-.39*heat+.29*cool,0,42.06+.69*heat-.43*cool);
+ const dist=Vec.Distance(listener,p),gain=clamp(1-dist/30)**2;
+ const rest=pulse(22,22.9,27.8,28.98),attend=rest*clamp((4.5-dist)/2);
+ const yaw=Math.PI-1.8*heat-.86*cool;
+ f.root.rotation.y=turn(yaw,Math.atan2(listener.x-p.x,listener.z-p.z),attend);
+ T.Animate(f,.58*walk);
+ const blows=[8.49,9.32,10.08,10.99,12.69,13.55,14.33,15.28,16.13];
+ let lift=0,impact=9;
+ for(const b of blows){
+  const u=t-b;
+  lift+=smooth((u+.64)/.44)*(1-smooth((u+.20)/.2));
+  if(u>=0)impact=Math.min(impact,u);
+ }
+ if(t>=f.forgeTime&&t-f.forgeTime<.3){
+  if(blows.some(b=>b>f.forgeTime&&b<=t))audio.cue("anvil",gain*.78);
+  if([2.1,3.73,5.12].some(b=>b>f.forgeTime&&b<=t))audio.cue("bellows",gain);
+  if(f.forgeTime<18.82&&t>=18.82)audio.cue("hiss",gain);
+ }
+ f.forgeTime=t;
+ const dip=pulse(18.55,18.9,19.9,20.4);
+ f.body.rotation.x+=.09-.16*lift+.17*dip-.11*rest;
+ f.head.rotation.x=.29-.24*rest-.12*lift;
+ f.head.rotation.y=.13*Math.sin(t*2.3)*(1-attend);
+ const grip=(tool,left,point,angle)=>{
+   const fore=reachPalm(f,point,left);
+   tool.position.set(0,-.308,0);
+   tool.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));
+ };
+ const idle=Math.max(heat,cool,rest,walk);
+ grip(f.hammer,false,V(.14+.19*idle,.301+.409*lift-.18*idle,.267-.10*lift-.14*idle),-1.21*lift+.84*idle);
+ grip(f.tongs,true,V(-.052-.128*idle,.18+.037*Math.sin(4*t)*heat-.055*dip,.118+.152*heat+.062*cool),.30*dip-.19*rest);
+ for(const [i,s] of f.sparks.entries()){
+  const active=impact<.22+.018*i&&dist<23;
+  s.setEnabled(active);
+  if(active){
+   const r=impact*(.63+i*.137);
+   s.position.set(13.58+r*Math.cos(i*2.4),.94+impact*(1.11+.19*i-5*impact),41.42+r*Math.sin(i*2.4));
+   s.rotation.z=i+impact*10;
+  }
+ }
 }

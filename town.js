@@ -3582,7 +3582,44 @@ export function forge(){
  box("Sign",11.74,2.48,39.93,1.04,.82,.11,leather);
  box("Axe sign",11.68,2.48,39.85,.08,.69,.04,grain).rotation.z=-.55;
  box("Blade sign",11.9,2.6,39.84,.38,.25,.05,grain).rotation.z=-.55;
- Block("Hammer",V(0,-.31,.1),V(.046,.048,.45),timber,false,smith.rightElbow);
- Block("Hammer head",V(0,-.31,.31),V(.13,.21,.13),iron,false,smith.rightElbow);
+ // Smoke hood, masonry cheeks and a shelved rack of unfinished tools.
+ for(const j of [-1,1]){
+  box("Hearth cheek",14.32+j*.54,1.04,43.11,.16,.68,.92,stone);
+  box("Eaves",13+j*2,2.93,42,.18,.21,4.48,timber);
+  for(let k=0;k<6;k++)Beam("Rafter",V(13+j*2.23,2.83,40+k*.81),V(13,3.84,40+k*.81),.103,timber);
+  for(let k=0;k<4;k++)box("Roof course",13+j*(.35+k*.57),4.02-k*.255,42,.093,.065,4.68,timber).rotation.z=-j*.42;
+ }
+ box("Ridge",13,3.98,42,.24,.21,4.79,timber);
+ for(let i=0;i<7;i++)box("Smoke hood",14.32,1.43+i*.123,43.12+i*.053,1.5-i*.105,.135,1.45-i*.109,i===0?iron:stone);
+ for(let i=0;i<18;i++)box("Clinker",13.94+i%6*.15,.85+.024*Math.sin(i),42.58+Math.floor(i/6)*.21,.135,.091,.161,i%3?iron:amber);
+ for(const y of [1.18,1.93])box("Rack",13.4,y,43.7,.85,.105,.13,timber);
+ for(let i=0;i<5;i++){
+  box("Hanging tool",13.09+i*.16,1.52,43.58,.04,.9+.23*Math.sin(i),.049,iron);
+  box("Handle",13.09+i*.16,2,43.58,.065,.28,.068,timber);
+ }
+ for(const y of [.13,.34,.55])for(let i=0;i<4;i++)
+  box("Billets",11.29+i*.21,y,43.26,.195,.18,.89,timber);
+ const tub=(name,y,r,h,m)=>{Form(null,name,m,[0,r,r],[h,r,r]).position=V(14.68,y,41.02)};
+ tub("Quench tub",0,.33,.74,timber);
+ for(const y of [.11,.59,.73])tub("Hoop",y,.35,.044,iron);
+ tub("Water",.75,.316,.018,Surface("Trough",[61,88,94],0));
+ for(let i=0;i<3;i++)for(let k=0;k<9;k++){
+  const a=.33+k*.31;
+  box("Horseshoe",13.32+i*.36+.119*Math.cos(a),2.55-.16*Math.sin(a),39.995,.056,.069,.07,iron).rotation.z=-a;
+ }
+ const joint=(name,parent=null)=>Joint(parent,name,V());
+ smith.hammer=joint("Hammer grip",smith.rightElbow);
+ Block("Hammer",V(0,0,.1),V(.046,.048,.46),timber,false,smith.hammer);
+ Block("Hammer head",V(0,0,.31),V(.15,.21,.13),iron,false,smith.hammer);
+ smith.tongs=joint("Tongs",smith.leftElbow);
+ for(const j of [-1,1])Block("Tong",V(.078,0,.16+j*.02),V(.025,.03,.52),iron,false,smith.tongs).rotation.y=.41+j*.092;
+ Block("Hot stock",V(.195,0,.453),V(.31,.048,.069),amber,false,smith.tongs);
+ Block("Apron",V(0,.1,.139),V(.34,.64,.048),leather,false,smith.body);
+ Block("Buckle",V(0,.046,.17),V(.093,.061,.016),grain,false,smith.body);
+ smith.sparks=Array.from({length:7},()=>{
+  const spark=joint("Scale");
+  Block("Spark",V(),V(.018,.038,.018),amber,false,spark);
+  spark.setEnabled(false);return spark;
+ });
  return smith;
 }

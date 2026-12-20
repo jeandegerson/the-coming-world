@@ -14,7 +14,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, strokeBack,
+  actors, strokeBack, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -241,7 +241,10 @@ function inventory(s) {
   if(!s.mount || s.hand){activity.gallop=false;acceleration=0;}
   mounted=s.mount;
   if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
-  syncForest(s.cuts||{},T.floorHeight);
+  syncForest(s.cuts||{},T.floorHeight,(id,start)=>{
+    const [x,z]=id.split(":").map(Number);
+    if(world.now()-start<1300)audio.cue("timberFall",1-Math.hypot(pos.x-x/100,pos.z-z/100)/38);
+  });
   for (let o of T.stock){
     o.mesh.isPickable=false;
     o.mesh.setEnabled(s.stock.includes(o.action.id));
@@ -631,7 +634,7 @@ function pick(x, y) {
       const tree=treeKey(b.p);
       if(world.state.cuts?.[tree])continue;
       const y=T.floorHeight(b.p.x,b.p.z);
-      for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,x:b.p.x,z:b.p.z});
+      for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,x:b.p.x,z:b.p.z,blows:5+Math.max(1,Math.min(6,Math.round((b.size||b.h.y*3.6)/3)))});
     }
   }
   test(smith.root.position.add(V(0,1.1,0)),smith.root.action);
@@ -754,11 +757,11 @@ function chopFrame(now){
  if(held()?.sku!=="axe"||mounted||seat||sleeping||boat.mine||world.state.cuts?.[cutting.tree]||Math.hypot(pos.x-cutting.x,pos.z-cutting.z)>1.75){
   cutting=null;f.chopping=null;return;
  }
- if(t>=790+940*cutting.hits){
-  audio.cue("wood",.95);cutting.hits++;
-  if(cutting.hits===4){
+ if(t>=chopBeat*(.87+cutting.hits)){
+  audio.cue("axeBite",.82+.04*(cutting.hits%3));cutting.hits++;
+  if(cutting.hits===cutting.blows){
     const id=cutting.tree;cutting=null;f.chopping=null;
-    request("chop",id).then(ok=>{if(ok)audio.cue("wood",1)});
+    request("chop",id);
   }
  }
 }
@@ -1001,10 +1004,7 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
-  T.Animate(smith,0);
-  smith.rightArm.rotation.x=-.91+.46*Math.sin(now*.004);
-  smith.rightElbow.rotation.x=-.59;
-  smith.head.rotation.x=.22;
+  workForge(smith,now,pos);
   chopFrame(now);fallTrees(now);
   for(const o of drops.values())if(o.appear&&now>=o.appear){o.setEnabled(true);o.appear=null}
   T.burnLogs(performance.now());

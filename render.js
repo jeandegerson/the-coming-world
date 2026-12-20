@@ -793,9 +793,12 @@ function registerTree(t,mesh){
   });
   if(cuts[t.id])falling.add(t);
 }
-export function syncForest(state,floor){
+export function syncForest(state,floor,onCut){
   groundAt=floor;
-  for(const key in state)if(!cuts[key]&&standing.has(key))falling.add(standing.get(key));
+  for(const key in state)if(!cuts[key]){
+    if(standing.has(key))falling.add(standing.get(key));
+    onCut?.(key,state[key][0]);
+  }
   cuts=state;
 }
 export function fallTrees(now){

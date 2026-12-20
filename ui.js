@@ -55,7 +55,7 @@ export function note(s) {
 }
 export function held() {
   let s = world.state;
-  return s?.carry ?? s?.bag.find((i) => i.id === s.hand);
+  return s?.bag.find((i) => i.id === s.hand);
 }
 function label(i) {
   let s = world.state,
@@ -225,7 +225,7 @@ export function draw() {
     const id=a.coffer??home.id,n=s.loads?.[id]||0;
     if(home)button(bar,"Look in chest",()=>act("read",id));
     const info=document.createElement("small");info.textContent="Logs · "+n;bar.append(info);
-    if(s.carry)button(bar,"Store log",()=>act("store",id));
+    if(i?.sku==="log")button(bar,"Store log",()=>act("store",id));
     else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
   }
   else if(a?.horse){
@@ -238,7 +238,7 @@ export function draw() {
       choose(null);trading=a.person;lastBag=null;$("items").hidden=false;bag();
     });
   else if(a?.sku && a.floor)
-    button(bar,(a.wild?"Gather ":"Pick up ")+label(a),()=>s.carry?note("Drop or store the log first"):act("pickup",a.id));
+    button(bar,(a.wild?"Gather ":"Pick up ")+label(a),()=>act("pickup",a.id));
   else if (a && !home)
     button(bar, "Sit down", () => {
       choice = null;
@@ -271,7 +271,7 @@ export function draw() {
         () => act(s.started ? "stop" : "start", i.id),
       );
     }
-    if(!s.carry)button(bar, "Stow", () => act("stow", i.id));
+    button(bar, "Stow", () => act("stow", i.id));
     if(!s.mount&&!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
   if (currentSeat() && !a)
@@ -300,7 +300,7 @@ function counter() {
 function bag() {
   let panel = $("items");
   const key = JSON.stringify([
-    trading, trading==null?null:world.state.stock,world.state.carry,world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
+    trading, trading==null?null:world.state.stock,world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
     world.state.hand,
     world.state.bag,
     world.state.started,
@@ -326,7 +326,7 @@ function bag() {
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.carry || !!world.state.leading || !!world.state.sleeping || !!boat.mine;
+    b.disabled=!!world.state.leading || !!world.state.sleeping || !!boat.mine;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),
