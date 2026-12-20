@@ -60,3 +60,25 @@ for(const id of ["message","items"]){
 }
 assert.equal(picks,0);
 console.log("Two-thumb orbit, control drags, taps and first swipe after chat and inventory passed");
+window.ontouchstart=null;
+$("actions").contains=()=>false;
+const ios={...state,yaw:0};
+runInNewContext(source.slice(source.indexOf("let fingers ="),source.indexOf("function project(")),ios);
+const left={identifier:41,clientX:80,clientY:100,target:canvas};
+window.touchstart({changedTouches:[left],touches:[left]});
+left.clientX+=40;
+window.touchmove({touches:[left]});
+for(let i=0;i<50;i++){
+ const right={...left,identifier:100+i,clientX:650};
+ window.touchstart({changedTouches:[right],touches:[left,right]});
+ window.pointercancel(touch(i+2,650));
+ window.lostpointercapture(touch(i+2,650));
+ right.clientX+=20;
+ window.touchmove({touches:[right,left]});
+ window.touchend({touches:[left],changedTouches:[right]});
+ assert(!$("stick").hidden);
+}
+assert(Math.abs(ios.yaw-4)<.0001);
+window.touchend({touches:[],changedTouches:[left]});
+assert($("stick").hidden);
+console.log("50 repeated camera drags during one continuous walk passed");

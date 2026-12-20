@@ -38,14 +38,29 @@ export const roads=[[[112,560],[124,558],[130,561],[143,561],[162,560],[166,589]
 [[82,556],[104,558],[113,560]],[[81,588],[101,589],[111,587],[128,590],[148,590],[166,589]],[[82,612],[99,613],[104,612]],[[110,612],[147,611],[163,613],[166,589]],
 [[75,556],[77,579],[78,588],[78,610],[86,638],[111,640]],[[106,558],[108,586],[110,600],[111,613]],[[113,828],[133,828],[134,836],[143,837],[161,837]],[[113,832],[104,835]],[[114,170],[121,192],[115.15,217.8],[112,224]]];
 export const animals=[["sheep",198,402],["cow",205,400],["dog",151,560],["goat",746,533],["goat",756,542],["sheep",728,529],["deer",428,699],["marmot",978,771],["crow",125,602],["cow",713,531],["marmot",1066,753]];
+export const westTrack=z=>30+45*ramp((z-350)/206)+1.6*sin((z-350)*Math.PI*4/206);
+export const descent=[[16,350],...Array.from({length:104},(_,j)=>[westTrack(350+2*j),350+2*j])];
 export function raw(x,z){
+ // Cut a level tread across the slope, feathering its shoulders into the hillside.
+ if(z>340 && z<565 && x<86){
+  const lane=westTrack(z), weight=rise(z,340,353)*(1-rise(z,548,565));
+  x+=(lane-x)*weight*(1-rise(abs(x-lane),1.55,8));
+ }
  const l=levels(z),r=rise(x,168,310),v=rise(z,224,270);
  const gap=abs(x-trailX(z));
  const near=rise(gap,5,23)*(1-rise(z,515,551)+rise(z,650,687)-rise(z,784,814)+rise(z,866,906));
 
  let h=l+v*(near*(2.2*sin(x*.157+z*.08)+1.8*cos(z*.21))+rise(x,165,244)*(11*sin(z*.035)+13));
  h+=v*r*(rise(x,198,1190)*146+8*sin(x*.014+z*.011)+6*cos(z*.021-x*.008)+1.7*sin(x*.032+z*.041)+rise(z,792,940)*74);
- h+=v*rise(79-x,2,15)*16*(1-rise(z,535,554)+rise(z,650,678));
+ // Spread the ascent from the bank to the first occupied terrace.
+ if(x<98){
+  const crest=75+12*(1-rise(z,485,550)+rise(z,652,757))*(.72+.28*cos(z*.046));
+  const foot=27+2*sin(z*.047);
+  const t=ramp((x-foot)/(crest-foot));
+  const grade=t*t*(3-2*t);
+  const fold=sin(Math.PI*t)**2*(1.8*sin(z*.045+x*.08)+1.1*cos(z*.071-x*.14));
+  h=grade*(l+(h-l)*rise(t,.6,1))+fold*v;
+ }
  // Fold the rock ridges into the walkable surface, away from the pass roads.
  if(x>275 && (z<520 || z>918)){
   const crest=z<520?373:1010;

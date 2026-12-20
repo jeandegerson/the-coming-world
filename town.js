@@ -1,7 +1,7 @@
 import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground} from "./woodmap.js";
-import {walkHeight} from "./alp.js";
+import {walkHeight,westTrack} from "./alp.js";
 import {buildMarches, marchHeight} from "./marches.js";
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
@@ -2801,11 +2801,7 @@ function terrain(x, z) {
   if(x<=-180)return H(-x,z);
   if(z>=-292&&z<=-284&&x<RiverCenter(z))return valleyY(z)-(.77-.334*(15-x)/195)*Math.max(0,1-Math.abs(z+288)/4);
   if(x>=64 && z>=224 && z<=1056)return walkHeight(x,z)??marchHeight(x,z);
-  if(z>=224&&z<=1056&&x>hillFoot(z)+6){
-    const start=hillFoot(z)+6;
-    const t=smoothStep((x-start)/(55+4*Math.sin(.049*z)-start));
-    return marchHeight(64,z)*t+Math.sin(t*Math.PI)*(4*Math.sin(.093*z+x*.19)+3*Math.cos(.17*z))*smoothStep((z-224)/60);
-  }
+  if(z>=224&&z<=1056&&x>=20)return marchHeight(x,z);
   if(x < -4){
     const rise=24*smoothStep((-x-70)/43)*smoothStep((z-68)/94);
     return valleyY(z)+countryHeight(x,z)+rise;
@@ -2829,7 +2825,7 @@ export function canExplore(p) {
   return (
     (x>=-1465 && x<=-165 && z>=-420 && z<=500) ||
     (z >= -138 && z <= 226 && x >= -165 && x <= 165) ||
-    (z>226 && z<=996 && x>=60 && x<=1310) || (z>226 && z<=275 && x>=RiverCenter(z)+riverWidth(z) && x<60) ||
+    (z>226 && z<=996 && x>=60 && x<=1310) || (z>226 && z<=996 && x>=RiverCenter(z)+riverWidth(z) && x<60) ||
     (z > 100 && z <= 147 && x >= -70 && x <= 0) ||
     bank <= riverWidth(z) + 9 ||
     (z > 85 && z < 153 && x >= 18 && x <= 54)
@@ -2887,7 +2883,7 @@ function Valley() {
         ),
         V(x + w + 0.85, y - 0.08, z),
         ...(start>=224&&start<1056
-          ? Array.from({length:21},(_,i)=>foot+(64-foot)*i/20)
+          ? Array.from({length:33},(_,i)=>foot+(64-foot)*i/32)
           : [foot, shoulder, Math.max(50, shoulder + 1), 64]).map((a) =>
           V(a, terrain(a, z) - (a===64&&z>=224&&z<=1056?.077:.08), z),
         ),
@@ -2967,7 +2963,7 @@ function Valley() {
       if (z > -137 && z < 176) continue;
       const y = z>=224 && z<=1056 && side>0 ? terrain(x,z) : valleyY(z),
         h = 3 + r() * 8;
-      if(side>0 && Math.abs(z-246)<2.5){
+      if(side>0 && (Math.abs(z-246)<2.5 || Math.abs(z-350)<3 || (z>=350&&z<=556&&Math.abs(x-westTrack(z))<3))){
         if(i%3!==0)r();
         continue;
       }

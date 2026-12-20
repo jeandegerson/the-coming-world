@@ -1,5 +1,5 @@
 import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake} from "./render.js";
-import {marchHeight as H,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
+import {marchHeight as H,westTrack,descent,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
 export {marchHeight,trailX} from "./alp.js";
 const {sin,cos,hypot,abs,min,max}=Math;
 const slate=Surface("Gneiss",[67,71,78],0),scree=Surface("Scree",[125,115,99],2),snow=Surface("Snow",[192,201,213],2),track=Surface("Pack road",[145,120,92],2),pine=Surface("Fir needles",[39,62,55],2),blue=Surface("Fir needles",[46,65,67],2),larch=Surface("Fir needles",[89,90,52],2),water=Surface("Torrent",[61,93,106],-1);
@@ -88,9 +88,9 @@ export function buildMarches(K){
  }
  // A windbreak follows the irregular brow above the valley.
  for(let j=0;j<122;j++){
-  const z=279+5.75*j+2.4*cos(j*2.1),x=62+1.3*sin(j*3.8);
-  if(sin(j*.31)>.48)continue;
-  const y=H(64,z),h=7+3*sin(j*1.37);
+  const z=279+5.75*j+2.4*cos(j*2.1),x=50+15*sin(j*3.8);
+  if(sin(j*.31)>.48 || (z<560&&abs(x-westTrack(z))<4))continue;
+  const y=H(x,z),h=7+3*sin(j*1.37);
   B("Forest trunk",x,y+h*.22-.7,z,.39,h*.56+2,.39,timber);
   for(let k=0;k<3;k++)Pyramid("Fir branches",x,y+h*(.16+.19*k),z,h*(.49-.09*k),h*.51,k===2?blue:pine).rotation.y=j+k*.4;
   solids.push({name:"Mountain pine",tree:true,p:V(x,y+2,z),h:V(.2,3,.2)});
@@ -103,7 +103,7 @@ export function buildMarches(K){
  if(i%4===1)for(let j=-2;j<=2;j++)B("Sedge",x+j*.15,.34,z-.4,.05,.85+.25*cos(j),.06,larch).rotation.z=j*.16;
  }
  const pass=[];for(let z=224;z<=1016;z+=2)pass.push([trailX(z),z]);
- for(const line of [pass,...roads,[[15,246],[trailX(246),246]]])for(let i=1;i<line.length;i++){
+ for(const line of [pass,descent,...roads,[[15,246],[trailX(246),246]]])for(let i=1;i<line.length;i++){
  const [x,z]=line[i-1],[a,b]=line[i],l=hypot(a-x,b-z),n=Math.ceil(l),rows=[];
  for(let j=0;j<=n;j++)rows.push([-1,0,1].map(k=>{
  const u=x+(a-x)*j/n+(b-z)*k*1.23/l,v=z+(b-z)*j/n-(a-x)*k*1.23/l;

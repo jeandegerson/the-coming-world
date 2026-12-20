@@ -60,7 +60,11 @@ for(let z=224;z<=762;z+=.25){
  }
 }
 for(let z=226;z<=996;z++){
- assert(Math.abs(T.floorHeight(63.99,z)-marchHeight(64,z))<.001);
+ assert(Math.abs(T.floorHeight(63.99,z)-marchHeight(63.99,z))<.001);
 }
 probe("valley link",[[15,246],[trailX(246),246]],.5);
 console.log("Creek bed, banks, western seam and valley connection passed");
+
+import {descent} from "../alp.js";
+probe("west descent",descent,.5);
+for(const [x,z] of descent)assert(T.canExplore({x,z}),[x,z].join());

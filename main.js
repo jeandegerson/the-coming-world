@@ -323,7 +323,7 @@ function free(p, walking = false, riding = mounted) {
     const q=horses.find(h=>h.name===activity.leading).root.position;
     if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
   }
-  if (walking && Math.abs(p.y - pos.y) > ((p.x< -180||p.x>=64&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
+  if (walking && Math.abs(p.y - pos.y) > ((p.x< -180||p.x>=15&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
   return (
     bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
@@ -449,21 +449,24 @@ actions.addEventListener("click",e=>{
     e.stopImmediatePropagation();
   }
 },true);
+const nativeTouch="ontouchstart" in window;
+const useTouchList=e=>nativeTouch && e.pointerType==="touch" && e.isTrusted;
 actions.addEventListener("pointerdown",e=>{
+  if(useTouchList(e))return;
   blockedClicks.delete(e.target);
   if(e.pointerType==="touch" && e.clientX>=innerWidth*.46 && actions.classList.contains("orbit"))
     startPointer(e,e.target);
 });
-canvas.onpointerdown=e=>startPointer(e,null);
+canvas.onpointerdown=e=>{if(!useTouchList(e))startPointer(e,null)};
 function startPointer(e,control){
   if(reading || (landing && mounted))return;
   const dismiss=document.activeElement===$("message") || !$("items").hidden;
   if(document.activeElement===$("message"))$("message").blur();
   if(!$("items").hidden)choose(null);
-  if(e.pointerType==="touch" && e.isPrimary)clearTouches();
+
   finishPointer(e.pointerId);
   try {
-    (control||canvas).setPointerCapture(e.pointerId);
+    if(!e.native)(control||canvas).setPointerCapture(e.pointerId);
   } catch {
     // Window listeners also cover browsers without capture.
   }
@@ -482,7 +485,8 @@ function startPointer(e,control){
     moved: false,
   });
 }
-window.addEventListener("pointermove", (e) => {
+window.addEventListener("pointermove",movePointer,true);
+function movePointer(e){
   let a = fingers.get(e.pointerId);
   if (!a) return;
   let dx = e.clientX - a.x,
@@ -508,7 +512,7 @@ window.addEventListener("pointermove", (e) => {
   }
   a.u = e.clientX;
   a.v = e.clientY;
-},true);
+}
 function finishPointer(id, tap = false) {
   const a = fingers.get(id);
   if (!a) return;
@@ -526,15 +530,43 @@ for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
     (e) => finishPointer(e.pointerId, event === "pointerup"),
     true,
   );
-// Touch identifiers and pointer IDs are independent in Safari.
-for (const event of ["touchend", "touchcancel"])
-  window.addEventListener(
-    event,
-    (e) => {
-      if (!e.touches.length) clearTouches();
-    },
-    { capture: true, passive: true },
-  );
+// On Safari use one input stream for both thumbs. A pointercancel or
+// lost capture cannot retire a finger that is still in the touch list.
+const touchId=t=>"touch:"+t.identifier;
+const sample=t=>({pointerType:"touch",native:true,pointerId:touchId(t),
+  clientX:t.clientX,clientY:t.clientY});
+if(nativeTouch){
+  window.addEventListener("touchstart",e=>{
+    const active=new Set(Array.from(e.touches,touchId));
+    for(const id of fingers.keys())if(typeof id==="string"&&!active.has(id))finishPointer(id);
+    for(const t of e.changedTouches){
+      const control=actions.contains(t.target)?t.target:null;
+      if(control){
+        blockedClicks.delete(control);
+        if(t.clientX<innerWidth*.46 || !actions.classList.contains("orbit"))continue;
+      }else if(t.target!==canvas)continue;
+      startPointer(sample(t),control);
+    }
+  },{capture:true,passive:true});
+  window.addEventListener("touchmove",e=>{
+    let handled=false;
+    for(const t of e.touches){
+      const id=touchId(t);
+      if(!fingers.has(id))continue;
+      movePointer(sample(t));
+      handled ||= fingers.get(id).moved;
+    }
+    if(handled && e.cancelable && (e.target===canvas || actions.contains(e.target)))e.preventDefault();
+  },{capture:true,passive:false});
+}
+for(const event of ["touchend","touchcancel"])
+  window.addEventListener(event,e=>{
+    for(const t of e.changedTouches||[]){
+      if(event==="touchend")movePointer(sample(t));
+      finishPointer(touchId(t),event==="touchend");
+    }
+    if(!e.touches.length)clearTouches();
+  },{capture:true,passive:true});
 function project(p) {
   return B.Vector3.Project(
     p,
