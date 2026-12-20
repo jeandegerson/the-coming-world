@@ -78,7 +78,7 @@ export function actors(dt, now) {
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["sword","axe","map","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["meat","sword","axe","map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -96,6 +96,10 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="meat"){
+    Oval("Venison",root,V(),V(.27,.105,.18),T.madder);
+    Oval("Fat",root,V(.012,-.025,0),V(.28,.061,.19),T.linen);
+    Oval("Marrow",root,V(.044,.049,0),V(.052,.012,.043),T.linen);
   } else if(sku==="sword"){
     Form(root,"Double edged blade",T.paving,[.12,.035,.009],[.58,.028,.007],[.89,.019,.005],[1.02,.001,.001]);
     for(const side of [-1,1]){
@@ -306,15 +310,15 @@ function animateItem(f, item, start, now, local) {
     const recoil=m?.mode==="stun"?Math.sin(Math.PI*clamp(t/m.length)):0;
     const active=Math.min(1,wind+slash+guard+recoil);
     if(active&&f.stride<.12&&!f.inSaddle)T.bend(f,.19*slash-.12*recoil+.06*guard,.46*active+.32*slash);
-    const hand=V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
+    const hand=f.inSaddle?V(.43+.05*wind-.08*guard,.26+.49*wind-.09*slash+.27*guard,.14+.27*slash+.18*guard):V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
       .24-.12*wind+.20*slash+.17*guard-.13*recoil);
     const fore=reachPalm(f,hand);
     f.prop.position=V(0,-.308,0);
     // Turn the point through a forward arc before following through across the body.
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(
-      V(.65-1.29*wind+1.24*slash-.39*guard-.5*recoil,-.16+.5*guard,
+      f.inSaddle?V(.62-1.2*wind+1.54*slash-.4*guard,-.37+.7*guard,-.68-.34*wind+.29*slash+1.63*guard):V(.65-1.29*wind+1.24*slash-.39*guard-.5*recoil,-.16+.5*guard,
         -.35-.56*wind+1.09*slash+1.47*guard-.43*recoil)));
-    if(active){
+    if(active&&!f.inSaddle){
       f.stroking=true;
       reachPalm(f,V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash),true,active);
       f.head.rotation.x=-.09*slash;
@@ -342,7 +346,7 @@ function animateItem(f, item, start, now, local) {
     if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
     return;
   }
-  if (item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
+  if (item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
     const rod=item.sku==="rod", cast=rod && f.casting;
     f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
     const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;

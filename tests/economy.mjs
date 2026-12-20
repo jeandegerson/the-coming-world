@@ -393,5 +393,18 @@ await play(1,"hold","trout",46,19);
 await assert.rejects(sell(sword),/fish/);
 const sold=await sell("trout");assert.equal(sold.hand,null);assert.equal(sold.bag.find(o=>o.sku==="gold").count,3);
 await assert.rejects(sell("trout"),/fish/);console.log("Sword and fish sales passed");
+await db.exec("reset role;update tcw.players set stamp=0,hand=null");
+await db.exec(readFileSync(new URL("../db/crows.sql",import.meta.url),"utf8"));
+const atInn=(op,id)=>play(1,op,id,5,14);
+const venison=(await atInn("trade","0:meat")).bag.find(i=>i.sku==="meat");
+await atInn("hold",venison.id);
+const food=(await atInn("drop",venison.id)).floor.find(i=>i.id===venison.id);
+assert(food.dropped);
+const eat=stamp=>atInn("scavenge",food.id+"@"+stamp);
+assert((await eat(food.dropped)).floor.some(o=>o.id===food.id));
+await db.exec("reset role;update tcw.objects set dropped_ms=dropped_ms-10000 where sku='meat'");
+assert((await eat(food.dropped)).floor.some(o=>o.id===food.id));
+assert(!(await eat(food.dropped-10000)).floor.some(o=>o.id===food.id));
+console.log("Crow feeding and stale drop protection passed");
 await db.close();
 }

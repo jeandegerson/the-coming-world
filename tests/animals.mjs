@@ -12,7 +12,7 @@ for(const a of animals){
       const hit=R.solids.find(b=>Math.abs(x-b.p.x)<b.h.x+r&&Math.abs(z-b.p.z)<b.h.z+r&&b.p.y+b.h.y>y+.12&&b.p.y-b.h.y<y+1.25);
       assert(!hit,a.kind+" "+a.id+" "+hit?.name);
     }
-    updateAnimals(1800000000000+i*1000,.03,R.V(x+7,y,z),()=>{});
+    updateAnimals(1800000000000+i*1000,.03,a.crow?a.root.position.clone():R.V(x+7,y,z),()=>{});
     assert(a.root.isEnabled()&&a.root.position.asArray().every(Number.isFinite));
     for(const {hip,knee} of a.legs)assert(Number.isFinite(hip.rotation.x+knee.rotation.x));
     assert(Number.isFinite(a.skull.rotation.x+a.head.rotation.y+a.body.position.y));
@@ -63,3 +63,27 @@ for(const a of animals.filter(a=>a.cat||a.dog)){
   }
 }
 console.log("Grounded cat and dog strokes passed");
+const flock=animals.filter(a=>a.kind==="crow"&&Math.abs(a.x)<10);
+const base=1800000060000;
+let nave=false,homes=false;
+for(let k=0;k<360;k++){
+  updateAnimals(base+k*500,.05,R.V(0,0,41),()=>{});
+  for(const bird of flock){
+    if(bird.trip)continue;
+    const {x,y,z}=bird.root.position;
+    if(x===0){assert(z>72&&z<90&&Math.abs(y-11.23)<.09);nave=true}
+    else{assert(T.lofts.some(h=>h.x===x&&Math.abs(h.z-z)<2.8&&Math.abs(h.ridge-y)<.06));homes=true}
+  }
+}
+assert(nave&&homes);
+const meal=[{id:"lunch",sku:"meat",x:0,z:17,dropped:base+181000}];
+let eaten=false;
+for(let k=0;k<350;k++){
+ updateAnimals(base+181000+k*100,.1,R.V(0,0,17),()=>{},0,[],meal,(op,target)=>{
+   assert.equal(op,"scavenge");assert.equal(target,"lunch@"+meal[0].dropped);
+   assert(flock.some(a=>a.meal&&!a.trip&&Math.abs(a.root.position.y)<.03));
+   meal.length=0;eaten=true;
+ });
+}
+assert(eaten);
+console.log("House and nave landings, descent and scavenging passed");

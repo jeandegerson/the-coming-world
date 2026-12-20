@@ -57,3 +57,5 @@ clock+=1100;press();assert.equal(ctx.f.blade.mode,"cut");
 clock+=260;press("Defend");assert.equal(ctx.f.blade.mode,"guard");
 release(false);assert.equal(ctx.f.blade,null);
 console.log("Close seating, taps, charge, recovery and guard cancellation passed");
+ctx.mounted="Ash";press("Defend");assert.equal(ctx.f.blade.mode,"guard");
+release(false);press();clock+=400;release();assert.equal(ctx.f.blade.mode,"cut");

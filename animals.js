@@ -1,7 +1,7 @@
 import {animals as alpine} from "./alp.js";
 import {fauna} from "./woodmap.js";
-import {Joint,V,Form,Oval,Surface,bake} from "./render.js";
-import {floorHeight} from "./town.js";
+import {sheltered,Joint,V,Form,Oval,Surface,bake} from "./render.js";
+import {floorHeight,lofts,InRiver} from "./town.js";
 import {audio} from "./audio.js";
 
 export const animals=[];
@@ -145,6 +145,7 @@ export function populateAnimals(){
   add("deer",92,284,4,3,russet,1.06,13,22);
   add("crow",-56,-52,6,4,ink,.82,4,21,2.72,.13);
   add("crow",44,19,-8,1,ink,.76,3,29,1.28,-.85);
+  routes();
   bake();
   for(const a of animals)a.root.setEnabled(false);
 }
@@ -165,7 +166,84 @@ export function react(id,event,now){
   }
 }
 
-export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
+// Perch on actual roof surfaces. Rural birds return to the terrain.
+function routes(){
+  const houses=lofts.filter(h=>h.ridge&&Math.abs(h.x)<9).sort((a,b)=>a.z-b.z);
+  const ridge=houses.map(h=>V(h.x,h.ridge-.044,h.z+.64));
+  const nave=9.54+2.67*Math.tan(30.5*Math.PI/180)+.145/Math.cos(30.5*Math.PI/180)-.043;
+  ridge.push(V(0,nave,76),V(0,nave,85));
+  let n=0;
+  for(const a of animals)if(a.crow){
+    const ground=(x,z)=>V(x,floorHeight(x,z)-.018,z);
+    if(Math.abs(a.x)<10){
+      a.stops=ridge;
+      a.stop=n++*3%ridge.length;
+    }else{
+      a.stops=[ground(a.x,a.z),ground(a.x+a.dx,a.z+a.dz)];
+      if(a.x===44)a.stops=[ground(44,19),...ridge.filter(p=>p.x>0&&p.z<30)];
+      a.stop=0;
+    }
+    a.root.position.copyFrom(a.stops[a.stop]);
+  }
+}
+function depart(a,to,now){
+  const from=a.root.position.clone(),d=BABYLON.Vector3.Distance(from,to);
+  a.trip={from,to,at:now,duration:1350+115*d,peak:Math.max(from.y,to.y)+Math.min(7,2+d*.14)};
+  a.direction=Math.atan2(to.x-from.x,to.z-from.z);
+}
+function forage(now,floor,pos){
+  const flock=animals.filter(a=>a.kind==="crow");
+  for(const item of floor){
+    if(!item.dropped||item.loft||!["bread","meat","fish"].includes(item.sku)||
+       Math.hypot(pos.x-item.x,pos.z-item.z)>48||InRiver(item))continue;
+    const y=floorHeight(item.x,item.z);
+    if(sheltered(item.x,y+.2,item.z))continue;
+    let bird,nearest=52;
+    for(const a of flock){
+      const d=Math.hypot(item.x-a.x,item.z-a.z);
+      if(d<nearest){nearest=d;bird=a}
+    }
+    if(!bird||bird.meal||bird.trip||bird.retry>now)continue;
+    bird.meal=item;
+    depart(bird,V(item.x,y-.018,item.z-.28),now);
+  }
+}
+function fly(a,now,floor,pos,request){
+  if(!a.untilFlight)a.untilFlight=now+1700+(a.id*3187)%11300;
+  if(!a.trip&&!a.meal&&now>=a.untilFlight){
+    a.stop=(a.stop+1)%a.stops.length;
+    depart(a,a.stops[a.stop],now);
+  }
+  const trip=a.trip;
+  if(trip){
+    const u=clamp((now-trip.at)/trip.duration),{from,to,peak}=trip;
+    BABYLON.Vector3.LerpToRef(from,to,ease(u),a.root.position);
+    // Climb clear of the eaves before crossing, then settle feet first.
+    a.root.position.y=u<.5?from.y+(peak-from.y)*Math.sin(u*Math.PI):
+      to.y+(peak-to.y)*Math.sin((1-u)*Math.PI);
+    if(u<1)return Math.min(1,Math.sin(Math.PI*u)*8);
+    a.root.position.copyFrom(to);
+    a.trip=null;
+    a.untilFlight=now+9000+(a.id*1721+a.stop*1357)%17000;
+    if(a.meal){a.direction=0;a.landed=now}
+  }
+  if(a.meal){
+    const m=a.meal;
+    const gone=!floor.some(i=>i.id===m.id&&i.dropped===m.dropped);
+    if(gone||now-a.landed>14500){
+      a.meal=null;
+      depart(a,a.stops[a.stop],now);
+    }else if(request&&now-a.landed>2250&&now-m.dropped>8200&&!(a.retry>now)&&
+      Math.hypot(pos.x-m.x,pos.z-m.z)<50){
+      a.retry=now+5000;
+      request("scavenge",m.id+"@"+m.dropped);
+    }
+  }
+  return 0;
+}
+let nextForage=0;
+export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request){
+  if(now>=nextForage){nextForage=now+600;forage(now,floor,pos)}
   const pan=(p,d)=>((p.x-pos.x)*Math.cos(yaw)-(p.z-pos.z)*Math.sin(yaw))/Math.max(1,d);
   for(const h of horses){
     const p=h.root.position,d=BABYLON.Vector3.Distance(pos,p);
@@ -176,7 +254,8 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
   }
   for(const a of animals){
     const {root,x,z,dx,dz,walk,rest,id,body,head,tail,kind}=a;
-    const far=Math.hypot(x+dx/2-pos.x,z+dz/2-pos.z);
+    const wingbeat=a.crow?fly(a,now,floor,pos,request):0;
+    const far=a.crow?Math.hypot(root.position.x-pos.x,root.position.z-pos.z):Math.hypot(x+dx/2-pos.x,z+dz/2-pos.z);
     if(far>74){if(root.isEnabled())root.setEnabled(false);continue;}
     if(far>28&&now<a.next)continue;
     a.next=now+155;
@@ -190,23 +269,24 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
       const left=(a.until-now)/1000;
       u+=(a.escape-u)*ease((12-left)/2.4)*ease(left/6);
     }
-    const speed=a.u==null||now-a.last>500?0:Math.abs(u-a.u)*Math.hypot(dx,dz)/Math.max(.001,(now-a.last)/1000);
+    const speed=a.crow||a.u==null||now-a.last>500?0:Math.abs(u-a.u)*Math.hypot(dx,dz)/Math.max(.001,(now-a.last)/1000);
     a.u=u;a.last=now;
     const wander=(a.dog?.55:a.sheep?.24:0)*Math.sin(u*Math.PI*2+id);
-    const px=x+dx*u+wander,pz=z+dz*u,air=a.crow?Math.sin(progress*Math.PI)*3:0;
-    root.position.set(px,a.crow?a.y+a.dy*u+air:floorHeight(px,pz),pz);
+    const px=x+dx*u+wander,pz=z+dz*u;
+    if(!a.crow)root.position.set(px,floorHeight(px,pz),pz);
     const dist=BABYLON.Vector3.Distance(pos,root.position);
     if((a.deer||id>=36&&id<=40||kind==="marmot")&&!active&&(dist<5.5||horses.some(h=>BABYLON.Vector3.Distance(h.root.position,root.position)<4))){react(id,"flee",now);alarm(id,"flee");audio.animal(kind,dist,pan(root.position,dist),true);}
     const turn=ease((time-half+1.1)/1.1);
     let angle=Math.atan2(dx+(a.dog?.55:a.sheep?.24:0)*Math.PI*2*Math.cos(u*Math.PI*2+id),dz)+(back?Math.PI:0)+turn*Math.PI;
     if((a.deer||id>=36&&id<=40||kind==="marmot")&&active)angle=Math.atan2(dx,dz)+((a.escape===1)===(a.until-now>6000)?0:Math.PI);
+    if(a.crow)angle=a.direction??0;
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(root.isEnabled()?Math.min(1,dt*11):1);
     root.setEnabled(true);
     const elapsed=Math.min(.24,Math.max(.001,(now-(a.tick??now-16))/1000));
     a.tick=now;
     const blend=1-Math.exp(-elapsed*9);
-    const flap=a.crow?ease(air/.69):0;
+    const flap=wingbeat;
     const idle=ease((time-walk)/.86)*ease((half-time)/1.52);
     const nap=(a.cat||a.dog)&&!active?ease((time-walk-2)/1.6)*ease((half-time-2)/1.5):0;
     a.resting=(a.resting||0)+(nap-(a.resting||0))*blend;
@@ -245,7 +325,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[]){
     tail.rotation.x=a.cat?.83-down*.87:a.dog?-.46+.51*response:a.hen?.71:a.crow?.03:-1.04;
     tail.rotation.y=(a.cat?down*1.33:0)+Math.sin(t*(a.dog?6:1.68))*(a.dog?.16+.55*response:a.cat?.19:.047);
     const graze=(a.deer||a.sheep)&&!active?idle*ease((Math.sin(.77*t)+.76)*2):0;
-    const peck=a.hen?idle*Math.pow(Math.max(0,Math.sin(t*5.1)),3):0;
+    const peck=a.meal&&!a.trip?.42+.58*Math.sin(t*6)**2:a.hen?idle*Math.pow(Math.max(0,Math.sin(t*5.1)),3):0;
     const nibble=a.event==="offer"?response:0;
     const pet=a.event==="pet"?response:0;
     const lower=Math.max(graze,peck,nibble);

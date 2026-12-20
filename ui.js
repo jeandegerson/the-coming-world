@@ -15,6 +15,7 @@ const shops={
 activity.canTrade=id=>!!shops[id];
 let trading=null;
 const icons = {
+  meat:'<path d="M9 26Q15 5 33 12L52 22Q64 40 40 51Q14 60 9 26" fill="#9c4840" stroke="#ebc799" stroke-width="4"/><ellipse cx="26" cy="27" rx="6" ry="5" fill="#efddbc"/>',
   sword:'<path fill="#dbd9c5" stroke="#645548" d="M14 44L47 8L59 5L56 17L21 51Z"/><path fill="#929291" d="M59 5L56 17L21 51L18 47Z"/><path stroke="#daaa58" stroke-width="5" d="M8 37L28 57M18 47L6 59"/>',
   axe:'<g transform="rotate(34 24 22)"><path fill="#ae7044" stroke="#5d3821" stroke-width="2" d="M23 9h6v48h-7z"/><path fill="#90949a" stroke="#413830" stroke-width="2" d="M14 10h17l18-8q7 14 1 27l-19-9H14Z"/><path fill="#ede3c7" d="M45 5l4-3q7 14 1 27l-4-2q4-11-1-22"/></g>', 
   map:'<path fill="#e4c081" stroke="#794321" stroke-width="2" d="M4 13L22 6L42 14L59 8V51L42 57L22 49L4 55Z"/><path fill="none" stroke="#476f79" stroke-width="3" d="M32 11Q11 29 32 34T32 53"/><path stroke="#87572d" opacity=".5" d="M22 7V49M42 14V57"/><circle fill="#a42d1e" cx="43" cy="28" r="5"/>',
@@ -65,7 +66,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -257,8 +258,26 @@ export function draw() {
       draw();
     });
 
+  // Keep every button for one source together, including on narrow displays.
+  const panel=bar;
+  function nextRow(){
+    if(!panel.children.length)return panel;
+    if(panel.children[0].className!=="actionRow"){
+      const first=document.createElement("div");
+      first.className="actionRow";
+      const controls=Array.from(panel.children);
+      panel.replaceChildren();
+      for(const control of controls)first.append(control);
+      panel.append(first);
+    }
+    const row=document.createElement("div");
+    row.className="actionRow";
+    panel.append(row);
+    return row;
+  }
   if (i) {
-    if(i.sku==="sword"&&!currentSeat()&&!s.mount){
+    bar=nextRow();
+    if(i.sku==="sword"&&!currentSeat()){
       for(const mode of ["Attack","Defend"]){
         const b=button(bar,mode,()=>{});
         b.style.touchAction="none";
@@ -276,7 +295,7 @@ export function draw() {
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+    } else if (!["meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
       text.id = "timer";
@@ -298,7 +317,7 @@ export function draw() {
     if(!s.mount&&!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
   if (currentSeat() && !a)
-    button(bar, "Stand", () => {
+    button(nextRow(), "Stand", () => {
       stand();
       audio.cue("cloth");
       draw();
@@ -342,6 +361,14 @@ function bag() {
     entry.insertAdjacentHTML("afterbegin",icon(sku));
     entry.disabled=stock===0||gold<price;
     entry.style.gridColumn="1/-1";
+    if(sku==="ale"){
+      const meat=button(panel,"Raw meat · 2 gold",()=>{
+        if(!activity.atShop(id)){choose(null);return note("Move closer to the merchant")}
+        act("trade",id+":meat");
+      });
+      meat.insertAdjacentHTML("afterbegin",icon("meat"));
+      meat.disabled=gold<2;meat.style.gridColumn="1/-1";
+    }
     if(sku==="axe"||id===17){
       const fish=s.bag.filter(o=>o.sku==="fish");
       const sale=id===17;

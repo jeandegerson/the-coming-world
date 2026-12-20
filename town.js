@@ -1817,7 +1817,7 @@ function House(x, z, side, variant) {
   const shop = (variant===0 && side===1) || (variant===2 && side===-1) || (variant===7 && x>12);
   Room(x,z,side,shop ? variant : null);
   frontage(x,z,side,height,variant,{timber,stone,linen,iron,madder,sage,grain,leather});
-  lofts.push({x,z,side});
+  lofts.push({x,z,side,ridge:height+2.2+.095*Math.cos(Math.atan2(2.2,2.7))});
   for(const sign of [-1,1]){
     Piece("Upper plaster",x+sign*2.32,(height+2.2)/2,z,.19,height-2.2,5.82,plaster,true);
     Piece("Upper gable",x,(height+2.2)/2,z+sign*2.76,4.59,height-2.2,.19,plaster,true);

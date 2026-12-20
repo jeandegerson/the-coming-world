@@ -802,13 +802,13 @@ function addLog(id,from){
 }
 let swordInput=null,readyAt=0;
 function armed(){
-  return held()?.sku==="sword"&&!seat&&!rising&&!mounted&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
+  return held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
 activity.blade=(mode,id,button)=>{
   const now=world.now();
   if(!armed()||swordInput||now<readyAt)return;
   swordInput={id,button};
-  facing=yaw;
+  if(!mounted)facing=yaw;
   f.blade={mode:mode==="Attack"?"wind":"guard",at:now};
 };
 activity.endBlade=(id,commit)=>{
@@ -848,7 +848,7 @@ function swordFrame(now){
   const me={x:pos.x,z:pos.z,yaw:facing};
   for(const peer of world.peers.values()){
     const other=peer.samples.at(-1),root=peer.f?.root;
-    if(!root||other?.item?.sku!=="sword"||other.mount||other.seat||other.aboard||other.sleeping||
+    if(!root||other?.item?.sku!=="sword"||other.seat||other.aboard||other.sleeping||
        Math.abs(root.position.y-pos.y)>.85||performance.now()-peer.last>2200)continue;
     const incoming=other.blade;
     for(const incomingHit of [true,false]){
@@ -931,8 +931,8 @@ function walk(dt) {
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
-  if(f.blade?.mode==="wind"||f.blade?.mode==="guard")facing=yaw;
-  if (f.blade || reading || !$("items").hidden || (landing && mounted)) {
+  if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=yaw;
+  if ((f.blade&&(!mounted||f.blade.mode==="stun")) || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   if(boat.mine || sleeping || mounted || passage)rising=null;
@@ -1192,7 +1192,7 @@ function frame() {
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
-  updateAnimals(now,dt,pos,sendAnimal,yaw,horses);
+  updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request);
   view(dt);
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);

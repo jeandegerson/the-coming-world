@@ -42,7 +42,7 @@ for(const [person,expected] of [[60,"Axe · 10 gold"],[1,"World map · 5 gold"],
 }
 world.state.bag.push({sku:"log",id:"L"});world.state.hand="L";
 choose({coffer:"forge"});
-assert(held().sku==="log"&&elements.actions.children.some(b=>b.textContent==="Store log"));
+assert(held().sku==="log"&&elements.actions.children[0].children.some(b=>b.textContent==="Store log"));
 console.log("Merchant and chest controls passed");
 
 {
@@ -52,7 +52,7 @@ assert.equal(bladeContact(a,b,{mode:"guard",at:400},500),"parry");
 assert.equal(bladeContact(a,b,{mode:"guard",at:10},500),"block");
 assert(!bladeContact(a,{...b,z:-1},null,500));
 assert(bladeDuration(1)>bladeDuration(0));
-choose({person:17});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+world.state.hand=null;choose({person:17});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
 assert(elements.items.children.some(b=>b.textContent.startsWith("Sell trout")));
 choose({person:60});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
 assert(elements.items.children.some(b=>b.textContent==="Sword · 20 gold"));
@@ -60,3 +60,17 @@ world.state.bag.push({id:"S",sku:"sword"});world.state.hand="S";choose(null);
 for(const name of ["Attack","Defend"])assert(elements.actions.children.some(b=>b.textContent===name));
 console.log("Planted boots, guard timing, sword actions and merchants passed");
 }
+choose({horse:"Ash"});
+const rows=()=>elements.actions.children.map(row=>row.children.map(b=>b.textContent));
+assert.deepEqual(rows(),[["Mount","Lead horse"],["Attack","Defend","Stow","Drop"]]);
+world.state.mount="Ash";choose(null);
+assert.deepEqual(rows(),[["Dismount"],["Attack","Defend","Stow"]]);
+player.inSaddle=true;
+for(const mode of ["cut","guard"]){
+  T.Animate(player,0);T.PoseSeated(player,1.52);
+  const reins=player.leftArm.rotation.clone();
+  player.blade={mode,power:.8,at:0};
+  hold(player,{id:"S",sku:"sword"},null,190,false);
+  assert(player.leftArm.rotation.equals(reins)&&!player.leftArm.rotationQuaternion&&!player.failedAction);
+}
+console.log("Mounted action groups and free rein hand passed");
