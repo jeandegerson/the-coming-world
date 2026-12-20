@@ -1,3 +1,4 @@
+import {instructor,train,bout,inWard} from "./fencing.js";
 import {channel} from "./village.js";
 
 import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
@@ -743,6 +744,9 @@ function updateFocus(time){
     for(const h of [.72,1.18,1.58])test(root.position.add(V(0,h,0)),root.action);
   }
   person(smith.root);
+  const tutor=activity.tutor;
+  if(tutor&&!tutor.b&&world.now()>=tutor.until&&inWard(pos))
+    for(const h of [.72,1.18,1.58])test(tutor.f.root.position.add(V(0,h,0)),{practice:true});
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
   for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
@@ -821,6 +825,26 @@ function addLog(id,from){
   return true;
 }
 let swordInput=null,readyAt=0;
+activity.practice=()=>{
+  const t=activity.tutor,q=t.f.root.position,now=world.now();
+  if(t.b||now<t.until||!inWard(pos)||B.Vector3.Distance(pos,q)>4.1||
+     obstructed(pos.add(V(0,1,0)),q.add(V(0,1,0)),{}))return;
+  if(!armed()||mounted)return note("Draw a sword and approach on foot");
+  if(f.blade||now<readyAt)return;
+  t.b=bout(now);
+  t.b.weapon=held().id;
+  choose(null);
+  note("First to "+t.b.goal+" · Leave the courtyard to end practice");
+};
+function clearWard(p){
+  return !(grid.get(key(p.x,p.z))||[]).some(b=>b.p.y+b.h.y>15.24&&b.p.y-b.h.y<16.68&&hits(p,b,.28))
+    &&!horses.some(h=>B.Vector3.DistanceSquared(h.root.position,p)<.64);
+}
+function losePractice(id){
+  if(swordInput)activity.endBlade(swordInput.id,false);
+  f.blade=null;readyAt=world.now()+1200;
+  request("drop",id).then(()=>{if(held()?.id===id)note("Duel lost · Could not drop sword")});
+}
 // Camera-relative stick. A neutral stick keeps the high guard.
 function bladeSide(){
   const x=stick.x+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),
@@ -976,7 +1000,9 @@ function walk(dt) {
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
   const retreat=!mounted&&z<-.04&&Math.hypot(x,z)>.09&&armed();
-  if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
+  const rival=activity.tutor?.b&&activity.tutor.f.root.position;
+  if(rival)facing=turn(facing,Math.atan2(rival.x-pos.x,rival.z-pos.z),dt*14);
+  else if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
   else if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=turn(facing,yaw,dt*16);
   if (f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
@@ -1028,7 +1054,7 @@ function walk(dt) {
         p=pos.add(V(0,0,dz/steps));
         if(free(p,true))pos=p;
       }
-      if(!retreat&&(!f.blade||mounted))facing=turn(facing,Math.atan2(dx,dz),dt*13);
+      if(!rival&&!retreat&&(!f.blade||mounted))facing=turn(facing,Math.atan2(dx,dz),dt*13);
       updateTower();
     }
     if (len <= 0.09) keys.moving = false;
@@ -1189,7 +1215,9 @@ function frame() {
     now = world.now();
   actors(dt, now);
   workForge(smith,now,pos);
-  swordFrame(now);chopFrame(now);fallTrees(now);
+  swordFrame(now);
+  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard);
+  chopFrame(now);fallTrees(now);
   for(const o of drops.values())if(o.fall){
     const t=Math.min(1,(performance.now()-o.fall.start)/470);
     o.position.y=o.fall.ground+1.08*(1-t*t);
@@ -1264,6 +1292,7 @@ async function run() {
   household();
   populate(trips);
   smith=T.forge();
+  activity.tutor=instructor();
   buildBoat();
   bake();
   index();

@@ -1,0 +1,189 @@
+import * as T from "./town.js";
+import {V,Surface,Block} from "./render.js";
+import {hold,prop,turn,bladeContact,bladeDuration,smooth} from "./actors.js";
+import {audio} from "./audio.js";
+
+const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
+const mirror=s=>Math.abs(s)===1?-s:s;
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const points=p=>p<1/3?1:p<2/3?2:3;
+export const inWard=p=>Math.abs(p.x-39)<8 && p.z>132.8 && p.z<139 && Math.abs(p.y-15)<.6;
+
+export function instructor(){
+  const f=T.CreateFigure("Master of arms",Surface("Oxblood wool",[101,37,32],2),179);
+  f.root.position.set(40.5,15,136.8);
+  f.root.rotation.y=Math.PI;
+  for(const s of [-1,1]){
+    Block("Leather bracer",V(0,-.19,0),V(.117,.13,.119),T.leather,false,s<0?f.leftElbow:f.rightElbow);
+    Block("Brass cuff",V(0,-.25,0),V(.12,.019,.122),T.grain,false,s<0?f.leftElbow:f.rightElbow);
+  }
+  T.people.push(f.root);
+  return {f,until:0};
+}
+
+export function bout(now,random=Math.random){
+  return {random,goal:15+Math.floor(random()*6),mine:0,theirs:0,salute:now+760,ready:now+1250,
+    next:now+1250,circle:random()<.5?-1:1,change:now+1550,history:[],watch:[],last:null};
+}
+
+const repeatSide=(b,side)=>b.history.filter(s=>s===side).length;
+
+// Observe visible poses with a delay. Never consult the player's input or intended charge.
+export function think(b,now,d,player){
+  const r=b.random;
+  if(b.last!==player){
+    b.last=player;
+    b.watch.push({time:now+155+r()*105,move:player});
+  }
+  while(b.watch.length&&b.watch[0].time<=now){
+    const m=b.seen=b.watch.shift().move;
+    if(m?.mode==="cut"){
+      b.history.push(m.side);
+      if(b.history.length>6)b.history.shift();
+    }
+  }
+  const seen=b.seen,m=b.move;
+  if(m?.mode==="wind"){
+    if(now>=b.release){
+      const power=clamp((now-m.at)/1350,0,1);
+      b.move={mode:"cut",side:m.side,at:now,power};
+      b.ready=now+bladeDuration(power);
+      b.next=b.ready+100+r()*300;
+    }else if(b.feint&&now>b.release-290&&seen?.mode==="guard"&&seen.side===mirror(m.side)){
+      b.feint=false;
+      b.move={...m,side:mirror(m.side)===0?1:0};
+    }
+    return;
+  }
+  if(now<b.ready)return;
+  if(m?.mode==="guard"&&now<b.lower)return;
+  b.move=null;
+  // Anticipate a repeated quick cut once per observed swing, leaving other lines open.
+  if(seen?.mode==="cut"&&b.predicted!==seen&&repeatSide(b,seen.side)>=3&&d<2.4&&now-seen.at>360){
+    b.predicted=seen;
+    if(r()<.72){
+      b.move={mode:"guard",side:mirror(seen.side),at:now};
+      b.lower=now+510;
+      return;
+    }
+  }
+  const threat=seen?.mode==="wind"||seen?.mode==="cut"&&now-seen.at<195;
+  const repeat=repeatSide(b,seen?.side);
+  if(threat&&d<2.65&&b.read!==seen){
+    b.read=seen;
+    if(r()<.64+.07*Math.min(4,repeat)){
+      b.move={mode:"guard",side:mirror(seen.side),at:now};
+      b.lower=now+430+r()*390;
+      return;
+    }
+    b.evade=now+290;
+  }
+  if(now<b.evade||now<b.next||d>2.32)return;
+  const opening=seen?.mode==="stun"||seen?.mode==="cut"&&now-seen.at>240;
+  const options=sides.filter(s=>s!==b.previous && (seen?.mode!=="guard"||mirror(s)!==seen.side));
+  let side=options[Math.floor(r()*options.length)];
+  const roll=r();
+  const duration=opening?205+r()*140:roll<.42?260+r()*160:roll<.79?490+r()*310:940+r()*310;
+  b.feint=duration>600&&r()<.55;
+  b.release=now+duration;
+  b.move={mode:"wind",at:now,side};
+  b.previous=side;
+}
+
+export function contact(b,now,me,foe,blade,stagger){
+  for(const incoming of [false,true]){
+    const cut=incoming?b.move:blade,key=incoming?"sent":"received";
+    if(cut?.mode!=="cut"||b[key]===cut.at||now-cut.at<195||now-cut.at>530)continue;
+    b[key]=cut.at;
+    const result=bladeContact(incoming?foe:me,incoming?me:foe,incoming?blade:b.move,cut.at+195,cut.side);
+    if(!result)continue;
+    audio.swordImpact(result,cut.power);
+    if(result==="block")continue;
+    const length=result==="hit"?240+cut.power*640:780+cut.power*380;
+    if(incoming===(result==="hit"))stagger(now,length);
+    else{
+      b.move={mode:"stun",at:now,length};
+      b.ready=now+length;b.next=b.ready+90;
+    }
+    if(result==="hit"){
+      b[incoming?"theirs":"mine"]+=points(cut.power);
+      return true;
+    }
+    return false;
+  }
+}
+
+export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear){
+  const {f,b}=master,q=f.root.position;
+  const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);
+  if(!b&&!master.fallen&&d>35){
+    if(f.root.isEnabled()){f.root.setEnabled(false);q.set(40.5,15,136.8)}
+    return;
+  }
+  if(!f.root.isEnabled())f.root.setEnabled(true);
+  let vx=0,vz=0,look=d<5?Math.atan2(dx,dz):Math.PI;
+  if(b){
+    if(!weapon||weapon.id!==b.weapon||!inWard(p)){
+      master.b=null;master.until=now+900;note("Practice ended");
+    }else{
+      const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw};
+      if(contact(b,now,me,foe,blade,stagger)){
+        if(Math.max(b.mine,b.theirs)>=b.goal){
+          master.b=null;master.until=now+5200;
+          if(b.mine>=b.goal){
+            master.fallen=prop(sword,null,q.add(V(.36,1,.04)),1);
+            note("Duel won · "+b.mine+" – "+b.theirs);
+          }else{
+            drop(weapon.id);note("Duel lost · "+b.mine+" – "+b.theirs+" · Sword dropped");
+          }
+        }else note("You "+b.mine+" · Master "+b.theirs+" · First to "+b.goal);
+      }
+      if(master.b){
+        think(b,now,d,blade);
+        look=Math.atan2(dx,dz);
+        if(now>b.change){b.circle*=-1;b.change=now+900+b.random()*1500}
+        const mode=b.move?.mode;
+        const close=mode==="wind"||mode==="cut"&&now-b.move.at<240;
+        const distance=now<b.evade?2.75:close?1.33:mode==="cut"?2.25:mode==="guard"?1.62:1.97;
+        const advance=clamp((d-distance)*4,-1.85,2.1);
+        const cross=(close?.15:d>2.6?.34:.91)*b.circle;
+        if(mode!=="stun"&&now>b.salute&&d>.01){
+          vx=(dx*advance+dz*cross)/d;vz=(dz*advance-dx*cross)/d;
+        }
+      }
+    }
+  }else if(now>master.until&&d>2.5){
+    const x=40.5-q.x,z=136.8-q.z;
+    if(Math.hypot(x,z)>.1){vx=x;vz=z;look=Math.atan2(x,z)}
+  }
+  const step=dt*Math.min(1,(master.b?2.15:1.15)/Math.max(.01,Math.hypot(vx,vz)));
+  const prev=q.clone();
+  for(const axis of ["x","z"]){
+    const t=q.clone();
+    t[axis]+=step*(axis==="x"?vx:vz);
+    if(t[axis]===q[axis])continue;
+    if(inWard(t)&&Math.hypot(t.x-p.x,t.z-p.z)>Math.min(d,.76)&&clear(t))q.copyFrom(t);
+    else if(master.b&&now>master.b.change-700){master.b.circle*=-1;master.b.change=now+1150}
+  }
+  f.root.rotation.y=turn(f.root.rotation.y,look,dt*(master.b?10:4));
+  T.Animate(f,Math.min(1,Math.hypot(q.x-prev.x,q.z-prev.z)/dt/2.25),(q.x-prev.x)*dx+(q.z-prev.z)*dz<0&&!!master.b);
+  if(master.fallen){
+    const t=clamp((now-master.until+5200)/470,0,1);
+    master.fallen.position.y=15.04+1-t*t;
+    master.fallen.rotation.z=.46+1.11*t;
+    if(t===1&&!master.landed){master.landed=true;audio.cue("bladeDrop",.55)}
+    const bend=smooth((now-master.until+1000)/600)*(1-smooth((now-master.until+400)/400));
+    T.bend(f,.82*bend,1.45*bend);
+    if(now>master.until-400){master.fallen.dispose();master.fallen=null;master.landed=false}
+  }
+  // Salute the challenger. Practise cuts alone between visitors.
+  f.blade=master.b?.move||null;
+  if(master.b&&!f.blade&&now<master.b.salute){
+    f.blade={mode:"guard",side:0,at:master.b.salute-760};
+  }else if(!master.b&&now>master.until&&d>5&&Math.hypot(vx,vz)<.1){
+    const beat=now%11500,side=sides[Math.floor(now/11500)%4];
+    if(beat<900)f.blade={mode:"wind",side,at:now-beat};
+    else if(beat<2010)f.blade={mode:"cut",side,at:now-beat+900,power:2/3};
+  }
+  hold(f,master.fallen?null:sword,null,now,false);
+}

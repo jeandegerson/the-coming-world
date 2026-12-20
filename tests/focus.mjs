@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import B from "babylonjs";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
+globalThis.BABYLON=B;
+const {turn,backstep,retreatYaw}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],

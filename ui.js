@@ -239,6 +239,7 @@ export function draw() {
     if(i?.sku==="log")button(bar,"Store log",()=>act("store",id));
     else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
   }
+  else if(a?.practice)button(bar,"Duel",activity.practice);
   else if(a?.horse){
     button(bar,"Mount",()=>enter("mount",a.horse));
     button(bar,"Lead horse",()=>enter("lead",a.horse));
