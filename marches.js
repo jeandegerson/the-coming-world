@@ -1,5 +1,5 @@
 import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake} from "./render.js";
-import {marchHeight as H,trailX,levels,streamX,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
+import {marchHeight as H,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
 export {marchHeight,trailX} from "./alp.js";
 const {sin,cos,hypot,abs,min,max}=Math;
 const slate=Surface("Gneiss",[67,71,78],0),scree=Surface("Scree",[125,115,99],2),snow=Surface("Snow",[192,201,213],2),track=Surface("Pack road",[145,120,92],2),pine=Surface("Fir needles",[39,62,55],2),blue=Surface("Fir needles",[46,65,67],2),larch=Surface("Fir needles",[89,90,52],2),water=Surface("Torrent",[61,93,106],-1);
@@ -47,7 +47,10 @@ export function buildMarches(K){
  for(let z=224;z<1056;z+=64)for(let x=64;x<1408;x+=64){
  const rows=[],step=x<192?2:4;
  for(let b=z;b<=z+64;b+=step){
- const row=[];for(let a=x;a<=x+64;a+=step)row.push(V(a,H(a,b)-.077,b));rows.push(row);
+ const row=[];for(let a=x;a<=x+64;a+=z<768 && a>=124 && a<146?.5:step){
+   const y=a===192&&b%4?(H(a,b-2)+H(a,b+2))/2:H(a,b);
+   row.push(V(a,y-.077,b));
+  }rows.push(row);
  }
  const cut=undercrofts.find(([a,b])=>a>x&&a<x+64&&b>=z&&b<z+64);
  if(cut){
@@ -58,14 +61,39 @@ export function buildMarches(K){
  const trees=[];
  for(let j=0;j<110;j++){
  const a=x+rand()*64,b=z+rand()*64,y=H(a,b);
- if(y>173||a<75||a<185&&((b>537&&b<660)||(b>804&&b<875))||roadDist(a,b)<3.7||abs(a-streamX(b))<5||
+ if(y>173||a<75||a<185&&((b>537&&b<660)||(b>804&&b<875))||roadDist(a,b)<3.7||abs(a-channel(b))<5||
  huts.some(([u,v])=>hypot(a-u,b-v)<17)||animals.some(([,u,v])=>hypot(a-u,b-v)<10))continue;
  const density=b>645&&a<645?.79:a<610?.32:.047;
  if(rand()>density+.13*sin(a*.07)*cos(b*.06))continue;
- trees.push([a,y,b,6+rand()*11,Math.floor(rand()*2.36)]);
+ const tree=[a,y,b,6+rand()*11,Math.floor(rand()*2.36)];
+ if(a<108 && abs(b-246)<3)continue;
+ trees.push(tree);
  solids.push({name:"Mountain pine",tree:true,p:V(a,y+2,b),h:V(.2,3,.2)});
  }
  if(trees.length)groups.set(x*10000+z,{x:x+32,z:z+32,trees});
+ }
+ // Carry the border samples into distant spurs beyond the playable passes.
+ for(const [x,z,dx,dz,count] of [[64,1056,1,0,21],[1408,224,0,1,13],[192,224,1,0,21]]){
+  for(let i=0;i<count;i++){
+   const a=x+64*i*dx,b=z+64*i*dz,rows=[];
+   for(let j=0;j<=64;j+=a<192?2:4){
+    const u=a+j*dx,v=b+j*dz,y=H(u,v)-.077;
+    rows.push(Array.from({length:14},(_,k)=>{
+     const t=k/13,offset=k*27;
+     return V(u+dz*offset,y*(1-t)+t*(85+23*sin(u*.03+v*.047))+sin(Math.PI*t)*(85+42*cos((u+v)*.033+k*.41)),v+dx*offset*(z===224?-1:1));
+    }));
+   }
+   sheet("Distant spurs",z===224?earth:scree,rows,V(a,H(a,b),b));
+  }
+ }
+ // A windbreak follows the irregular brow above the valley.
+ for(let j=0;j<122;j++){
+  const z=279+5.75*j+2.4*cos(j*2.1),x=62+1.3*sin(j*3.8);
+  if(sin(j*.31)>.48)continue;
+  const y=H(64,z),h=7+3*sin(j*1.37);
+  B("Forest trunk",x,y+h*.22-.7,z,.39,h*.56+2,.39,timber);
+  for(let k=0;k<3;k++)Pyramid("Fir branches",x,y+h*(.16+.19*k),z,h*(.49-.09*k),h*.51,k===2?blue:pine).rotation.y=j+k*.4;
+  solids.push({name:"Mountain pine",tree:true,p:V(x,y+2,z),h:V(.2,3,.2)});
  }
  // Break the rim of the old tarn, keeping the jetty and fishing spots clear.
  for(let i=0;i<43;i++){
@@ -74,34 +102,33 @@ export function buildMarches(K){
  ball(x,.08,z,1.4+.74*cos(i),.83+.42*sin(i),1.24,i%3?paving:slate);
  if(i%4===1)for(let j=-2;j<=2;j++)B("Sedge",x+j*.15,.34,z-.4,.05,.85+.25*cos(j),.06,larch).rotation.z=j*.16;
  }
- // Folded ridge faces and broken snow lines.
- for(let i=0;i<57;i++){
- const a=221+rand()*990,b=i<23?930+rand()*72:300+rand()*170;
- const tall=64+rand()*116;
- for(let k=0;k<4;k++){
- const row=[];
- for(let j=0;j<=8;j++){
- const u=a+j*9,v=b+sin(j*.53)*14,t=(k/3)**1.4;
- row.push([0,1].map(q=>{
- const f=(k+q)/4,x=u+f*18,z=v+f*(b>700?43:-45);
- return V(x,H(u,v)-6+f*(tall*(.6+.36*sin(j*.43))+3+3*sin(a+j)),z);
- }));
- }
- sheet("Rock rib",k===3?snow:slate,row,V(a,H(a,b),b));
- }
- }
  const pass=[];for(let z=224;z<=1016;z+=2)pass.push([trailX(z),z]);
- for(const line of [pass,...roads])for(let i=1;i<line.length;i++){
+ for(const line of [pass,...roads,[[15,246],[trailX(246),246]]])for(let i=1;i<line.length;i++){
  const [x,z]=line[i-1],[a,b]=line[i],l=hypot(a-x,b-z),n=Math.ceil(l),rows=[];
  for(let j=0;j<=n;j++)rows.push([-1,0,1].map(k=>{
  const u=x+(a-x)*j/n+(b-z)*k*1.23/l,v=z+(b-z)*j/n-(a-x)*k*1.23/l;
- return V(u,(v<224?0:H(u,v))-.008,v);
+ return V(u,(v<224?0:u<64?K.terrain(u,v):H(u,v))-.008,v);
  }));
  sheet("Pack road",track,rows,V(x,H(x,z),z));
  }
- for(let z=489;z<761;z+=16){
- const rows=[];for(let b=z;b<=z+16;b++)rows.push([-1,0,1].map(j=>V(streamX(b)+j*1.69,levels(b)-.21,b)));
- sheet("Mill race",water,rows,V(137,levels(z),z));
+ for(let z=224;z<762;z+=32){
+ const rows=[],banks=[[],[]];
+ for(let b=z;b<=Math.min(z+32,762);b++){
+  const x=channel(b),w=streamWidth(b),y=streamSurface(b);
+  rows.push([-1,0,1].map(j=>V(x+j*w,y,b)));
+  for(const j of [-1,1]){
+   const lip=x+j*w,outer=lip+j*.82;
+   banks[(j+1)/2].push([V(lip-j*.17,y-.16,b),V(lip,y+.016,b),
+     V(lip+j*.23,Math.max(y+.04,H(lip+j*.23,b)-.04),b),V(outer,H(outer,b)-.16,b)]);
+  }
+  if(b%5===2 && b!==z && ![561,590,611].some(c=>abs(c-b)<3)){
+   const u=x+Math.sign(sin(b))*(w+.32);
+   ball(u,H(u,b)-.08,b,.84,.53,.74,scree);
+  }
+ }
+ const origin=V(channel(z),levels(z),z);
+ sheet("Mill race",water,rows,origin);
+ for(const edge of banks)sheet("Shale bank",scree,edge,origin);
  }
  for(const b of [561,590,611,828]){
  const x=b===828?123.5:streamX(b),y=levels(b),w=b===828?13:10;
@@ -124,7 +151,8 @@ export function buildMarches(K){
  const end=building([x,z,s,t]);
  const box=(n,a,b,c,u,v,l,m,r=false)=>B(n,x+a,y+b,z+c,u,v,l,m,r);
  const roof=i%3===1?leather:slate,wall=i%4===1?plaster:i%3===2?wood:stone;
- const rise=w*(i%3===0?.42:.32);
+ const sacred=type==="parish"||type==="oratory";
+ const rise=w*(sacred?.54:i%3===0?.42:.32);
  box("Foundation",0,-.53,0,w+.19,1,d+.18,stone);
  box("Floorboards",0,-.06,0,w,.12,d,timber);
  box("Back",0,h/2,t,w,h,.26,wall,true);
@@ -133,10 +161,10 @@ export function buildMarches(K){
  box("Jamb",j*(s-len/2),h/2,-t,len,h,.27,wall,true);
  box("Side",j*s,h/2,0,.26,h,d,wall,true);
  box("Slate roof",j*w*.25,h+rise/2,0,hypot(w*.5,rise)+1.25,.25,d+1.76,roof).rotation.z=-j*Math.atan2(rise,s);
- for(let k=0;k<10;k++)box("Gable",0,h+rise*(k+.5)/10,j*t,w*(1-k/10),rise/10+.012,.28,wood);
+ for(let k=0;k<10;k++)box("Gable",0,h+rise*(k+.5)/10,j*t,w*(1-k/10),rise/10+.012,.28,sacred?stone:wood);
  for(const k of [-1,1])box("Quoin",j*s,h/2,k*t,.33,h+.09,.35,stone);
  for(let k=-t;k<=t;k+=2.3)Beam("Truss",V(x+j*s,y+h-.21,z+k),V(x,y+h+rise-.17,z+k),.17,wood);
- if(len>1.47){
+ if(!sacred&&len>1.47){
  const a=o+j*(.8+len*.5);
  box("Recess",a,1.61,-t-.15,.94,1.08,.12,iron);
  box("Glazing",a,1.61,-t-.22,.77,.91,.05,(i+j)%3?amber:slate);
@@ -147,7 +175,26 @@ export function buildMarches(K){
  box("Lintel",o,(h+2.32)/2,-t,1.62,h-2.32,.32,stone,true);
  if(i>=0)K.door(null,x+o,y,z-t,0,36+i);
  else if(type!=="barn")K.door(type,x,y,z-t,0);
- if(type==="parish"||type==="oratory"){
+ if(sacred){
+ // A recessed west portal, paired lights, and stepped buttresses along the nave.
+ for(const j of [-1,1]){
+  box("Portal",j*.98,1.16,-t-.19,.34,2.32,.51,paving);
+  Beam("Archivolt",V(x+j*1.02,y+2.3,z-t-.2),V(x,y+3.13,z-t-.2),.34,paving);
+  box("Chancel light",j*.32,h-.18,-t-.17,.5,1.5,.09,iron);
+  box("Chancel glass",j*.32,h-.18,-t-.23,.29,1.26,.05,amber);
+  box("String course",j*s,h-.29,0,.48,.24,d+.3,paving);
+  for(let k=-t;k<=t;k+=d/4){
+   box("Buttress",j*(s+.26),h*.36,k,.62,h*.74,.64,stone);
+   box("Weathering",j*(s+.26),h*.74,k,.75,.18,.76,paving).rotation.z=-j*.36;
+   if(k<t){
+    box("Lancet recess",j*(s+.14),h*.59,k+d/8,.075,2.02,.78,iron);
+    box("Lancet glass",j*(s+.2),h*.59,k+d/8,.055,1.73,.51,amber);
+    box("Mullion",j*(s+.24),h*.59,k+d/8,.065,1.78,.07,stone);
+   }
+  }
+ }
+ box("Ridge cross",0,h+rise+.44,-t,.13,1.43,.14,iron);
+ box("Ridge cross",0,h+rise+.67,-t,.83,.13,.14,iron);
  box("Altar",0,.54,t-2,2.62,1.08,1.12,paving,true);
  box("Cloth",0,1.11,t-2,2.77,.07,1.17,linen);
  for(const j of [-1,1]){
@@ -316,6 +363,20 @@ export function buildMarches(K){
  B("Gallery roof",94,73.5,574,2.64,.22,6.6,slate);
  for(const s of [-1,1])B("Sleeping alcove",94+s,72.25,574,.15,2.5,6,wood,true);
  B("Guest bed",94,71.32,574.23,1.26,.64,1.83,wood,true);B("Quilt",94,71.66,574.23,1.27,.13,1.8,madder);
+ // Tie the stair tower into the nave and seat the bell frame on the landing.
+ B("Vestry return",105.19,76.5,618,1.42,5.24,4.15,stone,true);
+ B("Vestry slate",105.19,79.24,618,1.75,.21,4.68,slate);
+ B("Tower plinth",107,73.86,618,3.47,.74,4.56,paving);
+ for(const y of [79.5,84.38,87.84]){
+  for(const j of [-1,1])B("Bell course",107+j*1.36,y,618,.63,.23,4.57,paving);
+  B("Bell course",107,y,620.1,3.28,.23,.41,paving);
+ }
+ B("Bell floor",107,84.63,619.4,2.4,.24,1.21,timber);
+ for(const j of [-1,1]){
+  B("Bell frame",107+j*.96,86.22,618,.18,3.02,.23,timber);
+  Beam("Knee brace",V(107+j*.96,86.87,618),V(107+j*.4,87.63,618),.14,timber);
+ }
+ B("Headstock",107,87.68,618,2.43,.19,.24,wood);
  // Bell chamber and stair opening
  for(const s of [-1,1]){
  B("Belfry",107+s*1.33,80,618,.47,12,4.25,stone,true);
@@ -333,7 +394,10 @@ export function buildMarches(K){
  const a=j*Math.PI/8;
  B("Apse",101+3.4*cos(a),76.21,628+3.4*sin(a),.38,4.64,1.49,stone).rotation.y=-a;
  }
- ball(101,78.34,628,7.66,3.7,7.61,slate);
+ sheet("Apse slate",slate,Array.from({length:13},(_,i)=>{
+   const a=i*Math.PI/12;
+   return [V(101+3.91*cos(a),78.42,628+3.91*sin(a)),V(101+.06*cos(a),81.42,628+.06*sin(a))];
+ }),V(101,78,628));
  for(let j=0;j<11;j++)B("Grave",116+(j%4)*1.55,74.38,617+2.24*Math.floor(j/4),.51,.83,.23,paving).rotation.z=.13*sin(j);
  B("Cross",107,97,618,.12,1.62,.14,iron);B("Cross",107,97.27,618,.84,.12,.13,iron);
  // Falkenstein: split gate and a tall square donjon across the cleft.
@@ -341,16 +405,41 @@ export function buildMarches(K){
  const n=Math.ceil(hypot(c-a,d-b)/.8);
  for(let i=0;i<n;i++){
  const x=a+(c-a)*i/n,z=b+(d-b)*i/n;
- B("Curtain",x,119+h/2-.52,z,1,h+1,1,stone,true);
+ const bottom=min(118.55,H(x-.55,z),H(x+.55,z),H(x,z))-.6;
+ B("Curtain",x,(119+h+bottom)/2,z,1,119+h-bottom,1,stone,true);
  if(i%2===0)B("Merlon",x,119+h+.48,z,.88,1,.94,paving,true);
  }};
  for(const v of [[128,816,154,811,5],[154,811,170,817,4],[170,817,180,837,5],[180,837,165,852,6],[165,852,115,852,6],[128,816,128,825,7],[128,831,129,835,7]])wall(...v);
- for(const j of [-1,1])B("Porter lodge",130,122,828+j*3.25,4,6,2.31,stone,true);
+ for(const j of [-1,1]){
+  B("Porter lodge",130,120,828+j*3.25,4,10,2.31,stone,true);
+  B("Porter slit",127.96,123.31,828+j*3.25,.1,1.1,.25,iron);
+  B("Gate voussoir",127.87,121.99,828+j*1.76,.63,1.39,.62,paving).rotation.x=j*.79;
+  B("Ravine pier",123.5+j*4.14,112.2,828,1.35,13.14,3.61,stone);
+  B("Stringer",123.5,118.53,828+j*1.27,13.54,.53,.32,timber);
+  for(const k of [-1,1])Beam("Bridge strut",V(123.5+j*4.14,114.2,828+k*1.2),V(123.5,118.54,828+k*1.2),.35,wood);
+ }
+ for(const [x,z] of [[154,811],[180,837],[165,852],[108.5,852]]){
+  const base=min(H(x,z),119)-2;
+  B("Guard tower",x,(base+127)/2,z,4.2,127-base,4.2,stone,true);
+  B("Tower course",x,126.78,z,4.62,.47,4.62,paving);
+  for(const j of [-1,1]){
+   B("Arrow slit",x+j*2.11,125.28,z,.08,1.24,.26,iron);
+   B("Arrow slit",x,125.28,z+j*2.11,.26,1.24,.08,iron);
+  }
+  Pyramid("Watch roof",x,127,z,5.22,4.05,slate);
+ }
  B("Gatehouse",130,124,828,4.41,3.6,5.65,paving,true);
  Pyramid("Gate roof",130,125.8,828,7,3.25,leather);
  B("Wall walk",137,124.91,850,44,.18,2,wood);
  for(let x=115;x<160;x+=3)B("Corbel",x,122,850.85,.42,6,.45,timber,true);
- B("Gallery roof",134,127.77,850,27,.18,2.84,slate);
+ for(const j of [-1,1]){
+  B("Walk roof",134,128.06,850+j*.76,28,.21,1.83,slate).rotation.x=j*.45;
+  B("Wall plate",134,127.6,850+j*1.23,27.4,.22,.23,timber);
+  for(let x=121;x<=148;x+=3){
+   B("Arcade post",x,126.26,850+j*1.23,.18,2.64,.18,wood);
+   Beam("Brace",V(x,126.86,850+j*1.23),V(x+.71,127.62,850+j*1.23),.13,wood);
+  }
+ }
  for(let i=0;i<4;i++){
  const a=i*Math.PI/2;
  B("Cistern",139+cos(a),119.51,831+sin(a),i%2?2:.32,1,i%2?.32:2,paving,true);
@@ -362,7 +451,18 @@ export function buildMarches(K){
  for(let i=0;i<4;i++)B("Slit",101+j*2.6,121+i*3.45,835.62,.31,1.36,.09,iron);
  }
  B("Spine",101,126.7,846,9.9,15.4,.81,stone,true);
- B("Lookout",101,131.88,841,9,.24,10,timber);
+ B("Lookout",101,131.88,841.5,9,.24,9,timber);
+ for(const j of [-1,1]){
+  B("Parapet",101+j*4.53,134.89,841,.83,1.27,10.32,stone);
+  B("Keep course",101,135.42,841+j*5,10.34,.35,.94,paving);
+  B("Keep course",101+j*4.69,135.42,841,.94,.35,10.25,paving);
+  B("Front merlon",101+j*2.84,134.42,836,3.29,1.81,.72,stone);
+  B("Watch opening",101+j*.97,134.45,836,.25,1.77,.69,paving);
+ }
+ B("Keep lintel",101,135.11,836,2.84,.43,.8,stone);
+ wall(105,845,108.5,852,5);
+ B("Pass arch",112.63,123.83,852,5.5,2.27,1.36,stone,true);
+ for(const j of [-1,1])B("Arch spring",112+j*1.82,122.71,852,.96,1.35,1.42,paving).rotation.z=j*.8;
  Pyramid("Keep roof",101,135.5,841,11,7.9,slate);
  for(let x=97;x<106;x+=1.38)B("Battlement",x,134.74,846,.94,1.45,.68,paving);
  bench(104,132,843);

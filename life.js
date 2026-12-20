@@ -137,6 +137,7 @@ export function populate(trips) {
       const road=[[-23,-14],[-12,-30],[-7,-37],[-12,-51],[-39,-50],[-73,-43],[-97,-24],[-104,1],[-130,-9],[-155,-6],[-180,-18],[-206,-26],[-231,-5]];
       worker.exchange=path(i===15?road:road.reverse());
     }
+    if(h.alternate)worker.alternate=path(h.alternate);
     if(visits[i])worker.exchange=path(visits[i]);
     if(errands[i])worker.exchange=path(errands[i]);
     folk.push(worker);
@@ -175,10 +176,27 @@ function visit(w,n,budget,speed,round){
   let k=2,used=0;
   const pick=max=>draw(i,n,k++)%max;
   const add=(seconds,action,distance,dir=0)=>{
-    stages.push({from:used,to:used+=seconds,action,distance,dir});
+    stages.push({route:round,from:used,to:used+=seconds,action,distance,dir});
   };
   const prayer=h.cell && i!==20 && i!==21;
   const quiet=()=>h.cell?"In silence":i===17?"Watching the water":"Taking a pause";
+  if(w.alternate){
+    let next=pick(2);
+    while(used<budget){
+      round=next?w.alternate:w.routes[2];
+      next=1-next;
+      add(Math.min(budget-used,24+pick(48)),"At work",0);
+      const walk=round.length/speed,stay=14+pick(32);
+      if(budget-used<2*walk+stay){
+        if(used<budget)add(budget-used,quiet(),0);
+        break;
+      }
+      add(walk,"Making rounds",0,1);
+      add(stay,quiet(),round.length);
+      add(walk,"Making rounds",round.length,-1);
+    }
+    return {n,stages};
+  }
   const limit=w.exchange===round?1:pick(5)===0?0:1+pick(4);
   let trips=0;
   while(used<budget){
@@ -240,9 +258,9 @@ export function routines(dt,now) {
       const stage=w.visit.stages.find(s=>elapsed<s.to)??w.visit.stages.at(-1);
       const {distance,dir,action,from}=stage;
       moving=dir!==0;
-      angle=travel(w,round,distance+dir*(elapsed-from)*speed)+(dir<0?Math.PI:0);
+      angle=travel(w,stage.route,distance+dir*(elapsed-from)*speed)+(dir<0?Math.PI:0);
       if(!moving && !distance)
-        angle=[Math.PI/2,Math.PI/2,Math.PI/2,0,Math.PI][i]??(i===17?-1.25:h.cell?0:i*2.4);
+        angle=[Math.PI/2,Math.PI/2,Math.PI/2,0,Math.PI][i]??(w.alternate?[0,1.57,1.57,3.14,3.14,0,0,0,0,0,0,1.57,0,0,-1.57,0][i-36]:i===17?-1.25:h.cell?0:i*2.4);
       if(i===3 && round===w.exchange && !moving && distance===round.length){
         const u=Math.min(1,(elapsed-from)*1.6,(stage.to-elapsed)*1.6);
         w.sit=Math.max(0,u*u*(3-2*u));

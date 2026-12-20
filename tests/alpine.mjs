@@ -25,6 +25,10 @@ function probe(id,points,r){
 }
 ways.forEach((p,i)=>probe('road'+i,p.map(([u,z])=>[u,z]),.5));
 for(const w of residents)probe('home'+w.id,w.paths.flat(),.257)
+for(const w of residents)if(w.alternate){
+ assert.deepEqual(w.paths[1].at(-1),w.alternate[0]);
+ probe("alternate"+w.id,w.alternate,.257);
+}
 import {trailX,stairs} from "../alp.js";
 probe("cart",Array.from({length:717},(_,i)=>[trailX(224+i),224+i]),.5)
 for(let [x,z,n,h,e] of stairs)probe("stairs"+x,[[x,z-1],[x,x===94?572:e-.2]],.257)
@@ -45,3 +49,18 @@ for(const z of landings){
  assert(T.InRiver({x:mid,z}));
 }
 console.log("Village landings and both sides of the Tarn approach passed");
+
+import {channel,streamWidth,streamSurface,marchHeight} from "../alp.js";
+for(let z=224;z<=762;z+=.25){
+ const x=channel(z), water=streamSurface(z);
+ assert(marchHeight(x,z)-.077<water,"Buried bed at "+z);
+ for(const sign of [-1,1]){
+  const bank=marchHeight(x+sign*(streamWidth(z)+.9),z);
+  if(z>=247&&z<=750)assert(bank-.077>water,"Uncontained creek at "+z);
+ }
+}
+for(let z=226;z<=996;z++){
+ assert(Math.abs(T.floorHeight(63.99,z)-marchHeight(64,z))<.001);
+}
+probe("valley link",[[15,246],[trailX(246),246]],.5);
+console.log("Creek bed, banks, western seam and valley connection passed");

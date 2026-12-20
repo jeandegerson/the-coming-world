@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+import B from "babylonjs";
+const source=readFileSync("main.js","utf8");
+const node=()=>({
+  style:{}, firstChild:{style:{}}, hidden:true,
+  addEventListener(k,f){this[k]=f},
+  classList:{contains:()=>true},
+  setPointerCapture(){throw Error("no capture")}
+});
+const canvas=node(),window=node(),document=node(),controls=new Map();
+function $(id){
+  if(!controls.has(id))controls.set(id,node());
+  return controls.get(id);
+}
+class Observer {observe(){}}
+let picks=0;
+const state={
+  $,canvas,window,document,innerWidth:844,reading:false,landing:false,boat:{},stair:false,
+  V:(...args)=>new B.Vector3(...args),degree:Math.PI/180,pitch:0,yaw:0,
+  ResizeObserver:Observer,MutationObserver:Observer,setTimeout:()=>{},
+  choose:()=>{$("items").hidden=true},pick:()=>picks++
+};
+runInNewContext(source.slice(source.indexOf("let fingers ="),source.indexOf("function project(")),state);
+const touch=(id,x,target=canvas)=>({pointerType:"touch",pointerId:id,isPrimary:id===1,clientX:x,clientY:183,target});
+canvas.onpointerdown(touch(1,80));
+window.pointermove(touch(1,130));
+assert(!$("stick").hidden);
+canvas.onpointerdown(touch(2,512));
+window.resize?.();
+window.pointermove(touch(2,517));
+assert.equal(state.yaw,.02);
+window.pointercancel(touch(2,517));
+assert(!$("stick").hidden);
+const button=node();
+$("actions").pointerdown(touch(3,700,button));
+window.pointermove(touch(3,740,button));
+window.pointerup(touch(3,740,button));
+let blocked=false;
+const click={target:button,preventDefault(){blocked=true},stopImmediatePropagation(){}};
+$("actions").click(click);
+assert(blocked && state.yaw>.17);
+blocked=false;
+$("actions").pointerdown(touch(4,700,button));
+window.pointerup(touch(4,700,button));
+$("actions").click(click);
+assert(!blocked);
+window.pointerup(touch(1,130));
+assert($("stick").hidden);
+$("message").blur=()=>document.activeElement=null;
+for(const id of ["message","items"]){
+  if(id==="message")document.activeElement=$(id);
+  else $(id).hidden=false;
+  const yaw=state.yaw;
+  canvas.onpointerdown(touch(1,600));
+  window.pointermove(touch(1,612));
+  window.pointerup(touch(1,612));
+  assert(state.yaw>yaw);
+}
+assert.equal(picks,0);
+console.log("Two-thumb orbit, control drags, taps and first swipe after chat and inventory passed");

@@ -430,34 +430,47 @@ for (const event of [
   "pagehide",
   "pageshow",
   "orientationchange",
-  "resize",
 ])
   window.addEventListener(event, releaseInput);
 $("bag").addEventListener("pointerdown", releaseInput);
 $("screenMode").addEventListener("pointerdown", releaseInput);
 document.addEventListener("visibilitychange", releaseInput);
 $("message").addEventListener("focus", releaseInput);
-canvas.onpointerdown = (e) => {
-  if (document.activeElement === $("message")) {
-    $("message").blur();
-    return;
+// A keyboard or Safari toolbar resize can happen in the middle of an orbit.
+// Keep active pointers until their own end/cancel or a real focus change.
+const actions=$("actions");
+const blockedClicks=new WeakSet();
+const fitActions=()=>actions.classList.toggle("orbit",actions.scrollHeight<=actions.clientHeight+1);
+new ResizeObserver(fitActions).observe(actions);
+new MutationObserver(fitActions).observe(actions,{childList:true});
+actions.addEventListener("click",e=>{
+  if(blockedClicks.has(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }
-  if (reading || !$("items").hidden || (landing && mounted)) {
-    choose(null);
-    return;
-  }
-  // A fresh primary touch cannot belong to the previous gesture.
-  if (e.pointerType === "touch" && e.isPrimary) clearTouches();
+},true);
+actions.addEventListener("pointerdown",e=>{
+  blockedClicks.delete(e.target);
+  if(e.pointerType==="touch" && e.clientX>=innerWidth*.46 && actions.classList.contains("orbit"))
+    startPointer(e,e.target);
+});
+canvas.onpointerdown=e=>startPointer(e,null);
+function startPointer(e,control){
+  if(reading || (landing && mounted))return;
+  const dismiss=document.activeElement===$("message") || !$("items").hidden;
+  if(document.activeElement===$("message"))$("message").blur();
+  if(!$("items").hidden)choose(null);
+  if(e.pointerType==="touch" && e.isPrimary)clearTouches();
   finishPointer(e.pointerId);
   try {
-    canvas.setPointerCapture(e.pointerId);
+    (control||canvas).setPointerCapture(e.pointerId);
   } catch {
-    /* Window listeners also cover browsers without capture. */
+    // Window listeners also cover browsers without capture.
   }
   let x = e.clientX,
     y = e.clientY;
   fingers.set(e.pointerId, {
-    type: e.pointerType,
+    type: e.pointerType, control, dismiss,
     x,
     y,
     u: x,
@@ -468,14 +481,15 @@ canvas.onpointerdown = (e) => {
       ![...fingers.values()].some((f) => f.walk),
     moved: false,
   });
-};
-canvas.onpointermove = (e) => {
+}
+window.addEventListener("pointermove", (e) => {
   let a = fingers.get(e.pointerId);
   if (!a) return;
   let dx = e.clientX - a.x,
     dy = e.clientY - a.y;
-  if (Math.hypot(dx, dy) > (e.pointerType === "touch" ? 10 : 6)) a.moved = true;
+  if (Math.hypot(dx, dy) > (a.control || a.walk ? 10 : a.type==="touch" ? 3 : 6)) a.moved = true;
   if (!a.moved) return;
+  if(a.control)blockedClicks.add(a.control);
   if (a.walk) {
     stick = V(dx, 0, -dy).scale(1 / Math.max(46, Math.hypot(dx, dy)));
     let ring = $("stick");
@@ -494,13 +508,14 @@ canvas.onpointermove = (e) => {
   }
   a.u = e.clientX;
   a.v = e.clientY;
-};
+},true);
 function finishPointer(id, tap = false) {
   const a = fingers.get(id);
   if (!a) return;
   fingers.delete(id);
   if (a.walk) resetStick();
-  if (tap && !a.moved) pick(a.x, a.y);
+  if(a.control && a.moved)setTimeout(()=>blockedClicks.delete(a.control),450);
+  if (tap && !a.moved && !a.control && !a.dismiss) pick(a.x, a.y);
 }
 function clearTouches() {
   for (const [id, a] of fingers) if (a.type === "touch") finishPointer(id);

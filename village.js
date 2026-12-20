@@ -1,9 +1,9 @@
 export const landings=[-342,-140,290,789];
 import {V,Block,Beam,Oval,Surface,Pyramid} from "./render.js";
-import {trailX,streamX} from "./alp.js";
+import {trailX,streamX,channel} from "./alp.js";
 import {pathDistance} from "./woodmap.js";
 const {sin,cos,hypot,abs}=Math;
-export const channel=z=>z>450?streamX(z):132+5*sin((z-180)*.053)+(streamX(450)-132-5*sin(270*.053))*Math.max(0,(z-400)/50)-9*Math.max(0,(184-z)/21);
+export {channel};
 const piece=(n,x,y,z,w,h,d,m,solid=false)=>Block(n,V(x,y,z),V(w,h,d),m,solid);
 const fruit=(x,y,z,w,h,d,m)=>Oval("Produce",null,V(x,y,z),V(w,h,d),m);
 const old=Surface("Silvered oak",[92,77,61],1),tile=Surface("Split shingles",[105,78,61],1),
@@ -268,7 +268,7 @@ export function commons(K){
  // Transition into the shadow of the pass. Avoid the horse trail.
  for(let k=0;k<121;k++){
   const z=180+k*1.93,x=trailX(z)+(k%2?1:-1)*(8+18*(1+sin(2.48*k)));
-  if(z<221&&k%4||x>135&&z>247||k%5===0)continue;
+  if(abs(z-246)<3||z<221&&k%4||x>135&&z>247||k%5===0)continue;
   const h=3+(z-170)*.025+1.2*cos(k),y=H(x,z);
   b("Forest trunk",x,y+h*.28,z,.28,h*.64,.27,timber,true);
   for(let j=0;j<3;j++)Pyramid("Fir branches",x,y+h*(.2+.2*j),z,h*(.47-.088*j),h*.48,j===0?spruce:moss).rotation.y=k*.7;
@@ -276,8 +276,8 @@ export function commons(K){
  // The headrace leaves a thin runnel on the bedrock, ending at the Tarn.
  const wet=Surface("Rill",[57,80,78],-1);wet.River=true;
 
- for(let a=163;a<489;a+=24){
-  const bend=run(Math.min(25,490-a),j=>[channel(a+j),a+j]);
+ for(let a=163;a<224;a+=24){
+  const bend=run(Math.min(25,225-a),j=>[channel(a+j),a+j]);
   strip("Shale",stone,bend,.86,.044);strip("Runlet",wet,bend,.47,.072);
   for(let j=0;j<bend.length;j+=5){
    const [u,v]=bend[j],x=u+.71*cos(j*.65);

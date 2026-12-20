@@ -359,3 +359,5 @@ body:has(#screenMode:not([hidden])) #status {
   #chat #message::placeholder {color:#ffe6bd;opacity:1}
   #hud:has(#message:focus) #bag {display:none}
 }
+
+#actions.orbit, #actions.orbit button { touch-action: none; }
