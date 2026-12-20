@@ -3549,3 +3549,40 @@ export function castTarget({x,y,z}){
   }
   return null;
 }
+
+// Open-front smithy beside the eastern market lane.
+export function forge(){
+ const box=(n,x,y,z,w,h,d,m,solid=false)=>Block(n,V(x,y,z),V(w,h,d),m,solid);
+ const smith=CreateFigure("Blacksmith",leather,119);
+ smith.root.position=V(13,0,42.2);smith.root.rotation.y=Math.PI;
+ smith.root.action={person:60};
+ people.push(smith.root);
+ for(const j of [-1,1]){
+  for(const k of [-1,1]){
+   box("Forge post",13+j*2,1.48,42+k*1.86,.21,3,.21,timber,true);
+   Beam("Brace",V(13+j*2,2.13,42+k*1.86),V(13+j*1.28,2.93,42+k*1.86),.12,timber);
+  }
+  box("Smithy roof",13+j*1.14,3.42,42,2.74,.2,4.62,roof).rotation.z=-j*.42;
+  box("Lintel",13,2.93,42+j*1.86,4.42,.19,.22,timber);
+ }
+ box("Forge wall",14,1.46,43.9,2.09,3,.24,stone,true);
+ box("Forge wall",11.25,1.46,43.9,.58,3,.24,stone,true);
+ box("Forge lintel",12.25,2.66,43.9,1.46,.61,.24,stone,true);
+ box("Hearth",14.32,.37,43,1.21,.74,1.23,stone,true);
+ box("Coals",14.32,.78,42.83,.93,.14,.84,amber);
+ box("Flue",14.32,2.72,43.49,.81,4.52,.73,stone,true);
+ box("Cap",14.32,4.98,43.49,1,.21,.94,paving);
+ box("Anvil block",13.58,.29,41.42,.56,.58,.49,timber,true);
+ box("Anvil",13.58,.68,41.42,.48,.23,.34,iron,true);
+ box("Face",13.58,.84,41.42,.87,.12,.36,iron);
+ for(let i=0;i<5;i++)box("Horn",13.99+i*.063,.84,41.42,.078,.11-.017*i,.3-.05*i,iron);
+ box("Forge chest",11.35,.34,41,1.14,.66,.69,timber,true).action={coffer:"forge"};
+ for(const j of [-1,1])box("Bands",11.35+.37*j,.35,41,.08,.68,.72,iron);
+ box("Chest lock",11.35,.42,40.63,.12,.15,.04,grain);
+ box("Sign",11.74,2.48,39.93,1.04,.82,.11,leather);
+ box("Axe sign",11.68,2.48,39.85,.08,.69,.04,grain).rotation.z=-.55;
+ box("Blade sign",11.9,2.6,39.84,.38,.25,.05,grain).rotation.z=-.55;
+ Block("Hammer",V(0,-.31,.1),V(.046,.048,.45),timber,false,smith.rightElbow);
+ Block("Hammer head",V(0,-.31,.31),V(.13,.21,.13),iron,false,smith.rightElbow);
+ return smith;
+}

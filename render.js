@@ -390,7 +390,7 @@ function reveal(pos,eye,height,dt){
       const list=streets.get(i*4096+j);
       if(!list)continue;
       for(const part of list){
-        if(part.tick===tick)continue;
+        if(part.tick===tick || (part.tree && cuts[part.tree.id]))continue;
         part.tick=tick;
         const {mid,h,parent}=part;
         let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
@@ -519,7 +519,7 @@ export function bake(tile=false) {
       v = V();
     const candidate=(!parent||parent.name==="Oak door") && !o.landscape && !m.River && !action?.sku;
     const low=candidate?V(Infinity,Infinity,Infinity):null,high=candidate?V(-Infinity,-Infinity,-Infinity):null;
-    if(trunk)root.group={start:base,fade:0};
+    if(trunk)root.group={start:base,fade:0,p,id:treeKey(p)};
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
@@ -560,7 +560,7 @@ export function bake(tile=false) {
     built.push(mesh);
     mesh.material=mat;
     mesh.parent = g.parent;
-    if(g.parts.length)registerScenery(mesh,g.parts);
+    if(g.parts.length){registerScenery(mesh,g.parts);for(const tree of new Set(g.parts.map(p=>p.tree)))if(tree)registerTree(tree,mesh);}
     mesh.isPickable = !!g.o.action;
     if (g.o.action) {
       g.o.mesh = mesh;
@@ -780,3 +780,45 @@ void main(){
 const duskFragment=`precision mediump float;
 varying lowp vec4 skyTint;
 void main(){gl_FragColor=skyTint;}`;
+
+// A tree occupies a contiguous range in a batched mesh, including its crown.
+export const treeKey=p=>Math.round(p.x*100)+":"+Math.round(p.z*100);
+const standing=new Map(),falling=new Set();
+let cuts={},groundAt;
+function registerTree(t,mesh){
+  standing.set(t.id,t);
+  mesh.onDisposeObservable.addOnce(()=>{
+    if(standing.get(t.id)===t)standing.delete(t.id);
+    falling.delete(t);
+  });
+  if(cuts[t.id])falling.add(t);
+}
+export function syncForest(state,floor){
+  groundAt=floor;
+  for(const key in state)if(!cuts[key]&&standing.has(key))falling.add(standing.get(key));
+  cuts=state;
+}
+export function fallTrees(now){
+  if(!falling.size)return;
+  const changed=new Map();
+  for(const t of falling){
+    const [start,a]=cuts[t.id],m=t.batch.mesh;
+    let data=changed.get(m);
+    if(!data){data=m.getVerticesData("position");changed.set(m,data)}
+    const k=Math.min(1,Math.max(0,(now-start)/1500));
+    if(k===1){
+      data.fill(0,t.start*3,t.end*3);
+      falling.delete(t);t.base=null;
+      continue;
+    }
+    t.base??=data.slice(t.start*3,t.end*3);
+    const {x,z}=t.p,y=groundAt(x,z),u=Math.sin(a),v=Math.cos(a);
+    const angle=1.53*k*k, c=Math.cos(angle),s=Math.sin(angle);
+    for(let i=0;i<t.base.length;i+=3){
+      const j=t.start*3+i,X=t.base[i]-x,Y=t.base[i+1]-y,Z=t.base[i+2]-z;
+      const d=X*u+Z*v,delta=d*(c-1)+Y*s;
+      data[j]=x+X+delta*u;data[j+1]=y+Y*c-d*s;data[j+2]=z+Z+delta*v;
+    }
+  }
+  for(const [mesh,data] of changed)mesh.setVerticesData("position",data,true,3);
+}

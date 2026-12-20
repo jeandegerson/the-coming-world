@@ -8,6 +8,7 @@ buildBoat();
 assert.equal(L.homes.length,60);
 assert.equal(L.homes.filter(h=>!h.owner).length,5);
 assert.equal(new Set(L.folk.map(w=>w.h.id)).size,T.people.length);
+T.forge();R.bake();
 const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
 const hits=({x,y,z})=>walls.find(b=>Math.abs(x-b.p.x)<b.h.x+.255 &&
  Math.abs(z-b.p.z)<b.h.z+.255 && b.p.y+b.h.y>y+.24 && b.p.y-b.h.y<y+1.67);

@@ -68,7 +68,7 @@ export function buildMarches(K){
  const tree=[a,y,b,6+rand()*11,Math.floor(rand()*2.36)];
  if(a<108 && abs(b-246)<3)continue;
  trees.push(tree);
- solids.push({name:"Mountain pine",tree:true,p:V(a,y+2,b),h:V(.2,3,.2)});
+ solids.push({name:"Mountain pine",size:tree[3],tree:true,p:V(a,y+2,b),h:V(.2,3,.2)});
  }
  if(trees.length)groups.set(x*10000+z,{x:x+32,z:z+32,trees});
  }
@@ -93,7 +93,7 @@ export function buildMarches(K){
   const y=H(x,z),h=7+3*sin(j*1.37);
   B("Forest trunk",x,y+h*.22-.7,z,.39,h*.56+2,.39,timber);
   for(let k=0;k<3;k++)Pyramid("Fir branches",x,y+h*(.16+.19*k),z,h*(.49-.09*k),h*.51,k===2?blue:pine).rotation.y=j+k*.4;
-  solids.push({name:"Mountain pine",tree:true,p:V(x,y+2,z),h:V(.2,3,.2)});
+  solids.push({name:"Mountain pine",size:h,tree:true,p:V(x,y+2,z),h:V(.2,3,.2)});
  }
  // Break the rim of the old tarn, keeping the jetty and fishing spots clear.
  for(let i=0;i<43;i++){

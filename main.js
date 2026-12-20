@@ -11,7 +11,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors, strokeBack,
@@ -152,7 +152,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  reading,
+  reading,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -241,7 +241,11 @@ function inventory(s) {
   if(!s.mount || s.hand){activity.gallop=false;acceleration=0;}
   mounted=s.mount;
   if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
-  for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
+  syncForest(s.cuts||{},T.floorHeight);
+  for (let o of T.stock){
+    o.mesh.isPickable=false;
+    o.mesh.setEnabled(s.stock.includes(o.action.id));
+  }
   refreshDrops(s);
   draw();
 }
@@ -263,6 +267,10 @@ function refreshDrops(s){
           i.z,
         ),
         o = prop(i, null, p, portion(i, null, world.now()));
+      if(i.sku==="log"&&i.id.startsWith("wood/")){
+        const cut=s.cuts?.[i.id.split("/")[1]];
+        if(cut){o.rotation.y=cut[1]+Math.PI/2;o.appear=cut[0]+1450;o.setEnabled(world.now()>=o.appear)}
+      }
       o.metadata = { ...i, floor: true };
       drops.set(i.id, o);
     }
@@ -280,6 +288,7 @@ function index() {
 }
 const bounds = T.canExplore;
 function hits(p, b, r) {
+  if(b.tree && world.state?.cuts?.[treeKey(b.p)])return false;
   return Math.abs(p.x - b.p.x) < b.h.x + r && Math.abs(p.z - b.p.z) < b.h.z + r;
 }
 // Restore authoritative horse positions before testing spawn collisions.
@@ -616,6 +625,16 @@ function pick(x, y) {
     best = r;
     action = a;
   }
+  if(held()?.sku==="axe"&&!mounted){
+    for(const b of grid.get(key(pos.x,pos.z))||[]){
+      if(!b.tree||Math.hypot(b.p.x-pos.x,b.p.z-pos.z)>3.5)continue;
+      const tree=treeKey(b.p);
+      if(world.state.cuts?.[tree])continue;
+      const y=T.floorHeight(b.p.x,b.p.z);
+      for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,x:b.p.x,z:b.p.z});
+    }
+  }
+  test(smith.root.position.add(V(0,1.1,0)),smith.root.action);
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
   for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
@@ -625,9 +644,9 @@ function pick(x, y) {
     test(r.position.add(V(0,h.worker.asleep?.85:1.14,0)),r.action);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
-  for (let o of targets) if (o.mesh.isEnabled() && !o.action.door) test(o.position, o.action);
+  for (let o of targets) if (o.mesh.isEnabled() && !o.action.door && !o.action.sku) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
-  for (let o of drops.values()) test(o.position, o.metadata);
+  for (let o of drops.values()) if(o.isEnabled())test(o.position, o.metadata);
   let exact = scene.pick(
     x,
     y,
@@ -653,6 +672,7 @@ function obstructed(from, to, a) {
         .get(key(p.x, p.z))
         ?.some(
           (b) =>
+            !(b.tree && (a.tree===treeKey(b.p)||world.state?.cuts?.[treeKey(b.p)])) &&
             b.seat !== a &&
             (b.h.y > 0.72 || b.name==="Loft floor" || b.name==="Upper landing") &&
             Math.abs(p.y - b.p.y) < b.h.y &&
@@ -705,6 +725,43 @@ function addLog(id,from){
   if(d<6)audio.cue("wood",.68*(1-d/6));
   return true;
 }
+let smith,cutting;
+activity.atShop=id=>{
+ const worker=homes[id]?.worker;
+ const merchant=id===60?smith:worker?.f;
+ return merchant&&!worker?.asleep&&B.Vector3.Distance(pos,merchant.root.position)<4.1;
+};
+activity.chop=a=>{
+ if(cutting||mounted||seat||sleeping||boat.mine||held()?.sku!=="axe")return;
+ const d=Math.hypot(a.x-pos.x,a.z-pos.z);
+ if(d>2.8)return note("Move closer to the trunk");
+ cutting={...a,hits:0};
+};
+function chopFrame(now){
+ if(!cutting)return;
+ if(f.chopping==null){
+   const dx=cutting.x-pos.x,dz=cutting.z-pos.z,d=Math.hypot(dx,dz);
+   if(d>2.85||held()?.sku!=="axe"||mounted||seat||sleeping||boat.mine){cutting=null;return}
+   facing=Math.atan2(dx,dz);
+   if(d>1.15){
+     const next=pos.add(V(dx,0,dz).scale(Math.min(.1,1.7*T.Time.deltaTime)/d));
+     if(free(next,true)){pos=next;return}
+     if(d>1.65){cutting=null;return note("Move closer to the trunk")}
+   }
+   f.chopping=now;
+ }
+ const t=now-f.chopping;
+ if(held()?.sku!=="axe"||mounted||seat||sleeping||boat.mine||world.state.cuts?.[cutting.tree]||Math.hypot(pos.x-cutting.x,pos.z-cutting.z)>1.75){
+  cutting=null;f.chopping=null;return;
+ }
+ if(t>=790+940*cutting.hits){
+  audio.cue("wood",.95);cutting.hits++;
+  if(cutting.hits===4){
+    const id=cutting.tree;cutting=null;f.chopping=null;
+    request("chop",id).then(ok=>{if(ok)audio.cue("wood",1)});
+  }
+ }
+}
 let feeding=false;
 activity.feed=async id=>{
   const fire=T.fires[id],log=held();
@@ -733,6 +790,7 @@ function walk(dt) {
       stick.z +
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
+  if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
   if (reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
@@ -943,6 +1001,12 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   actors(dt, now);
+  T.Animate(smith,0);
+  smith.rightArm.rotation.x=-.91+.46*Math.sin(now*.004);
+  smith.rightElbow.rotation.x=-.59;
+  smith.head.rotation.x=.22;
+  chopFrame(now);fallTrees(now);
+  for(const o of drops.values())if(o.appear&&now>=o.appear){o.setEnabled(true);o.appear=null}
   T.burnLogs(performance.now());
   T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
@@ -1005,9 +1069,11 @@ async function run() {
   stable();
   household();
   populate(trips);
+  smith=T.forge();
   buildBoat();
   bake();
   index();
+  for(const mesh of smith.root.getChildMeshes()){mesh.isPickable=true;mesh.metadata=smith.root.action}
   populateAnimals();
   $("enter").textContent = "Connecting…";
   try {

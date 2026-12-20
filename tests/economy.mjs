@@ -351,4 +351,24 @@ await db.exec("reset role;update tcw.players set stamp=stamp-2500");
 await play(1,"save","",12,38.4);
 await assert.rejects(play(1,"save","",12,120),/Invalid position/);
 console.log("Gallop save and speed guard passed");
+{
+await db.exec("reset role;update tcw.players set hand=null,stamp=0,gold=20;update tcw.horses set rider=null");
+await db.exec(readFileSync(new URL("../db/timber.sql",import.meta.url),"utf8"));
+await db.exec("insert into tcw.timber values('1200:4100',12,41,3,null,null)");
+const shop=(op,id)=>play(1,op,id,12,41);
+const bought=await shop("trade","60:axe");
+assert.equal(bought.bag.find(i=>i.sku==="gold").count,10);
+await shop("hold",bought.bag.find(i=>i.sku==="axe").id);
+let woodcut=await shop("chop","1200:4100");
+assert.equal(woodcut.floor.filter(o=>o.id.startsWith("wood/")).length,3);
+await assert.rejects(shop("chop","1200:4100"),/standing/);
+let carried=await shop("pickup","wood/1200:4100/1");
+assert(carried.carry&&!carried.bag.some(i=>i.sku==="log"));
+await assert.rejects(shop("stow",carried.hand),/store/);
+assert.equal((await shop("store","forge")).loads.forge,1);
+assert.equal((await shop("take","forge")).carry.id,carried.hand);
+await shop("drop",carried.hand);
+await shop("trade","4:cheese");
+console.log("Trade, chop, log carry, chest, retrieval and drop passed");
 await db.close();
+}

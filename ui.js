@@ -6,7 +6,15 @@ import { activity } from "./outdoors.js";
 import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
+const shops={
+  0:["Innkeeper","ale",3],1:["Scribe","map",5],2:["Baker","bread",2],
+  3:["Fruit seller","apples",2],4:["Cheesemonger","cheese",3],17:["Fisherman","rod",5],
+  38:["Baker","bread",2],39:["Cheesemonger","cheese",3],40:["Smith","axe",10],
+  42:["Innkeeper","ale",3],60:["Blacksmith","axe",10]
+};
+let trading=null;
 const icons = {
+  axe:'<g transform="rotate(34 24 22)"><path fill="#ae7044" stroke="#5d3821" stroke-width="2" d="M23 9h6v48h-7z"/><path fill="#90949a" stroke="#413830" stroke-width="2" d="M14 10h17l18-8q7 14 1 27l-19-9H14Z"/><path fill="#ede3c7" d="M45 5l4-3q7 14 1 27l-4-2q4-11-1-22"/></g>', 
   map:'<path fill="#e4c081" stroke="#794321" stroke-width="2" d="M4 13L22 6L42 14L59 8V51L42 57L22 49L4 55Z"/><path fill="none" stroke="#476f79" stroke-width="3" d="M32 11Q11 29 32 34T32 53"/><path stroke="#87572d" opacity=".5" d="M22 7V49M42 14V57"/><circle fill="#a42d1e" cx="43" cy="28" r="5"/>',
   rod: '<path fill="none" stroke="#ddaf69" stroke-width="4" d="M6 58Q26 8 52 6"/><path fill="none" stroke="#ede2ba" stroke-width="2" d="M52 6V50q-5 13-10 2"/><ellipse cx="52" cy="36" rx="5" ry="8" fill="#be5634"/>',
   fish: '<path fill="#86a08a" d="M4 16L20 26Q43 6 61 31Q44 57 20 38L4 48Z"/><path fill="#e6d3a3" d="M20 36Q41 42 60 31Q45 54 20 36"/><circle cx="48" cy="28" r="3" fill="#282222"/>',
@@ -47,7 +55,7 @@ export function note(s) {
 }
 export function held() {
   let s = world.state;
-  return s?.bag.find((i) => i.id === s.hand);
+  return s?.carry ?? s?.bag.find((i) => i.id === s.hand);
 }
 function label(i) {
   let s = world.state,
@@ -55,7 +63,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -79,6 +87,7 @@ function button(parent, text, click) {
 async function act(op, id) {
   if (busy) return;
 
+  trading=null;
   busy = true;
   choice = null;
   $("items").hidden = true;
@@ -94,8 +103,11 @@ async function act(op, id) {
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
+    if(ok&&op==="trade")note("Purchased · "+label({sku:id.split(":")[1],remaining:180000}));
+    if(ok&&op==="store")note("Log stored in chest");
+    if(ok&&op==="take")note("Carrying a log");
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
-    if((op==="buy" || op==="map" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
+    if((op==="trade"||op==="buy" || op==="map" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
 
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
@@ -113,6 +125,7 @@ async function act(op, id) {
 }
 let sit, stand, currentSeat;
 export function choose(a) {
+  trading=null;
   choice = a;
   $("items").hidden = true;
   $("bag").setAttribute("aria-expanded", "false");
@@ -133,7 +146,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, activity.gallop, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.gallop, activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -184,7 +197,9 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.animal!=null){
+  if(a?.tree){
+    if(i?.sku==="axe")button(bar,"Chop tree",()=>{choose(null);activity.chop(a)});
+  }else if(a?.animal!=null){
     const pet=a.kind==="cat"||a.kind==="dog";
     const food=pet?["fish"]:a.kind==="hen"?["bread","strawberry"]:["apples","pear"];
     const touch=event=>{choose(null);activity.touchAnimal(a.animal,event);};
@@ -206,23 +221,24 @@ export function draw() {
   }
   else if(a?.board) button(bar,"Board boat",()=>enter("board"));
   else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
-  else if(a?.chest!=null) button(bar,"Look in chest",()=>act("read",home.id));
+  else if(a?.chest!=null||a?.coffer){
+    const id=a.coffer??home.id,n=s.loads?.[id]||0;
+    if(home)button(bar,"Look in chest",()=>act("read",id));
+    const info=document.createElement("small");info.textContent="Logs · "+n;bar.append(info);
+    if(s.carry)button(bar,"Store log",()=>act("store",id));
+    else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
+  }
   else if(a?.horse){
     button(bar,"Mount",()=>enter("mount",a.horse));
     button(bar,"Lead horse",()=>enter("lead",a.horse));
   }
-  else if(a?.person===1 && !home?.worker?.asleep)
-    button(bar,"Buy world map · 5 gold",()=>act("map"));
-  else if(a?.fisher && (!home || home.worker.onSite))
-    button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
-  else if (a?.sku)
-    button(
-      bar,
-      a.floor
-        ? (a.wild?"Gather ":"Pick up ") + label(a)
-        : "Buy " + a.label + " (" + a.price + " gold coins)",
-      () => act(a.floor ? "pickup" : "buy", a.id),
-    );
+  else if(shops[a?.person]&&!home?.worker?.asleep)
+    button(bar,"Trade",()=>{
+      if(!activity.atShop(a.person))return note("Move closer to the merchant");
+      choose(null);trading=a.person;lastBag=null;$("items").hidden=false;bag();
+    });
+  else if(a?.sku && a.floor)
+    button(bar,(a.wild?"Gather ":"Pick up ")+label(a),()=>s.carry?note("Drop or store the log first"):act("pickup",a.id));
   else if (a && !home)
     button(bar, "Sit down", () => {
       choice = null;
@@ -237,7 +253,7 @@ export function draw() {
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+    } else if (!["axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
       text.id = "timer";
@@ -255,7 +271,7 @@ export function draw() {
         () => act(s.started ? "stop" : "start", i.id),
       );
     }
-    button(bar, "Stow", () => act("stow", i.id));
+    if(!s.carry)button(bar, "Stow", () => act("stow", i.id));
     if(!s.mount&&!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
   if (currentSeat() && !a)
@@ -284,18 +300,33 @@ function counter() {
 function bag() {
   let panel = $("items");
   const key = JSON.stringify([
-    world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
+    trading, trading==null?null:world.state.stock,world.state.carry,world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
     world.state.hand,
     world.state.bag,
     world.state.started,
   ]);
   if (lastBag === key) return;
   lastBag = key;
+  if(trading!=null){
+    const id=trading,[name,sku,price]=shops[id],s=world.state;
+    const gold=(s.bag.find(i=>i.sku==="gold")?.count||0)-(s.hand==="gold"?1:0);
+    const stock=["map","rod","axe"].includes(sku)?null:s.stock.filter(k=>k.startsWith(sku+"-")&&(Number(k.split("-")[1])>=80)===(id>=36)).length;
+    panel.innerHTML="<strong>Trade · "+name+"</strong><strong>"+gold+" gold available</strong>";
+    const entry=button(panel,label({sku,remaining:180000})+" · "+price+" gold"+(stock==null?"":" · "+stock+" left"),()=>{
+      if(!activity.atShop(id)){choose(null);return note("The merchant has moved away")}
+      act("trade",id+":"+sku);
+    });
+    entry.insertAdjacentHTML("afterbegin",icon(sku));
+    entry.disabled=stock===0||gold<price;
+    entry.style.gridColumn="1/-1";
+    button(panel,"Close",()=>choose(null));
+    return;
+  }
   panel.innerHTML = "<strong>Inventory</strong>";
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.leading || !!world.state.sleeping || !!boat.mine;
+    b.disabled=!!world.state.carry || !!world.state.leading || !!world.state.sleeping || !!boat.mine;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),
@@ -375,7 +406,7 @@ export function ui(opts) {
   ({ sit, stand, currentSeat } = opts);
   $("bag").innerHTML = icon("bag");
   $("bag").onclick = () => {
-    audio.cue("bag",.7);
+    trading=null;audio.cue("bag",.7);
     $("message").blur();
     lastBag = null;
     $("items").hidden = !$("items").hidden;

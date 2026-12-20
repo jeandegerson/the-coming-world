@@ -55,7 +55,7 @@ export function actors(dt, now) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
-    f.reading=!!p.reading;
+    f.reading=!!p.reading;f.chopping=p.chopping??null;
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;
     f.saddleStart=p.started;
@@ -63,7 +63,7 @@ export function actors(dt, now) {
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["map","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["axe","map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -81,9 +81,15 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="axe"){
+    Block("Ash haft",V(0,.15,0),V(.046,.81,.045),T.timber,false,root);
+    Block("Poll",V(0,.487,.02),V(.087,.115,.18),T.iron,false,root);
+    for(let j=0;j<5;j++)Block("Forged edge",V(0,.49-j*.007,.104+.028*j),V(.067-.012*j,.119+.021*j,.033),j===4?T.paving:T.iron,false,root);
+    for(let j=0;j<5;j++)Block("Grip",V(0,-.2+j*.04,0),V(.052,.035,.054),T.leather,false,root);
+    if(!parent)root.rotation.z=1.57;
   } else if (sku==="log"){
-    Block("Split oak",V(),V(.51,.096,.1),T.timber,false,root);
-    for(const sign of [-1,1])Block("Cut end",V(sign*.256,0,0),V(.006,.083,.087),T.grain,false,root);
+    Block("Split oak",V(),V(1.14,.19,.19),T.timber,false,root);
+    for(const sign of [-1,1])Block("Cut end",V(sign*.571,0,0),V(.006,.166,.166),T.grain,false,root);
   } else if(finds[sku]){
     specimen(root,sku,!!item.wild);
     if(!parent && !item.wild && ["branch","feather","chamomile","flower"].includes(sku))root.rotation.x=Math.PI/2;
@@ -262,6 +268,21 @@ function animateItem(f, item, start, now, local) {
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(-1.2+.66*k,0,0)));
     f.head.rotation.x=k*(.39+.03*Math.sin(now*.002));
     f.release=0;
+    return;
+  }
+  if(item.sku==="log"||item.sku==="axe"){
+    const log=item.sku==="log",swing=!log&&f.chopping!=null;
+    const phase=swing?Math.min(1,Math.max(0,(now-f.chopping)/940)%1):0;
+    const strike=phase<.57?smooth(phase/.57):1-smooth((phase-.57)/.31);
+    const angle=log?0:swing?1.55-2.08*strike:.54;
+    const grip=log?V(.25,.17,.33):swing?V(.09,.18+.54*strike,.45-.24*strike):V(.36,.14,.31);
+    const fore=reachPalm(f,grip);
+    if(log||swing)f.stroking=true;
+    if(log||swing)reachPalm(f,log?V(-.25,.17,.33):grip.add(V(-.12,-.115*Math.cos(angle),-.115*Math.sin(angle))),true);
+    if(swing)f.body.rotation.x+=.23*(1-strike);
+    f.prop.position=V(0,-.308,0);
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));
+    if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
     return;
   }
   if (item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
