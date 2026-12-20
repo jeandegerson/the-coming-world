@@ -20,6 +20,22 @@ export function traveler(id) {
   bake();
   return f;
 }
+// Keep camera aim unless a nearby swordsman is already in front.
+export function retreatYaw(camera,pos,peers,now){
+  let best=5,aim=camera;
+  for(const peer of peers){
+    const p=peer.samples.at(-1),q=peer.f?.root.position;
+    if(!q||now-peer.last>2200||p?.item?.sku!=="sword"||p.seat||p.sleeping||p.aboard||Math.abs(q.y-pos.y)>.85)continue;
+    const dx=q.x-pos.x,dz=q.z-pos.z,d=Math.hypot(dx,dz);
+    const forward=(dx*Math.sin(camera)+dz*Math.cos(camera))/d;
+    const score=d+3*(1-forward);
+    if(d>.1&&forward>.65&&score<best){best=score;aim=Math.atan2(dx,dz)}
+  }
+  return aim;
+}
+export function backstep(from,to,yaw){
+  return (to.x-from.x)*Math.sin(yaw)+(to.z-from.z)*Math.cos(yaw)<-.0001;
+}
 export const bladeDuration=power=>630+720*power;
 export function bladeContact(attacker,defender,guard,impact,side=0){
   const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
@@ -58,7 +74,7 @@ export function actors(dt, now) {
     r.position = reset?v:Vec.Lerp(prev,v,1-Math.exp(-dt*19));
     peer.rejoined=false;
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
-    T.Animate(f, reset||p.aboard ? 0 : clamp(Vec.Distance(prev,r.position)/dt/2.25));
+    T.Animate(f, reset||p.aboard ? 0 : clamp(Vec.Distance(prev,r.position)/dt/2.25),!reset&&!p.mount&&p.item?.sku==="sword"&&backstep(prev,r.position,p.yaw));
     if(p.seat)peer.seatHeight=p.seat;
     peer.sitting=reset?+!!p.seat:clamp((peer.sitting||0)+(p.seat?1:-1)*dt*2.2);
     if(peer.sitting&&!p.aboard&&!p.mount)T.PoseSeated(f,peer.seatHeight,smooth(peer.sitting));
@@ -306,6 +322,8 @@ function animateItem(f, item, start, now, local) {
     const power=m?.power||0,cut=m?.mode==="cut";
     const wind=m?.mode==="wind"?smooth(t/300):cut?
       (1-smooth((t-55)/190))*smooth((power*1350+2*t)/300):0;
+    // Reconstruct the same load from the replicated start time and carry it into release.
+    const load=wind*(cut?power:clamp(t/1350));
     const recovery=cut?smooth((t-315)/(bladeDuration(power)-315)):0;
     const slash=cut?smooth((t-50)/225)*(1-recovery):0;
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
@@ -317,8 +335,8 @@ function animateItem(f, item, start, now, local) {
     const k=prev?1-Math.exp(-dt*(cut?32:18)):1;
     const blend=(old,value)=>old==null?value:old+(value-old)*k;
     const weight=blend(prev?.weight,active);
-    const lean=blend(prev?.lean,.19*slash-.12*recoil+.06*guard);
-    const knees=blend(prev?.knees,.46*active+.32*slash);
+    const lean=blend(prev?.lean,.19*slash-.12*recoil+.06*guard-.16*load);
+    const knees=blend(prev?.knees,.46*active+.32*slash+.29*load);
     const planted=1-smooth(f.stride/.42);
     if(weight>.002&&planted&&!f.inSaddle){
       const hips=f.body.position.clone(),angles=[f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].map(j=>j.rotation.x);
@@ -340,19 +358,21 @@ function animateItem(f, item, start, now, local) {
     hand.x+=(targetX-.24*sign-hand.x)*slash;
     hand.y+=((low?.04:lateral?.39:.73)-hand.y)*raised;
     hand.y+=((low?.55:lateral?.35:.15)-hand.y)*slash;
-    hand.z+=.08*guard;
+    hand.x+=(lateral?sign*.145:.075)*load;
+    hand.y+=(low?-.105:lateral?.17:.13)*load;
+    hand.z+=.08*guard-.23*load;
     const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
     const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
     const fore=reachPalm(f,grip);
     f.prop.position=V(0,-.308,0);
     const pitch=.65+((low?2.35:lateral?.36:-.55)-.65)*wind+
-      ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil;
+      ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil+(low?.72:lateral?-.48:-.83)*load;
     const roll=-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
-    const desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash):-.12,roll));
+    const desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
     const arc=prev?2*Math.acos(clamp(Math.abs(Q.Dot(prev.angle,desired)))):0;
     const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
-    const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash);
+    const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash+.13*load);
     const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
     const nod=blend(prev?.nod,-.09*slash+.14*recoil);
     f.swordPose={weight,lean,knees,grip,angle,support,nod};

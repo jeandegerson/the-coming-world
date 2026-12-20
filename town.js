@@ -2391,7 +2391,7 @@ export function bend(f,pitch,knee){
   f.leftKnee.rotation.x=f.rightKnee.rotation.x=knee;
   for(const ankle of f.boots)ankle.rotation.x=-half;
 }
-export function Animate(f, amount) {
+export function Animate(f, amount, reverse=false) {
   for(const ankle of f.boots)ankle.rotation.x=0;
   if(f.stroking){
     f.leftArm.rotationQuaternion=f.leftElbow.rotationQuaternion=null;
@@ -2399,7 +2399,7 @@ export function Animate(f, amount) {
     f.stroking=false;
   }
   f.stride = approach(f.stride, amount, Time.deltaTime * 4.7);
-  f.phase += Time.deltaTime * (9.5 * f.stride);
+  f.phase += Time.deltaTime * (9.5 * f.stride) * (reverse?-1:1);
   let a = Math.sin(f.phase) * f.stride,
     b = Math.sin(f.phase * 2) * f.stride;
   let swing = Math.cos(f.phase) * f.stride;

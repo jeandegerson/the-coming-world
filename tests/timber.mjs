@@ -94,3 +94,31 @@ for(const step of [1/60,1/30]){
  }
 }
 console.log("Guard transition speed checks passed at 30 and 60 fps");
+const {retreatYaw,backstep}=await import("../actors.js");
+const origin={x:0,y:0,z:0};
+const foe=(x,z)=>({samples:[{item:{sku:"sword"}}],last:500,f:{root:{position:{x,y:0,z}}}});
+assert.equal(retreatYaw(0,origin,[foe(0,-1),foe(1,2)],600),Math.atan2(1,2));
+assert.equal(retreatYaw(0,origin,[foe(1,2)],3000),0);
+assert(backstep(origin,{x:1,z:-1},0));
+assert(!backstep(origin,{x:0,z:1},0));
+const phase=player.phase;
+T.Animate(player,1,true);
+assert(player.phase<phase);
+for(const side of [0,1,-1,2]){
+ player.blade={mode:"wind",side,at:0};
+ let prior;
+ for(let ms=0;ms<=1350;ms+=25){
+  T.Animate(player,0);
+  hold(player,{id:"S",sku:"sword"},null,ms,false);
+  if([400,800,1350].includes(ms)){
+   const pose=player.swordPose;
+   if(prior){
+    assert(pose.grip.z<prior.grip.z-.04);
+    assert(pose.knees>prior.knees);
+    assert(Math.abs(BABYLON.Quaternion.Dot(prior.angle,pose.angle))<.999);
+   }
+   prior=pose;
+  }
+ }
+}
+console.log("Retreat, reverse gait and four directional charge poses passed");

@@ -14,7 +14,7 @@ import * as T from "./town.js";
 import { treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
+  actors, retreatYaw, backstep, strokeBack, bladeContact, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -842,7 +842,7 @@ activity.blade=(mode,id,button)=>{
   const now=world.now();
   if(!armed()||swordInput||now<readyAt)return;
   swordInput={id,button,label:mode};
-  if(!mounted)facing=yaw;
+
   f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()};
   aimBlade(now);
 };
@@ -975,7 +975,9 @@ function walk(dt) {
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
-  if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=yaw;
+  const retreat=!mounted&&z<-.04&&Math.hypot(x,z)>.09&&armed();
+  if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
+  else if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=turn(facing,yaw,dt*16);
   if (f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
@@ -1026,7 +1028,7 @@ function walk(dt) {
         p=pos.add(V(0,0,dz/steps));
         if(free(p,true))pos=p;
       }
-      if(!f.blade||mounted)facing=turn(facing,Math.atan2(dx,dz),dt*13);
+      if(!retreat&&(!f.blade||mounted))facing=turn(facing,Math.atan2(dx,dz),dt*13);
       updateTower();
     }
     if (len <= 0.09) keys.moving = false;
@@ -1048,7 +1050,7 @@ function walk(dt) {
             : 0,
       );
     }
-    T.Animate(f, Math.min(1, delta / dt / 2.25));
+    T.Animate(f, Math.min(1, delta / dt / 2.25), !mounted&&held()?.sku==="sword"&&backstep(before,pos,facing));
   }
   const state=world.state;
   const target=!mounted && held()?.sku==="rod" && T.castTarget(pos);
