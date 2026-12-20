@@ -56,7 +56,10 @@ export function actors(dt, now) {
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
     f.reading=!!p.reading;
-    hold(f, p.item, p.started, now, false);
+    f.inSaddle=!!p.mount;
+    f.saddleItem=p.item;
+    f.saddleStart=p.started;
+    if(!p.mount)hold(f, p.item, p.started, now, false);
   }
 }
 export function portion(item, started, now) {
@@ -223,7 +226,7 @@ function animateItem(f, item, start, now, local) {
     f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
   }
   f.head.rotation.x = 0;
-  f.rightElbow.rotation = rot(-16, 0, 0);
+  if(!f.inSaddle || item)f.rightElbow.rotation = rot(-16, 0, 0);
   if (!item) {
     // Ease back into the current walking or sitting pose after releasing.
     f.lift = f.tip = 0;
@@ -247,11 +250,13 @@ function animateItem(f, item, start, now, local) {
   if(item.sku==="map"){
     f.unfold=clamp((f.unfold||0)+dt*(f.reading?1.25:-1.8));
     const k=smooth(f.unfold), spread=smooth((k-.22)/.78);
-    const hand=V(.29-.07*k,.06+.31*k+.008*k*Math.sin(now*.002),.19+.24*k);
+    const hand=f.inSaddle
+      ?V(.36-.025*k,.16+.255*k+.011*Math.sin(now*.006),.21+.19*k)
+      :V(.29-.07*k,.06+.31*k+.008*k*Math.sin(now*.002),.19+.24*k);
     const fore=reachPalm(f,hand);
     const width=.115+.325*spread;
-    reachPalm(f,hand.subtract(V(width,0,0)),true,smooth(k*2));
-    f.stroking=true;
+    if(!f.inSaddle)reachPalm(f,hand.subtract(V(width,0,0)),true,smooth(k*2));
+    f.stroking=!f.inSaddle;
     f.prop.position=V(0,-.308,0);
     f.prop.scaling.x=width/.44;
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(-1.2+.66*k,0,0)));
@@ -263,7 +268,7 @@ function animateItem(f, item, start, now, local) {
     const rod=item.sku==="rod", cast=rod && f.casting;
     f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
     const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;
-    const palm=V(.28,.16+.12*k,.27+.11*k);
+    const palm=f.inSaddle?V(.39,.21,.22):V(.28,.16+.12*k,.27+.11*k);
     const inverse=Q.Inverse(reachPalm(f,palm));
     const prop=f.prop;
     prop.position=V(0,-.308,0);
@@ -321,7 +326,7 @@ function animateItem(f, item, start, now, local) {
     : V(0.036 * frac, -(item.sku === "cheese" ? 0.052 : 0.068), 0.014);
   const offset = rotate(grip, orientation);
   const target = mouth.subtract(rotate(contact, orientation)).add(offset);
-  const palm = Vec.Lerp(V(0.286, 0.154, 0.265), target, lift);
+  const palm = Vec.Lerp(f.inSaddle?V(.36,.21,.26):V(0.286, 0.154, 0.265), target, lift);
   palm.x += 0.044 * Math.sin(lift * Math.PI);
   palm.z += 0.094 * Math.sin(lift * Math.PI);
   const fore = reachPalm(f, palm);

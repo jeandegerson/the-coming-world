@@ -55,7 +55,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),map:"Village map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -101,7 +101,7 @@ async function act(op, id) {
       const goods=Object.values(s.chest.goods);
       note(goods.length ? goods.join(" · ") : "Empty chest");
     }
-    if(op==="map" && s.bag.length>old.bag.length) note("Village map added to your bag");
+    if(op==="map" && s.bag.length>old.bag.length) note("World map added to your bag");
     if(op==="rod" && s.bag.length>old.bag.length) note("Fishing rod added to your bag");
     if(op==="fish" && s.bag.length>old.bag.length) note("River trout caught and stored");
     if(op==="fish" && s.bite===old.bite) await request("uncast");
@@ -162,7 +162,7 @@ export function draw() {
     return;
   }
   if (s.mount) {
-    button(bar,activity.gallop?"Trot":"Gallop",()=>{
+    if(!i)button(bar,activity.gallop?"Trot":"Gallop",()=>{
       activity.gallop=!activity.gallop;
       draw();
     });
@@ -170,7 +170,8 @@ export function draw() {
       if (activity.landing()) act("dismount");
       else note("Find open ground to dismount");
     });
-    return;
+    if(!i)return;
+    a=choice=null;
   }
   const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
   if(home && a.person==null && a.house!=null){
@@ -179,7 +180,7 @@ export function draw() {
     bar.append(description);
   }
   const enter=(op,id)=>{
-    if(i) return note("Stow your item first");
+    if(i && op!=="mount") return note("Stow your item first");
     stand();
     act(op,id);
   };
@@ -211,7 +212,7 @@ export function draw() {
     button(bar,"Lead horse",()=>enter("lead",a.horse));
   }
   else if(a?.person===1 && !home?.worker?.asleep)
-    button(bar,"Buy village map · 5 gold",()=>act("map"));
+    button(bar,"Buy world map · 5 gold",()=>act("map"));
   else if(a?.fisher && (!home || home.worker.onSite))
     button(bar,"Buy fishing rod · 5 gold",()=>act("rod"));
   else if (a?.sku)
@@ -235,7 +236,7 @@ export function draw() {
     if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
-      else if(activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
+      else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
     } else if (!["gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale",
         text = document.createElement("small");
@@ -255,7 +256,7 @@ export function draw() {
       );
     }
     button(bar, "Stow", () => act("stow", i.id));
-    if(!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
+    if(!s.mount&&!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
   if (currentSeat() && !a)
     button(bar, "Stand", () => {
@@ -294,7 +295,7 @@ function bag() {
   for (let i of world.state.bag) {
     let active = i.id === world.state.hand,
       b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.leading || !!world.state.mount || !!world.state.sleeping || !!boat.mine;
+    b.disabled=!!world.state.leading || !!world.state.sleeping || !!boat.mine;
     b.insertAdjacentHTML(
       "afterbegin",
       icon(i.sku, portion(i, active ? world.state.started : null, world.now())),

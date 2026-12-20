@@ -226,7 +226,7 @@ export function commons(K){
   const x=-145-i*3.8,z=-13+19*cos(i*2.9);
   if(pathDistance(-x,z)>5&&hypot(x+225,z+18)>10)apple(x,z,4.1+i*.19);
  }
- for(const [x,z] of [[-116,32],[-119,35],[-127,33],[15.8,36.1],[-69,-43]])apple(x,z,3.72);
+ for(const [x,z] of [[-116,32],[-119,35],[-127,33],[-69,-43]])apple(x,z,3.72);
  for(let i=0;i<3;i++)for(let j=0;j<5;j++)fruit(14.82+i*.57,.21,34.32+j*.27,.34,.37,.33,i%2?sage:moss);
  // Open-backed hay bays. The western one has lost part of its roof.
  for(const [x,z,w] of [[-132,32,3.3],[-56,-72,4.3],[143,378,3.8]]){

@@ -23,12 +23,10 @@ for(let i=0;i<125;i++){
 }
 assert(!f.leftArm.rotationQuaternion);
 assert.equal(f.head.rotation.x,0);
-for(const wide of [false,true]){
-  const sheet=parchment(wide);
-  assert(!/NaN|undefined/.test(sheet));
-  assert(sheet.includes('id="locator"'));
-  assert(survey(wide,-6,5).every(a=>a>54&&a<746));
-}
+const sheet=parchment();
+assert(!/NaN|undefined|Surroundings/.test(sheet));
+assert(sheet.includes('id="locator"'));
+for(const [x,z] of [[-1465,-420],[1310,996],[0,1610],[32,-1560],[0,-2.3]])assert(survey(x,z).every(a=>a>54&&a<746));
 console.log("Map sheets, unfolding and release passed");
 const O=await import("../outdoors.js");
 O.stable();
@@ -43,3 +41,18 @@ for(let i=0;i<220;i++){
 }
 assert(horse.fast<.01);
 console.log("Four separate footfalls, rider lean and halt passed");
+f.inSaddle=true;
+for(const sku of ["map","bread","ale","rod"]){
+ for(let i=0;i<85;i++){
+  T.Animate(f,0);
+  f.root.position.z+=.103;
+  f.reading=sku==="map";
+  O.ride({mount:horse.name,hand:sku},new Map(),f,.02,i*20);
+  const arm=f.leftArm.rotation.clone();
+  A.hold(f,{sku,id:sku,remaining:sku==="ale"?180000:40000},sku==="map"||sku==="rod"?null:1,i*20,false);
+  assert(!f.failedAction && f.rightArm.rotationQuaternion);
+  assert(!f.leftArm.rotationQuaternion && f.leftArm.rotation.equals(arm));
+  if(i===70&&sku==="map")assert(f.head.rotation.x>.3);
+ }
+}
+console.log("Mounted reading, eating, drinking and carrying passed");

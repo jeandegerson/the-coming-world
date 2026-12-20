@@ -102,6 +102,16 @@ installed.addEventListener("change", syncMode);
 syncMode();
 // Keyboard animation should not reallocate the WebGL drawing buffer.
 function fitChat() {
+  const vv=window.visualViewport;
+  const chat=$("chat");
+  if(vv && innerWidth>innerHeight){
+    const top=Math.max(vv.offsetTop+4,vv.offsetTop+vv.height-54);
+    chat.style.maxHeight="44px";
+    chat.style.top="min("+top+"px, calc(100dvh - var(--low) - 44px))";
+    chat.style.bottom="auto";
+  }else{
+    chat.style.top=chat.style.bottom="";
+  }
   $("hud").style.setProperty(
     "--keyboard",
     Math.max(
@@ -113,6 +123,8 @@ function fitChat() {
   );
 }
 window.addEventListener("resize", fitChat);
+window.addEventListener("orientationchange",()=>setTimeout(fitChat,350));
+window.addEventListener("pageshow",fitChat);
 window.visualViewport?.addEventListener("resize", fitChat);
 window.visualViewport?.addEventListener("scroll", fitChat);
 fitChat();
@@ -226,7 +238,7 @@ function inventory(s) {
   }
   const lostMount=mounted && !s.mount && !landing;
   activity.leading=s.leading;
-  if(!s.mount){activity.gallop=false;acceleration=0;}
+  if(!s.mount || s.hand){activity.gallop=false;acceleration=0;}
   mounted=s.mount;
   if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
   for (let o of T.stock) o.mesh.setEnabled(s.stock.includes(o.action.id));
@@ -684,10 +696,10 @@ function walk(dt) {
     f.casting=false;
     return;
   }
-  const gaitTarget=mounted && activity.gallop && Math.hypot(x,z)>.09?1:0;
+  const gaitTarget=mounted && !held() && activity.gallop && Math.hypot(x,z)>.09?1:0;
   acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 5.15+4.05*acceleration : 2.25) * dt) / Math.max(1, len),
+    step = ((mounted ? 5.15+3.15*acceleration : 2.25) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -749,7 +761,7 @@ function walk(dt) {
     T.Animate(f, Math.min(1, delta / dt / 2.25));
   }
   const state=world.state;
-  const target=held()?.sku==="rod" && T.castTarget(pos);
+  const target=!mounted && held()?.sku==="rod" && T.castTarget(pos);
   const near=!!target;
   if (activity.near!==near) {
     activity.near=near;
@@ -913,13 +925,19 @@ function frame() {
     if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
   f.reading=reading;
-  hold(f, held(), world.state.started, now, true);
+  f.inSaddle=!!mounted;
+  if(!mounted)hold(f, held(), world.state.started, now, true);
   if(activity.pet){
     const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;
     if(t>=1||sleeping||boat.mine||passage)activity.pet=null;
     else if(t>=0)strokeBack(f,a,t);
   }
   ride(world.state,world.peers,f,dt,now);
+  if(mounted)hold(f,held(),world.state.started,now,true);
+  for(const peer of world.peers.values()){
+    const actor=peer.f;
+    if(actor?.inSaddle)hold(actor,actor.saddleItem,actor.saddleStart,now,false);
+  }
   afloat(dt,now,world.peers,f);
   const passenger=world.peers.get(ferry?.passenger)?.f;
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));

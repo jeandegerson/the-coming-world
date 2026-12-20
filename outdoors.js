@@ -73,9 +73,11 @@ function horse(name,coat,ink,cloth,z) {
   Oval("Saddle cloth",body,V(0,1.36,-.06),V(.75,.33,.81),cloth);
   Oval("Saddle",body,V(0,1.49,-.02),V(.55,.16,.58),T.leather);
   const reins=Joint(body,"Reins",V());
-  const legs=[];
+  const legs=[],straps=[];
   for(const side of [-1,1]) {
-    Block("Rein",V(side*.203,1.807,.793),V(.018,.018,.735),T.leather,false,reins).rotation=rot(16,-side*9,0);
+    const strap=Joint(reins,"Rein",V());
+    Block("Leather strap",V(),V(.018,1,.018),T.leather,false,strap);
+    straps.push({side,strap});
     Oval("Ear",head,V(side*.093,.18,-.046),V(.068,.24,.09),coat).rotation.z=-side*.2;
     Oval("Eye",head,V(side*.134,-.027,.079),V(.05,.051,.045),ink);
     Block("Bridle",V(side*.126,-.13,0),V(.026,.46,.031),T.leather,false,head);
@@ -94,7 +96,7 @@ function horse(name,coat,ink,cloth,z) {
   const line=Joint(root,"Lead",V());
   Block("Leather lead",V(),V(.019,1,.019),T.leather,false,line);
   line.setEnabled(false);
-  return {line,root,name,body,head,reins,tail,neck,legs,phase:0,pace:0,fast:0};
+  return {straps,line,root,name,body,head,reins,tail,neck,legs,phase:0,pace:0,fast:0};
 }
 export function nearby(test) {
   for (const root of [fisherman.root,...horses.map(h=>h.root)])
@@ -142,7 +144,7 @@ export function ride(state,peers,local,dt,now) {
       const p=rider.root.position;
       const speed=Math.hypot(p.x-r.position.x,p.z-r.position.z)/dt;
       h.pace+=(Math.min(speed/3,1)-h.pace)*Math.min(1,dt*12);
-      const fast=Math.min(1,Math.max(0,(speed-5.35)/3.1));
+      const fast=Math.min(1,Math.max(0,(speed-5.35)/2.75));
       h.fast+=(fast-h.fast)*Math.min(1,dt*7);
       h.phase+=Math.min(1,speed*dt*(2.68-1.32*h.fast));
       r.position=p.clone();
@@ -199,8 +201,24 @@ export function ride(state,peers,local,dt,now) {
     rider.body.position.z-=.08*g;
     rider.leftArm.rotation.x-=.44*g;
     rider.rightArm.rotation.x-=.44*g;
+    const oneHand=rider.inSaddle && (rider===local?state.hand:peer?.samples?.at(-1)?.item);
+    if(oneHand){
+      rider.leftArm.rotation=rot(-39+2*Math.sin(h.phase*2)*h.pace,0,4);
+      rider.leftElbow.rotation=rot(-48,0,0);
+    }
+    else rider.leftElbow.rotation=rot(-44,0,0);
     rider.riding=true;
-    rider.leftElbow.rotation=rot(-44,0,0);
     rider.rightElbow.rotation=rot(-44,0,0);
+    // Both straps end in the left palm when the right hand carries an object.
+    const inv=BABYLON.Matrix.Invert(h.reins.computeWorldMatrix(true));
+    const point=(node,v)=>BABYLON.Vector3.TransformCoordinates(v,node.computeWorldMatrix(true).multiply(inv));
+    for(const {side,strap} of h.straps){
+      const bit=point(h.head,V(side*.126,-.31,.04));
+      const palm=point(oneHand||side<0?rider.leftElbow:rider.rightElbow,V(0,-.308,0));
+      const span=palm.subtract(bit);
+      strap.position=bit.add(palm).scale(.5);
+      strap.scaling.y=span.length();
+      strap.rotationQuaternion=BABYLON.Quaternion.FromUnitVectorsToRef(V(0,1,0),span.normalize(),new BABYLON.Quaternion());
+    }
   }
 }

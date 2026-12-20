@@ -1,13 +1,24 @@
 import {lofts,RiverCenter,riverWidth,crossings,roadX} from "./town.js";
 import {walks,outerPaths} from "./countryside.js";
 
-// Both sheets share a survey grid. All decoration is in page units.
-export function survey(wide,x,z){
-  const k=wide?1.85:6.5;
-  return [400+k*(x-(wide?0:6)),400-k*(z-(wide?52:43))];
+import {ways,brook,houses} from "./woodmap.js";
+import {huts,roads as marchRoads,trailX,streamX} from "./alp.js";
+
+// Continuous manuscript projection. Enlarge the settled valley and compress
+// the long river reaches. Apply identical scales to landmarks and player.
+function axis(n,knots){
+  for(let i=1;i<knots.length;i++){
+    const [a,x]=knots[i-1],[b,y]=knots[i];
+    if(n<=b)return x+(y-x)*(n-a)/(b-a);
+  }
+  return knots.at(-1)[1];
 }
-export function parchment(wide){
- const xy=(x,z)=>survey(wide,x,z), ink="#55331f", red="#993825";
+export function survey(x,z){
+ return [axis(x,[[-1465,57],[-165,302],[165,535],[1310,742]]),
+         axis(z,[[-1560,742],[-420,640],[-138,580],[226,333],[996,127],[1610,57]])];
+}
+export function parchment(){
+ const xy=survey, ink="#55331f";
  let seed=351;
  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
  let out=`<svg viewBox="0 0 800 800" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
@@ -71,43 +82,43 @@ export function parchment(wide){
    const x=800*rand(),y=800*rand();
    out+=`<ellipse cx="${x}" cy="${y}" rx="${rand()*18}" ry="${rand()*8}" fill="#743a18" opacity=".033"/>`;
  }
- for(const [x,z,w,h,n] of [[75,81,30,68,71],[-34,122,15,16,16],[-146,97,36,90,70],[107,-35,49,63,53],[-85,-73,30,40,28]]){
-   for(let j=0;j<n;j++)symbol("oak",x+(rand()*2-1)*w,z+(rand()*2-1)*h,.52+rand()*.42);
+ // Keep the outer roads, river and high passes on the same vellum.
+ for(const [x,z,w,h,n] of [[-940,43,470,426,235],[-411,21,207,399,85],[80,65,19,39,13],[495,643,210,150,37],[850,834,210,77,15]]){
+   for(let j=0;j<n;j++)symbol("oak",x+(rand()*2-1)*w,z+(rand()*2-1)*h,.32+rand()*.38);
  }
- for(let j=0;j<8;j++)route([[-40-j*2,53],[-48-j*2,70],[-40-j*2,87]],"#928343",2);
- const samples=Array.from({length:191},(_,i)=>i*2-134);
- const bank=s=>samples.map(z=>xy(RiverCenter(z)+s*riverWidth(z),z));
- line([...bank(-1),...bank(1).reverse()],ink,2,"#789c97");
- for(let j=-.8;j<1;j+=.4)line(bank(j).map(([x,y],i)=>[x+2*Math.sin(i*.7+j),y]),"#ccdbbe",1.5,"none",'stroke-dasharray="15 9 6 7"');
+ for(const [x,z] of [[143,948],[304,915],[499,980],[608,846],[716,969],[882,929],[1087,953],[1240,932],[905,410],[1130,520],[1222,667]]){
+   const [a,b]=xy(x,z);
+   out+=`<g transform="translate(${a} ${b}) scale(${.7+rand()*.55})" stroke="#614633" stroke-linejoin="round"><path d="M-33 2L-17-15-10-16 1-40 18-13 25-12 34 2" fill="#a88c61"/><path fill="#f7eccf" d="M-12-16L1-40 15-18 6-22 4-15 0-25-6-17Z"/><path d="M6-13L15-3M9-15L20-2M14-14L25-2M-13-10L-21-2" fill="none"/></g>`;
+ }
+ const river=Array.from({length:395},(_,i)=>{let z=Math.min(1610,i*8-1560);return [RiverCenter(z),z]});
+ const streams=[river,Array.from({length:90},(_,i)=>[-i*16,brook(i*16)]),Array.from({length:76},(_,i)=>[streamX(244+10*i),244+10*i])];
+ for(const [i,p] of streams.entries()){
+   const w=i?3:8;
+   route(p,ink,w+1.5);route(p,"#67928d",w);
+   line(p.map(([x,z])=>xy(x,z)),"#f0e1b9",1,"none",'stroke-dasharray="7 5"');
+ }
  const lake=Array.from({length:61},(_,j)=>xy(113+22*Math.sin(j*Math.PI/30),149+16*Math.cos(j*Math.PI/30)));
- line(lake,ink,2,"#789c97");
- const roads=[...Object.values(walks),...Object.values(outerPaths),[[0,-40],[0,68]],[[0,37],[-19,37]],[[0,69],[38,69]],[[0,36.6],[39,36.6],[38,89]],Array.from({length:45},(_,j)=>[roadX(j+89),89+j])];
- for(const p of roads){route(p,"#a88050",wide?3:9);route(p,"#fae5b5",wide?1.7:6)}
- for(const {z} of crossings){
-   const x=RiverCenter(z);
-   for(const dz of [-1,1])route([[x-10,z+dz],[x+10,z+dz]],ink,2);
-   for(let j=-9;j<=9;j+=1.5)route([[x+j,z-1],[x+j,z+1]],ink,1);
- }
- for(const z of [0,56])for(const s of [-1,1]){
-   route([[s*4,z],[s*12,z]],ink,5);
-   symbol("tower",s*4,z,wide?.23:.53);
- }
- for(const h of lofts)symbol("roof",h.x,h.z-1.7,wide?.31:.94);
- for(const [x,z] of [[-14,-1],[-32,112],[58,19],[56,77],[33,90]])symbol("roof",x,z,wide?.65:1);
- symbol("cloister",-21,75,wide?.42:1.34);
- symbol("minster",0,72,wide?.44:1.08);
- symbol("keep",39,131,.95);
- if(!wide){
-   for(let i=0;i<3;i++)symbol("oak",-36+i*2,47+i*2,.96);
-   for(const z of [33,35])symbol("roof",4,z,.46);
-   const [x,y]=xy(31,87);
-   out+=`<g transform="translate(${x} ${y})" stroke="#4b3321" stroke-width="2"><circle r="13" fill="#bf8c4c"/>${Array.from({length:6},(_,i)=>`<path transform="rotate(${30*i})" d="M-16 0H16"/>`).join("")}</g>`;
- }
- if(wide){
-   for(const row of [[39,117,"Castle"],[121,143,"Tarn"],[-60,136,"Orchard"],[-91,62,"Vineyards"],[-54,84,"Abbey"],[47,78,"Mill"],[92,44,"East Wood"],[-37,24,"Village",26,red],[-125,-17,"To Longwood"],[38,-101,"Ferry"],[74,203,"High Marches ↑"]])label(...row);
- }else{
-   for(const row of [[0,62,"Church",25,red],[-23,69,"Monastery"],[37,80,"Mill"],[43,12,"Fisherman"],[-19,30,"West Court"],[1,24,"Market",20,red],[14,26,"Bakery",18],[12,13,"Inn"],[-14,5,"Scribe",22,red],[28,42,"Footbridge",23],[28,63,"Stone Bridge",23],[0,-6,"South Gate",22]])label(...row);
- }
+ line(lake,ink,1.5,"#729c99");
+ const roads=[...Object.values(walks),...Object.values(outerPaths),[[0,-40],[0,68]],[[0,37],[-19,37]],[[0,69],[38,69]],[[0,36.6],[39,36.6],[38,89]],Array.from({length:45},(_,j)=>[roadX(j+89),89+j]),...ways.map(path=>path.map(([u,z])=>[-u,z])),...marchRoads,Array.from({length:78},(_,j)=>[trailX(224+j*10),224+j*10])];
+ for(const p of roads){route(p,"#98754d",3);route(p,"#fae5b5",1.6)}
+ for(const {z} of crossings)for(const dz of [-2,2])route([[13,z+dz],[39,z+dz]],ink,1.6);
+ for(const [x,z] of lofts.map(h=>[h.x,h.z]))symbol("roof",x,z,.26);
+ for(const [u,z] of houses)symbol("roof",-u,z,.53);
+ for(const [x,z] of huts)symbol("roof",x,z,.41);
+ symbol("cloister",-21,75,.46);
+ symbol("minster",0,72,.41);
+ symbol("keep",39,131,.57);
+ symbol("roof",33,90,.47);
+ symbol("minster",-947,183,.51);
+ symbol("minster",101,622,.4);
+ symbol("keep",143,822,.54);
+ symbol("roof",957,778,.71);
+ for(const [x,z,title,size=19] of [
+   [202,1225,"The High Marches",28],[112,1015,"High Pass"],[344,798,"Keep"],[961,681,"Refuge"],[720,432,"Sheepfold"],[151,494,"Mountain village"],
+   [-875,512,"The Longwood",29],[-960,91,"Chapel"],[-551,186,"Great Oaks"],[-676,-220,"Charcoal Grounds"],[-327,76,"Wood’s Edge"],
+   [-135,110,"Abbey"],[13,176,"Castle"],[155,122,"Tarn"],[97,75,"Mill"],[-66,-27,"Village",24],[125,24,"East Wood"],[116,-52,"Boatyard"],[-102,174,"Orchard"],[35,-134,"Ferry"],
+   [0,-854,"River valley",24],[0,1410,"Headwaters",18]
+ ])label(x,z,title,size);
  out+=`<path d="M400 40V760M40 400H760" stroke="#663518" opacity=".09" stroke-width="3"/>
  <g transform="translate(704 105)" stroke="#60341f"><circle r="33" fill="#f6e3af"/><path d="M0-43L8-8 41 0 8 8 0 42-8 8-41 0-8-8Z" fill="#a23824"/><path d="M0-43V0L8-8ZM41 0H0L8 8ZM0 42V0L-8 8ZM-41 0H0L-8-8Z" fill="#e2b861"/><text y="-45" text-anchor="middle" font-family="serif" font-size="19">N</text></g>
  </g></g><path d="M13 15H785V783H13Z" filter="url(#vellum)" opacity=".68" fill="#a27741"/><g id="locator" fill="#b11918" stroke="#fff3c9"><circle r="15" fill="none" stroke="#7f1917" stroke-width="2"/><circle r="10" stroke-width="3"/></g></svg>`;
@@ -116,27 +127,19 @@ export function parchment(wide){
 export function openChart(position,valid,done){
  const d=document.createElement("dialog");
  d.id="folio";
- d.setAttribute("aria-label","Village map");
- d.innerHTML='<div></div><footer><button></button><button>Fold map</button></footer>';
- const [scale,close]=d.querySelectorAll("button");
- let wide=survey(false,position().x,position().z).some(v=>v<55||v>745);
+ d.setAttribute("aria-label","World map");
+ d.innerHTML='<div></div><footer><button>Fold map</button></footer>';
+ d.firstChild.innerHTML=parchment();
+ const dot=d.querySelector("#locator");
  function draw(){
-   d.firstChild.innerHTML=parchment(wide);
-   scale.textContent=wide?"Village":"Surroundings";
-   const {x,z}=position(),p=survey(wide,x,z);
-   const dot=d.querySelector("#locator");
-   dot.setAttribute("transform","translate("+p.join(" ")+")");
-   if(p.some(v=>v<54||v>746)){
-     dot.remove();
-     d.firstChild.insertAdjacentHTML("beforeend","<small>Beyond this sheet</small>");
-   }
+   const {x,z}=position();
+   dot.setAttribute("transform","translate("+survey(x,z).join(" ")+") scale(.66)");
  }
- scale.onclick=()=>{wide=!wide;draw()};
- close.onclick=()=>d.close();
+ d.querySelector("button").onclick=()=>d.close();
  d.onclick=e=>{if(e.target===d)d.close()};
  d.onclose=()=>{clearInterval(timer);d.remove();done()};
  document.body.append(d);
  d.showModal();
- const timer=setInterval(()=>{if(!valid())d.close()},250);
+ const timer=setInterval(()=>{if(!valid())d.close();else draw()},250);
  draw();
 }
