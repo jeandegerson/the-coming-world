@@ -766,9 +766,9 @@ function view(dt) {
   const tilt=pitch;
   const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:seat?3.5:4.48;
   const height=sleeping?.89:mounted?2.17:1.46-.36*smooth(blend);
-  const ease=1-Math.exp(-9*dt);
-  followRange=(followRange??range)*(1-ease)+range*ease;
-  followHeight=(followHeight??height)*(1-ease)+height*ease;
+  const cameraBlend=1-Math.exp(-9*dt);
+  followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
+  followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
   const pivot=(rising?f.root.position:pos).add(V(0,followHeight,0));
   const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
   let desired=followRange;
