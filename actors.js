@@ -244,7 +244,7 @@ export function actors(dt, now,viewer) {
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["mint","sage","meat","sword","axe","map","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["egg","mint","sage","meat","sword","axe","map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
@@ -690,7 +690,7 @@ function animateItem(f, item, start, now, local) {
     if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
     return;
   }
-  if (item.sku==="mint" || item.sku==="sage" || item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
+  if (item.sku==="egg" || item.sku==="mint" || item.sku==="sage" || item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
     const rod=item.sku==="rod", cast=rod && f.casting;
     f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
     const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;

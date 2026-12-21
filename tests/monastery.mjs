@@ -10,7 +10,24 @@ T.Time.deltaTime=.04;
 for(let n=0;n<3600;n++){
   L.routines(.04,n*1000);
   actions.add(cook.action);
-  if(cook.onSite){
+  for(let id=19;id<=23;id++){
+    const w=L.homes[id].worker,p=w.f.root.position;
+    if(n>=900&&n<1020){
+      assert.equal(w.action,"Meal");assert.equal(w.sit,1);
+      assert(Math.abs(Math.abs(p.z-76.1)-.93)<.01);
+    }
+    if(n>=2748&&n<2928){
+      assert.equal(w.action,"Vespers");
+      assert.equal(p.x,id<22?-1.25:1.25);
+      assert(w.angle*p.x<0 && p.z<87);
+    }
+    if(id===23&&[2700,2704,2708].includes(n)){
+      assert.equal(w.action,"Ringing");assert.equal(p.y,T.bellHeight);
+      assert(T.onLanding(p.x,p.z));
+    }
+    if(n===2975)assert(!w.common);
+  }
+  if(cook.onSite&&!cook.common){
     const {x,z}=cook.f.root.position;
     assert(Math.abs(x+25)<.01 && z>=81.49 && z<=83.51);
     kitchen++;

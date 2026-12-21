@@ -1067,7 +1067,7 @@ let smith,cutting;
 activity.atShop=id=>{
  const worker=homes[id]?.worker;
  const merchant=id===60?smith:worker?.f;
- return merchant&&!worker?.asleep&&B.Vector3.Distance(pos,merchant.root.position)<4.1;
+ return merchant&&!worker?.common&&!worker?.asleep&&B.Vector3.Distance(pos,merchant.root.position)<4.1;
 };
 activity.chop=a=>{
  if(cutting||mounted||seat||sleeping||boat.mine||held()?.sku!=="axe")return;
@@ -1466,6 +1466,15 @@ function frame() {
   }
   for(const o of drops.values())if(o.appear&&now>=o.appear){refreshDrops(world.state);break}
   T.burnLogs(performance.now());
+  const sacristan=homes[23]?.worker;
+  if(sacristan?.action==="Ringing" && sacristan.phase>=1){
+    const toll=Math.floor((sacristan.phase-1)/4);
+    const key=sacristan.visit.n*3+toll;
+    if(sacristan.lastToll!==key && sacristan.phase-1-toll*4<.8){
+      sacristan.lastToll=key;
+      strike(1);
+    }
+  }
   T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
   voices();

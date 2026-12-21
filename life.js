@@ -1,3 +1,4 @@
+import {stations} from "./stations.js";
 import {visits} from "./visits.js";
 import {homes as alpine,errands} from "./alp.js";
 import {residents} from "./woodmap.js";
@@ -138,6 +139,12 @@ export function populate(trips) {
     h.owner={name,job,item,keepsake};
     const routes=(h.paths||trips[i]).map(path);
     const worker={f,h,i,name,job,kit:implement(f,item),routes};
+    if(h.cell){
+      worker.bread=Joint(f.rightElbow,"Refectory bread",V(0,-.31,.01));
+      Oval("Morsel",worker.bread,V(),V(.095,.061,.07),T.grain);
+      worker.bread.setEnabled(false);
+    }
+    if(h.cell)worker.stations=Object.fromEntries(Object.entries(stations[i]).map(([k,v])=>[k,path(v)]));
     if(i===15||i===24){
       const road=[[-23,-14],[-12,-30],[-7,-37],[-12,-51],[-39,-50],[-73,-43],[-97,-24],[-104,1],[-130,-9],[-155,-6],[-180,-18],[-206,-26],[-231,-5]];
       worker.exchange=path(i===15?road:road.reverse());
@@ -240,6 +247,97 @@ function visit(w,n,budget,speed,round){
   }
   return {n,stages};
 }
+// Relative to the first toll. A late arrival samples the same procession.
+const stairSeconds=19, tollInterval=4;
+function monasteryVisit(w,n,budget,speed,round,origin){
+  const {i}=w, j=i-19,stages=[];
+  const {choir,meal,tower}=w.stations;
+  let at=0,segment=0;
+  const ordinaryUntil=end=>{
+    const work=visit(w,3*n+segment++,end-at,speed,round);
+    for(const s of work.stages)stages.push({...s,from:s.from+at,to:Math.min(end,s.to+at)});
+    at=end;
+  };
+  function add(seconds,action,route,dir=0,face=0){
+    if(seconds<=0)return;
+    stages.push({from:at,to:at+=seconds,action,route,dir,face,common:true});
+  }
+  const walk=(route,dir)=>add(route.length/speed,"Procession",route,dir);
+  const dinner=900-origin, bell=2700-origin;
+  const mealFace=j===2||j===3?Math.PI:0;
+  ordinaryUntil(dinner-39+[8,5,11,3,0][j]);
+  walk(meal,1);
+  add(dinner-at,"At table",meal,0,mealFace);
+  add(120,"Meal",meal,0,mealFace);
+  add([0,1.6,3.2,2,6.4][j],"At table",meal,0,mealFace);
+  walk(meal,-1);
+  if(tower){
+    ordinaryUntil(bell-1-stairSeconds-tower.length/speed);
+    walk(tower,1);
+    add(stairSeconds,"Climbing",null,1);
+    add(11,"Ringing",null);
+    add(stairSeconds,"Descending",null,-1);
+    walk(tower,-1);
+  }else ordinaryUntil(bell+10+[4,7,0,9][j]);
+  walk(choir,1);
+  const face=j<3?Math.PI/2:-Math.PI/2;
+  add(bell+48-at,"Gathering",choir,0,face);
+  add(180,"Vespers",choir,0,face);
+  add([0,2,4,6,8][j],"Gathering",choir,0,face);
+  walk(choir,-1);
+  ordinaryUntil(budget);
+  return {n,stages};
+}
+function gathering(w,s,elapsed){
+  const t=Math.max(0,elapsed-s.from),span=s.to-s.from,root=w.f.root;
+  w.common=true;w.action=s.action;w.phase=t;w.moving=!!s.dir;
+  if(!s.route){
+    // Follow the same spiral as the player, then step up to the pull rope.
+    const q=s.dir===1?t:s.dir===-1?span-t:span+stairSeconds;
+    const step=T.stairPoint(1,T.stairEnd*Math.min(1,q/(stairSeconds-1)));
+    const landing=Math.max(0,Math.min(1,q-stairSeconds+1));
+    root.position.copyFrom(step.p);
+    root.position.x+=.15*landing;root.position.z+=.68*landing;
+    w.angle=landing?-.44:step.yaw;
+    if(s.dir<0)w.angle+=Math.PI;
+    return;
+  }
+  const pos=s.route.length*(s.dir===1?t/span:s.dir===-1?1-t/span:1);
+  const yaw=travel(w,s.route,pos);
+  w.angle=s.dir?yaw+(s.dir<0?Math.PI:0):s.face;
+  if(s.route===w.stations.meal){
+    const blend=s.dir===1?Math.min(1,span-t):s.dir===-1?Math.min(1,t):1;
+    w.sit=s.dir?1-blend:1;
+    root.position.z+=(s.face?77.03:75.17)*w.sit-root.position.z*w.sit;
+  }
+}
+function communalPose(w,clock){
+  const {f,phase:t,i,action}=w;
+  if(w.sit){
+    T.PoseSeated(f,.46,w.sit);
+    if(action==="Meal"){
+      const bite=Math.max(0,Math.sin(t*.86+i))**3;
+      f.rightArm.rotation=rot(-51-9*bite,0,8);
+      f.rightElbow.rotation.x=-.44-1.42*bite;
+      f.head.rotation.x=.19+.12*bite;
+    }
+  }else if(action==="Ringing"){
+    const beat=(t-1+tollInterval)%tollInterval;
+    const pull=beat<.54?Math.sin(Math.PI*beat/.54):0;
+    f.leftArm.rotation=rot(-121+36*pull,0,-13);
+    f.rightArm.rotation=rot(-108+34*pull,0,12);
+    T.bend(f,.18*pull,.22*pull);
+    f.head.rotation.x=-.28+.25*pull;
+  }else if(!w.moving){
+    const service=action==="Vespers";
+    const bow=service?Math.max(0,1-Math.abs(t-4)/3,1-Math.abs(t-176)/3):0;
+    const verse=service && Math.floor(t/12)%2===(i<22?0:1);
+    f.leftArm.rotation=rot(-50,0,18);f.rightArm.rotation=rot(-50,0,-18);
+    f.head.rotation.x=(verse?.05:.24)+bow*.23+.025*Math.sin(clock*1.8+i);
+    T.bend(f,.06+.32*bow+.018*Math.sin(clock*1.2+i),.42*bow);
+  }
+}
+
 export function routines(dt,now,viewer) {
   const clock=now/1000;
   for (const w of folk) {
@@ -258,12 +356,13 @@ export function routines(dt,now,viewer) {
     if(!w.restElbow)w.restElbow=f.rightElbow.rotation.clone();
     f.rightElbow.rotation.copyFrom(w.restElbow);
     for(const ankle of f.boots)ankle.rotation.x=0;
-    w.asleep=asleep;
+    w.common=false;w.asleep=asleep;
     w.onSite=false;w.sit=0;
     w.quiet=false;
     w.carrying=carrying && !w.kit.empty;
-    if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
     if(w.asleep){
+      w.kit.setEnabled(false);
+      w.bread?.setEnabled(false);
       w.action="Sleeping";
       lieDown(f,h,clock+i);
       continue;
@@ -287,9 +386,19 @@ export function routines(dt,now,viewer) {
     } else {
       w.onSite=true;
       const approach=10+commute.length/speed;
-      if(w.visit?.n!==n) w.visit=visit(w,n,length-rest-2*approach,speed,round);
+      if(w.visit?.n!==n){
+        const budget=length-rest-2*approach;
+        w.visit=h.cell?monasteryVisit(w,n,budget,speed,round,(i-19)*64+rest+approach):visit(w,n,budget,speed,round);
+      }
       const elapsed=t-rest-approach;
-      const stage=w.visit.stages.find(s=>elapsed<s.to)??w.visit.stages.at(-1);
+      const stage=w.visit.stages.find(s=>elapsed+1e-7<s.to)??w.visit.stages.at(-1);
+      if(stage.common){
+        w.carrying=false;
+        if(w.kit.isEnabled())w.kit.setEnabled(false);
+        if(w.bread.isEnabled()!==(stage.action==="Meal"))w.bread.setEnabled(stage.action==="Meal");
+        gathering(w,stage,elapsed);
+        continue;
+      }
       const {distance,dir,action,from}=stage;
       moving=dir!==0;
       angle=travel(w,stage.route,distance+dir*(elapsed-from)*speed)+(dir<0?Math.PI:0);
@@ -305,6 +414,8 @@ export function routines(dt,now,viewer) {
       w.action=action;
       w.quiet=!moving && (i===21?action==="In silence":action!=="At work" && action!=="At prayer");
     }
+    if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
+    if(w.bread?.isEnabled())w.bread.setEnabled(false);
     w.angle=angle;
     w.moving=moving;
   }
@@ -328,6 +439,7 @@ export function routines(dt,now,viewer) {
     const delta=angle-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,w.elapsed*9);
     T.Animate(f,moving?.87:0,false,w.elapsed);
+    if(w.common){communalPose(w,clock);continue}
     const beat=Math.sin(clock*(1.2+i%4*.56)+i);
     if(w.quiet || (!moving && !w.onSite)){
       f.head.rotation.y=.32*Math.sin(clock*.23+i);
