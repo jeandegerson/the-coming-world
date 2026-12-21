@@ -36,7 +36,8 @@ export function retreatYaw(camera,pos,peers,now){
 export function backstep(from,to,yaw){
   return (to.x-from.x)*Math.sin(yaw)+(to.z-from.z)*Math.cos(yaw)<-.0001;
 }
-export const bladeDuration=power=>630+720*power;
+// Side 3 is a straight point attack. Side 0 remains the overhead cut.
+export const bladeDuration=(power,side)=>side===3?570+930*power:630+720*power;
 export const impactDelay=power=>275+90*power;
 // Sword coordinates relative to the fighter, metres from the pelvis.
 // Positive phases carry the edge beyond the midline on an unopposed cut.
@@ -58,10 +59,14 @@ export function contactForce(cut,along){
 }
 // Integrate the path between updates. Keep a separate cursor per target so
 // slow frames and late movement packets never skip the middle of a swing.
-export const strikeDelay=cut=>impactDelay(cut.power)-(cut.quick?60:0);
+export const strikeDelay=cut=>impactDelay(cut.power)-(cut.side===3?54:0)-(cut.quick?60:0);
+function pointPath(phase,power){
+  const extension=1-smooth(Math.abs(phase)/1.12);
+  return {x:.025,y:.39,z:.34+(.36+.148*power)*extension,pitch:Math.PI/2,roll:0};
+}
 export function sweep(cut,attacker,defender,guard,now,tracker,key){
   if(cut?.mode!=="cut"||tracker[key]===cut.at)return;
-  const mid=cut.at+strikeDelay(cut),span=sweepSpan(cut.power);
+  const thrust=cut.side===3,mid=cut.at+strikeDelay(cut),span=thrust?98:sweepSpan(cut.power);
   if(now<mid-span*.62||now>cut.at+620)return;
   const cursor=key+"Cursor",previous=tracker[cursor];
   const from=previous?.at===cut.at?previous.time:mid-span*.62;
@@ -71,17 +76,17 @@ export function sweep(cut,attacker,defender,guard,now,tracker,key){
   const dx=defender.x-attacker.x,dz=defender.z-attacker.z;
   const sin=Math.sin(attacker.yaw),cos=Math.cos(attacker.yaw);
   const x=dx*cos-dz*sin,z=dx*sin+dz*cos;
-  if(z<.38||z>1.86)return;
+  if(z<.38||z>(thrust?2.06:1.86))return;
   const n=Math.max(1,Math.ceil((end-from)/10));
   for(let j=0;j<=n;j++){
     const time=from+(end-from)*j/n,phase=(time-mid)/span;
-    const e=edge(cut.side,phase,cut.drive);
+    const e=thrust?pointPath(phase,cut.power):edge(cut.side,phase,cut.drive);
     const ux=-Math.sin(e.roll),uz=Math.cos(e.roll)*Math.sin(e.pitch);
     const along=Math.max(.13,Math.min(1.02,((x-e.x)*ux+(z-e.z)*uz)/(ux*ux+uz*uz)));
     const y=.86+e.y+along*Math.cos(e.roll)*Math.cos(e.pitch)
       +elevation(attacker,time)-elevation(defender,time);
     const gap=Math.hypot(x-e.x-along*ux,z-e.z-along*uz,Math.max(0,y-1.57,.53-y));
-    if(gap>.245)continue;
+    if(gap>(thrust?.182:.245))continue;
     let result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
     // A matched pair meets before either edge can score a hit.
     if(result==="hit"&&guard?.mode==="cut"&&cut.power>=.72&&guard.power>=.72&&
@@ -97,8 +102,8 @@ export function sweep(cut,attacker,defender,guard,now,tracker,key){
 }
 export function bladeContact(attacker,defender,guard,impact,side=0,power=0){
   const x=defender.x-attacker.x,z=defender.z-attacker.z,d=Math.hypot(x,z);
-  if(!d||d>1.85||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
-  const cover=Math.abs(side)===1?-side:side;
+  if(!d||d>(side===3?2.06:1.85)||(x*Math.sin(attacker.yaw)+z*Math.cos(attacker.yaw))<.69*d)return;
+  const cover=side===3?0:Math.abs(side)===1?-side:side;
   const easing=guard?.mode==="lower"&&impact-guard.at<=135;
   const active=guard?.mode==="guard"||easing;
   if(active&&-(x*Math.sin(defender.yaw)+z*Math.cos(defender.yaw))>.17*d){
@@ -465,10 +470,11 @@ function animateItem(f, item, start, now, local) {
     const m=f.blade, t=m?Math.max(0,now-m.at):0;
     const power=m?.power||0,cut=m?.mode==="cut";
     // Extend the preparation before contact, then accelerate through the cut.
+    const point=m?.side===3&&(cut||m.mode==="wind");
     const delay=cut?strikeDelay(m):0;
     if(cut&&f.sounded!==m.at&&t>=delay-173&&t<delay+30&&(local||f.audible)){
       f.sounded=m.at;
-      audio.cue(power<.45?"flick":"cleave",(local?.75:.51)*(.68+.32*power));
+      audio.cue(point?"pointRush":power<.45?"flick":"cleave",(local?.75:.51)*(.68+.32*power));
     }
     const stance=f.stance=(f.stance||0)+((f.engaged&&!f.inSaddle?1:0)-(f.stance||0))*(1-Math.exp(-dt*6));
     const tired=smooth(((f.wear||0)-.25)/.75)*stance;
@@ -480,8 +486,9 @@ function animateItem(f, item, start, now, local) {
     // Reconstruct the same load from the replicated start time and carry it into release.
     const load=wind*(cut?power:clamp(t*(m?.pace??1)/1350));
     const miss=cut&&f.overreach?.at===m.at&&f.bind?.at!==m.at?f.overreach.extra:0;
-    const recovery=cut?smooth((swingTime-315)/(bladeDuration(power)+miss-delay-120)):0;
-    const slash=cut?smooth((swingTime-50)/225)*(1-recovery):0;
+    const recovery=cut?smooth((swingTime-315)/(bladeDuration(power,m.side)+miss-delay-120)):0;
+    const extend=point&&cut?smooth((t-delay+184)/171)*(1-smooth((t-delay-30)/(190+power*230))):0;
+    const slash=point?extend:cut?smooth((swingTime-50)/225)*(1-recovery):0;
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
     const struck=m?.mode==="stun"&&m.hit;
     const force=struck?.25+.75*power:0;
@@ -505,9 +512,10 @@ function animateItem(f, item, start, now, local) {
       f.body.position=Vec.Lerp(hips,f.body.position,planted);
       [f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].forEach((j,i)=>j.rotation.x=angles[i]+(j.rotation.x-angles[i])*planted);
     }
-    if(stance>.002&&!f.inSaddle){
-      const reach=slash*Math.max(0,m?.drive||0);
-      fencingStep(f,stance,tired,breath,reach,active);
+    const stepWeight=Math.max(stance,extend);
+    if(stepWeight>.002&&!f.inSaddle){
+      const reach=point?extend*(.7+.55*power):slash*Math.max(0,m?.drive||0);
+      fencingStep(f,stepWeight,tired,breath,reach,active);
       if((local||f.audible)&&f.advance<-.56&&!f.retreating&&now>(f.scrapeAt||0)){
         audio.cue("bootSkid",local?.61:.38);f.scrapeAt=now+850;
       }
@@ -532,7 +540,11 @@ function animateItem(f, item, start, now, local) {
     const raised=wind+guard;
     const follow=cut&&f.bind?.at===m.at&&f.bind.result!=="hit"?.26:1;
     const torque=blend(prev?.torque,(lateral?side:low?-.55:.55)*(.34*wind-(.21+.14*power)*slash*follow));
-    f.body.rotation.y+=torque;
+    f.body.rotation.y+=point?.18*wind-.38*extend:torque;
+    if(point&&!f.inSaddle){
+      f.body.position.z+=(.045+.068*power)*extend;
+      f.body.rotation.x+=.10*extend;
+    }
     f.body.rotation.x+=(low?.13:-.05)*wind;
     const sign=lateral?side:0;
     const targetX=f.inSaddle?.29:.09;
@@ -567,7 +579,7 @@ function animateItem(f, item, start, now, local) {
     }
     // On a bind, reverse the blade along its own line and lift it clear.
     const bound=cut&&f.bind?.at===m.at&&f.bind.result!=="hit";
-    const span=sweepSpan(power);
+    const span=point?98:sweepSpan(power);
     // Compensate for the smoothing of the wrist as the blade crosses centre.
     const raw=(t-delay+16)/span;
     const locked=bound&&f.bind.result==="lock";
@@ -577,7 +589,13 @@ function animateItem(f, item, start, now, local) {
     const bounce=bound?(.83+.43*f.bind.force)*smooth((age-(locked?185:35))/130):0;
     const phaseCut=bound?Math.max(-.86,(locked?0:f.bind.phase)-.48*bounce):Math.min(1,raw);
     const path=cut?edge(side,phaseCut,m.drive):null;
-    const pathWeight=cut?smooth((raw+1.35)/.67)*(1-recovery):0;
+    const pathWeight=!point&&cut?smooth((raw+1.35)/.67)*(1-recovery):0;
+    if(point){
+      const prep=wind*(1-extend);
+      hand.set(.30-.04*extend+.035*prep+.20*bounce,.18+.13*prep+.20*extend,
+        .25-.13*prep-.09*load+.42*extend-.12*bounce);
+      if(f.inSaddle)hand.x+=.16;
+    }
     if(pathWeight){
       const inv=Q.Inverse(Q.FromEulerVector(f.body.rotation));
       const local=rotate(V(path.x+(f.inSaddle?.16:0),path.y+.12*bounce+.07*press,path.z+.06*press),inv);
@@ -592,13 +610,24 @@ function animateItem(f, item, start, now, local) {
     const roll=.34*sign*finish-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
     let desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
+    if(point){
+      const pointAim=Q.FromEulerVector(V(Math.PI/2-.07*(1-extend),0,.085*(1-extend)-.74*bounce));
+      desired=Q.Slerp(Q.FromEulerVector(V(.65,-.12,-.38)),
+        Q.Inverse(Q.FromEulerVector(f.body.rotation)).multiply(pointAim),
+        cut?1-smooth((t-delay-70)/(bladeDuration(power,3)-delay-70)):wind);
+    }
     if(pathWeight){
       const aim=Q.FromEulerVector(V(path.pitch-.23*bounce-.55*press,0,path.roll+.38*press));
       desired=Q.Slerp(desired,Q.Inverse(Q.FromEulerVector(f.body.rotation)).multiply(aim),pathWeight);
     }
+    if(m?.mode==="stun"&&!m.hit&&m.side===3){
+      const deflect=smooth(t/95)*(1-smooth((t-105)/235));
+      desired=Q.Slerp(desired,Q.FromEulerVector(V(1.25,0,-1.02)),deflect);
+    }
     const arc=prev?2*Math.acos(clamp(Math.abs(Q.Dot(prev.angle,desired)))):0;
     const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
     const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash+.13*load);
+    if(point)offHand.z-=.14*extend;
     const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
     const nod=blend(prev?.nod,rest*(.105*tired+.017*breath)-.09*slash+.14*recoil-.39*shock+.24*buckle);
     f.swordPose={weight,lean,knees,grip,angle,support,nod,torque};

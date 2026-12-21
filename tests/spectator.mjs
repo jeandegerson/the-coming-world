@@ -76,3 +76,9 @@ for(let i=0;i<4;i++){
 }
 assert(!copy.watching);
 console.log("Practice and normal departure passed");
+now+=100;
+const point={mode:"cut",side:3,power:.8,at:now};
+handlers.move({payload:{...last,id:remote,t:now,blade:point,master:{x:40,z:136,yaw:0,blade:point,active:true}}});
+assert.equal(peer.samples.at(-1).blade.side,3);
+assert.equal(peer.samples.at(-1).master.blade.side,3);
+console.log("Player and master thrusts survive multiplayer transport");

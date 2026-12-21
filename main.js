@@ -895,14 +895,14 @@ function bladeSide(){
 }
 function aimBlade(now){
   const input=bladeSide(),m=f.blade,auto=input==null&&m.mode==="guard";
-  let side=input??0;
+  let side=input??(auto?0:3);
   if(auto){
     let nearest=2.8;
     const watch=(q,move)=>{
       if(!q||!["wind","cut"].includes(move?.mode))return;
       const dx=q.x-pos.x,dz=q.z-pos.z,d=Math.hypot(dx,dz);
       if(d>=nearest||Math.abs(q.y-pos.y)>.9||dx*Math.sin(facing)+dz*Math.cos(facing)<.17*d)return;
-      nearest=d;side=Math.abs(move.side)===1?-move.side:move.side;
+      nearest=d;side=move.side===3?0:Math.abs(move.side)===1?-move.side:move.side;
     };
     const tutor=activity.tutor;
     if(tutor?.b)watch(tutor.f.root.position,tutor.b.move);
@@ -912,7 +912,7 @@ function aimBlade(now){
   const shown=auto?"auto":side;
   if(swordInput.shown===shown)return;
   swordInput.shown=shown;
-  swordInput.button.textContent=auto?"Defend · Auto":swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
+  swordInput.button.textContent=side===3?"Thrust":auto?"Defend · Auto":swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
 }
 function armed(){
   return !activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
@@ -946,15 +946,15 @@ activity.blade=(mode,id,button)=>{
   }
   beginBlade(mode,id,button,now);
 };
-activity.endBlade=(id,commit)=>{
+activity.endBlade=(id,commit,releasedSide)=>{
   if(pendingBlade?.released&&id!=null&&!commit)return; // capture loss after pointerup
   if(pendingBlade&&(id===pendingBlade.id||id==null)){
     if(!commit)clearPending();
-    else pendingBlade.released=world.now();
+    else {pendingBlade.released=world.now();pendingBlade.side=bladeSide()??3;}
     return;
   }
   if(!swordInput||id!==swordInput.id)return;
-  const side=bladeSide()??0;
+  const side=releasedSide??bladeSide()??3;
   swordInput.button.textContent=swordInput.label;
   swordInput.button.style.backgroundImage="";
   swordInput=null;
@@ -968,8 +968,8 @@ activity.endBlade=(id,commit)=>{
     const quick=now<riposteUntil||!!(feint&&now<feint.until&&side!==feint.side);
     feint=null;riposteUntil=0;
     f.blade={mode:"cut",power,side,at,drive,quick};
-    readyAt=now+bladeDuration(power);
-    guardAt=now+370+power*270;
+    readyAt=now+bladeDuration(power,side);
+    guardAt=now+370+power*270+(side===3?150*power-40:0);
     // Reserve extra recovery for a committed running miss. Contact refunds it.
     const extra=Math.round(230*(f.sprint||0)*Math.max(0,drive)*power);
     f.overreach=extra?{at,extra}:null;
@@ -984,7 +984,7 @@ function resumeBlade(now){
   clearPending();
   if(q.released&&now-q.released>460)return;
   beginBlade(q.mode,q.id,q.button,now);
-  if(q.released)activity.endBlade(q.id,true);
+  if(q.released)activity.endBlade(q.id,true,q.side);
 }
 for(const kind of ["pointerup","pointercancel","lostpointercapture"])
   window.addEventListener(kind,e=>activity.endBlade(e.pointerId,kind==="pointerup"),true);
@@ -1056,7 +1056,7 @@ function swordFrame(now){
         request("contact",target);
       }
       if(result!=="hit")separate(now,result==="partial"&&incomingHit,contact,incomingHit);
-      if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380+(contact.perfect?130:0));
+      if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380+(contact.perfect?130:0),false,force,cut.side);
       if(result==="hit"&&incomingHit)stagger(now,240+force*640,true,force,cut.side);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
     }

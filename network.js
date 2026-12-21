@@ -15,7 +15,7 @@ function readBlade(move,time){
         (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))return null;
   return {quick:move.mode==="cut"&&move.quick===true,drive:Number.isFinite(move.drive)?Math.max(-1,Math.min(1,move.drive)):0,mode:move.mode,at:move.at,auto:move.auto===true,
         since:Number.isFinite(move.since)&&move.since<=move.at?move.since:move.at,
-        side:[-1,0,1,2].includes(move.side)?move.side:0,
+        side:[-1,0,1,2,3].includes(move.side)?move.side:0,
         changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=time+100?move.changed:move.at,
         hit:move.mode==="stun"&&move.hit===true,power:Number.isFinite(move.power)?Math.min(1,Math.max(0,move.power)):0,length:move.mode==="stun"?move.length:0};
 }
@@ -24,7 +24,7 @@ function readBind(h,t){
     ![h.time,h.force,h.phase,h.at].every(Number.isFinite)||h.time<t-1600||h.time>t+100||
     h.force<0||h.force>1||Math.abs(h.phase)>1)return null;
   return {at:h.at,time:h.time,force:h.force,phase:h.phase,result:h.result,perfect:h.perfect===true,
-    side:[-1,0,1,2].includes(h.side)?h.side:0};
+    side:[-1,0,1,2,3].includes(h.side)?h.side:0};
 }
 function readMaster(p){
   const m=p.master;

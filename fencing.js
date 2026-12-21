@@ -4,7 +4,7 @@ import {recover,fallDuration,hold,prop,turn,clash,sweep,strikeDelay,bladeDuratio
 import {audio} from "./audio.js";
 
 const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
-const mirror=s=>Math.abs(s)===1?-s:s;
+const mirror=s=>s===3?0:Math.abs(s)===1?-s:s;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const points=p=>p<1/3?1:p<2/3?2:3;
 // Inner faces of the curtain walls, gate threshold and great hall.
@@ -40,7 +40,7 @@ export function bout(now,random=Math.random,practice=false,id=null){
   let memory=[];
   if(key)try{
     const saved=JSON.parse(localStorage.getItem(key));
-    if(Array.isArray(saved))memory=saved.filter(a=>sides.includes(a?.side)).slice(-12);
+    if(Array.isArray(saved))memory=saved.filter(a=>(a?.side===3||sides.includes(a?.side))).slice(-12);
   }catch{}
   return {random,practice,key,memory,skill:practice?-.35:0,goal:15+Math.floor(random()*6),mine:0,theirs:0,
     salute:now+760,ready:now+1250,next:now+1250,circle:random()<.5?-1:1,change:now+1550,
@@ -122,6 +122,8 @@ function observe(b,now,d,player){
 }
 // Only these lesson keys travel over the nearby channel.
 export const lessons=Object.freeze({
+  point:"Centre the stick as you release Attack to thrust. Aim straight at me.",
+  pointGuard:"Step across my thrust, or push forward as you parry.",
   opening:"Watch my sword hand. Meet my first cut with your guard.",
   answer:"Once you turn my blade aside, answer with a short cut.",
   change:"Draw my guard to one side. Cut on the other.",
@@ -175,6 +177,8 @@ export function coach(master,b,now,d){
     s.parries>s.answers&&"reply",
     b.lesson==="answer"&&"answer",
     b.lesson==="change"&&"change",
+    recent.filter(x=>x===3).length>=2&&"pointGuard",
+    !s.cuts.includes(3)&&s.cuts.length>=2&&"point",
     recent.length>=3&&recent.every(x=>x===recent[0])&&"line",
     s.misses>=2&&"close",s.heavy>=2&&"light",s.jumps>=2&&"jump",
     b.guarding>1300&&"guard",b.retreat>.4&&"retreat",b.rush>.55&&"rush",
@@ -239,7 +243,7 @@ export function think(b,now,d,player){
       const power=clamp((now-m.at-b.pause)/1350,0,1);
       b.move={mode:"cut",side:m.side,at:now,power,quick:now<m.quickUntil,drive:b.advance||0};
       b.extra=Math.round(230*(b.sprint||0)*Math.max(0,b.advance||0)*power);
-      b.ready=now+bladeDuration(power)+b.extra;
+      b.ready=now+bladeDuration(power,m.side)+b.extra;
       b.next=b.ready+(expert?(pressing?15:45)+r()*110:160+r()*215-75*b.skill);
       b.follow=expert&&pressing&&!m.followUp?{side:m.side,until:b.ready+370}:null;
     }else if(b.feint&&now>b.release-290&&seen?.mode==="guard"&&seen.side===mirror(m.side)){
@@ -249,7 +253,7 @@ export function think(b,now,d,player){
     return;
   }
   if(now<b.ready){
-    if(m?.mode==="cut"&&now>=m.at+370+270*m.power+(b.extra||0)&&threat&&d<2.45&&b.read!==seen){
+    if(m?.mode==="cut"&&now>=m.at+370+270*m.power+(m.side===3?150*m.power-40:0)+(b.extra||0)&&threat&&d<2.45&&b.read!==seen){
       b.read=seen;
       if(r()<.8+.1*b.skill)defend();
     }
@@ -319,6 +323,8 @@ export function think(b,now,d,player){
     const avoid=redirect?b.redirect.side:b.follow.side;
     side=options.find(s=>s!==avoid&&s===-avoid)??options.find(s=>s!==avoid)??side;
   }
+  if(d>=1.68&&d<=2.06&&!redirect&&b.previous!==3&&
+     (!b.practice||b.lesson==="change")&&seen?.mode!=="guard"&&r()<.36)side=3;
   const quickUntil=Math.max(b.perfectUntil||0,redirect?b.redirect.until:0);
   b.redirect=null;b.follow=null;
   const roll=r();
@@ -459,7 +465,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     }else{
       const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw,jump:student?.jump,support:student?.support};
       // A gate leaf can separate fighters even within blade reach.
-      const open=d<=1.85&&[.25,.5,.75].every(k=>clear(V(q.x+dx*k,15,q.z+dz*k)));
+      const open=d<=2.06&&[.25,.5,.75].every(k=>clear(V(q.x+dx*k,15,q.z+dz*k)));
       if(open&&contact(b,now,me,foe,blade,stagger,separate)){
         if(Math.max(b.mine,b.theirs)>=b.goal){
           remember(b);

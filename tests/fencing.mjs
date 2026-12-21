@@ -296,3 +296,30 @@ for(const fps of [30,60])for(const run of [.5,1])for(const lead of [-1,1])for(co
  assert(landed&&min>-.035,JSON.stringify({min,lead,run,peak,fps}));
 }
 console.log("Alternating push-off, split stride, opposite arms and lead-foot landing passed");
+const thrust={...cut,side:3,power:1};
+const thrustAt=(x,z,g=null,move=thrust)=>sweep(move,me,{...foe,x,z},g,move.at+480,{},"point");
+assert.equal(thrustAt(0,1.99).result,"hit");
+assert(!thrustAt(.26,1.3)&&!thrustAt(0,2.1)&&!thrustAt(0,1.99,null,{...thrust,power:0}));
+assert(strikeDelay(thrust)<impactDelay(1));
+const highGuard={mode:"guard",at:thrust.at+165,side:0};
+assert.equal(thrustAt(0,1.5,highGuard).result,"parry");
+assert.equal(thrustAt(0,1.5,{...highGuard,auto:true}).result,"block");
+assert.equal(thrustAt(0,1.5,{...highGuard,side:1}).result,"partial");
+for(const fps of [30,60]){
+ T.Time.deltaTime=1/fps;
+ const fig=traveler("adced123");
+ fig.engaged=true;
+ let far=0,pointX,contacts=0;
+ const tracker={};
+ for(let t=-1350;t<1500;t+=1000/fps){
+  fig.blade=t<0?{mode:"wind",side:3,at:thrust.at-1350}:thrust;
+  T.Animate(fig,0);hold(fig,weapon,null,t+thrust.at,false);
+  assert(!fig.failedAction);
+  const v=BABYLON.Vector3.TransformCoordinates(R.V(0,1.02,0),fig.prop.computeWorldMatrix(true));
+  if(v.z>far){far=v.z;pointX=v.x}
+  if(sweep(thrust,me,foe,null,t+thrust.at,tracker,"one"))contacts++;
+ }
+ console.log("Thrust tip",fps,far,pointX);
+ assert.equal(contacts,1);
+ assert(far>1.9&&Math.abs(pointX)<.06);
+}
