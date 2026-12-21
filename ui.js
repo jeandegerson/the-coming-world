@@ -7,6 +7,7 @@ import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
 const shops={
+  20:"Monastery garden",21:"Monastery kitchen",
   0:"Innkeeper",1:"Scribe",2:"Baker",
   3:"Fruit seller",4:"Cheesemonger",17:"Fisherman",
   38:"Baker",39:"Cheesemonger",40:"Smith",
@@ -14,7 +15,11 @@ const shops={
 };
 activity.canTrade=id=>!!shops[id];
 let trading=null;
+const sprig=color=>'<g transform="rotate(23 32 32)"><path stroke="#9a9d61" stroke-width="3" d="M32 59V9"/><path fill="'+color+'" d="M31 46Q8 46 7 26Q27 25 31 46M33 40Q35 19 55 21Q56 39 33 40M31 29Q12 24 15 10Q31 11 31 29M32 23Q28 7 42 3Q47 17 32 23"/><path stroke="#e4b76e" stroke-width="4" d="M26 48H38"/></g>';
 const icons = {
+  mint:sprig("#83ae65"),sage:sprig("#93a69a"),
+  liqueur:'<path fill="#496034" stroke="#94a86c" stroke-width="2" d="M26 9H38V22Q57 33 49 55Q32 62 15 55Q7 33 26 22Z"/><path fill="#b48852" d="M25 4H39V12H25Z"/><path stroke="#ebbf65" stroke-width="3" d="M24 14H40M14 36H50"/><circle cx="32" cy="41" r="9" fill="#9c3524" stroke="#d79555"/><path fill="#ffe3a4" d="M32 35L35 41 32 47 29 41Z"/>',
+  stew:'<path fill="#a5653e" d="M3 25H61Q56 56 32 56Q8 56 3 25"/><ellipse cx="32" cy="25" rx="28" ry="13" fill="#d2943c" stroke="#efd3a1" stroke-width="3"/><path fill="#678040" d="M17 25L26 17 31 26ZM34 30L46 21 47 30Z"/><circle cx="36" cy="20" r="4" fill="#a34323"/>',
   pie:'<ellipse fill="#844327" cx="32" cy="38" rx="25" ry="14"/><ellipse fill="#c07b36" cx="32" cy="32" rx="29" ry="15"/><ellipse fill="#e5ac57" cx="32" cy="28" rx="26" ry="14" stroke="#ffcf7d" stroke-width="3" stroke-dasharray="3 2"/><path stroke="#754024" stroke-width="3" d="M19 30l6-8m3 11 7-11m3 11 6-9"/>',
   log:'<g transform="rotate(-32 32 32)"><path fill="#77442c" d="M12 16H51V48H12Z"/><path fill="#a5663b" d="M10 18H52V25L12 30Z"/><path stroke="#462a21" stroke-width="3" d="M14 34h24m-9 8h22M24 23h18"/><ellipse fill="#deb477" stroke="#57311e" stroke-width="3" cx="12" cy="32" rx="10" ry="16"/><ellipse fill="none" stroke="#955634" stroke-width="2" cx="12" cy="32" rx="5" ry="10"/></g>',
   branch:'<path stroke="#71432b" stroke-width="8" d="M8 57L49 6M31 31L58 27"/><path stroke="#bf8654" stroke-width="3" d="M6 55L47 4M33 29L57 25"/>',
@@ -87,19 +92,19 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
         cheese: "Cheese",
       }[k]
     : (f >= 0.38 && f <= 0.62
-        ? k === "ale"
+        ? (k === "ale"||k==="liqueur")
           ? "Half-full "
           : "Half-eaten "
-        : k === "ale"
+        : (k === "ale"||k==="liqueur")
           ? "Partly drunk "
-          : "Partly eaten ") + (k==="pie"?"meat pie":finds[k]?.[0] || k);
+          : "Partly eaten ") + (k==="liqueur"?"herbal liqueur":k==="stew"?"garden stew":k==="pie"?"meat pie":finds[k]?.[0] || k);
 }
 function button(parent, text, click) {
   let b = document.createElement("button");
@@ -322,8 +327,8 @@ export function draw() {
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
-      let drink = i.sku === "ale",
+    } else if (!["mint","sage","meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+      let drink = i.sku === "ale"||i.sku==="liqueur",
         text = document.createElement("small");
       text.id = "timer";
       bar.append(text);
@@ -395,7 +400,7 @@ function card(parent,i,count,detail,click){
   return b;
 }
 function market(panel,s,gold){
-  const id=trading,offers=(s.offers||[]).filter(row=>row[0]===id);
+  const id=trading,offers=(s.offers||[]).filter(row=>row[0]===id || (id===21 && row[0]===20 && row[1]==="liqueur"));
   const columns=part(panel,"div","columns");
   const stock=part(columns,"section","counter");
   const pack=part(columns,"section","counter");

@@ -63,7 +63,7 @@ export const roster=[
  [7,"Simon","Stable hand","rake","brush",[11.9,11.5],[11.9,18.8]],
  [19,"Matthieu","Cloister monk","psalter","rosary",[-20.7,74.35],[-8,90.55]],
  [20,"André","Gardener monk","hoe","herb seeds",[-14.2,78.2],[-14.5,87.4]],
- [21,"Rémi","Cellarer monk","ledger","cellar key",[-28.8,76],[-24,89]],
+ [21,"Rémi","Cook monk","ladle","cellar key",[-25,81.5],[-25,83.5]],
  [22,"Benoît","Cantor","gradual","quill",[-.65,84.8],[-23.7,89]],
  ...[...residents,...alpine].map(h=>[h.id,"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
  [23,"Paul","Sacristan","taper","altar linen",[1.2,86.05],[1,75]]
@@ -87,7 +87,11 @@ export function lieDown(f,h,time){
 function implement(f,kind){
   const hand=Joint(f.rightElbow,kind,V(0,-.31,0));
   const shaft=(x,y,z,w,d,l,m)=>Block(kind,V(x,y,z),V(w,d,l),m,false,hand);
-  if(kind==="axe"){
+  if(kind==="ladle"){
+    shaft(0,0,.22,.032,.032,.55,T.timber);
+    Oval("Ladle bowl",hand,V(0,-.02,.49),V(.15,.074,.15),T.leather);
+    Oval("Broth",hand,V(0,.009,.49),V(.12,.015,.12),T.grain);
+  }else if(kind==="axe"){
     shaft(0,.08,0,.045,.88,.045,T.timber);
     shaft(0,-.31,.06,.082,.17,.28,T.iron);
   }else if(kind==="billet")shaft(0,0,.03,.14,.16,.65,T.timber);
@@ -179,6 +183,27 @@ function visit(w,n,budget,speed,round){
   const add=(seconds,action,distance,dir=0)=>{
     stages.push({route:round,from:used,to:used+=seconds,action,distance,dir});
   };
+  if(i===21){
+    const walk=round.length/speed;
+    while(used<budget){
+      add(29+pick(14),"Preparing stew",0);
+      add(walk,"Making rounds",0,1);
+      add(13+pick(9),"Serving meals",round.length);
+      add(5,"In silence",round.length);
+      add(walk,"Making rounds",round.length,-1);
+      add(10+pick(6),"Infusing herbs",0);
+    }
+    // End at the hearth so the return to the cell starts in the same place.
+    const last=stages.findIndex(s=>s.to>budget && (s.distance || s.dir));
+    if(last>=0){
+      let j=last;
+      while(j>0 && stages[j].distance)j--;
+      stages.splice(j);
+      used=stages.at(-1).to;
+      add(budget-used,"Preparing stew",0);
+    }
+    return {n,stages};
+  }
   const prayer=h.cell && i!==20 && i!==21;
   const quiet=()=>h.cell?"In silence":i===17?"Watching the water":"Taking a pause";
   if(w.alternate){
@@ -276,8 +301,9 @@ export function routines(dt,now,viewer) {
         root.position.z-=.75*w.sit;
         angle=0;
       }
+      if(i===21&&!moving)angle=distance?0:Math.PI;
       w.action=action;
-      w.quiet=!moving && action!=="At work" && action!=="At prayer";
+      w.quiet=!moving && (i===21?action==="In silence":action!=="At work" && action!=="At prayer");
     }
     w.angle=angle;
     w.moving=moving;
@@ -353,6 +379,21 @@ export function routines(dt,now,viewer) {
       }else T.bend(f,f.body.rotation.x,Math.abs(f.body.rotation.x)*.85);
     }
     if(w.sit)T.PoseSeated(f,.49,w.sit);
+    if(i===21 && !moving && w.onSite && !w.quiet){
+      const serve=w.action==="Serving meals";
+      const phase=clock*(serve?1.65:w.action==="Infusing herbs"?1.1:2.6);
+      const reach=.5-.5*Math.cos(phase);
+      f.rightArm.rotation=rot(serve?-42-31*reach:-65+9*Math.cos(phase),0,8);
+      f.rightElbow.rotation.x=-.35;
+      f.head.rotation.x=.28;
+      f.leftArm.rotation=rot(-34,0,-9);
+      w.kit.rotation.y=serve?.12:.34*Math.sin(phase);
+      w.kit.rotation.z=serve?1.35*reach:0;
+      tilt=serve?.54*reach:-.44+.1*Math.cos(phase);
+    }else if(i===21){
+      w.kit.rotation.y=w.kit.rotation.z=0;
+      tilt=1.1;
+    }
     w.kit.rotation.x=tilt-f.rightArm.rotation.x-f.rightElbow.rotation.x-f.body.rotation.x;
   }
 }

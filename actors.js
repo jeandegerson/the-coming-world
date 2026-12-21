@@ -244,11 +244,11 @@ export function actors(dt, now,viewer) {
   }
 }
 export function portion(item, started, now) {
-  return (finds[item.sku] && !finds[item.sku][2]) || ["meat","sword","axe","map","fish","rod","gold"].includes(item.sku)
+  return (finds[item.sku] && !finds[item.sku][2]) || ["mint","sage","meat","sword","axe","map","fish","rod","gold"].includes(item.sku)
     ? 1
     : clamp(
         (item.remaining - (started ? now - started : 0)) /
-          (item.sku === "ale" ? 180000 : 40000),
+          ((item.sku === "ale" || item.sku==="liqueur") ? 180000 : 40000),
       );
 }
 export function prop(item, parent, p, fraction) {
@@ -262,6 +262,24 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="mint"||sku==="sage"){
+    const m=sku==="mint"?T.sage:T.spruce;
+    Block("Herb stems",V(),V(.016,.24,.016),m,false,root);
+    for(let i=0;i<4;i++)for(const side of [-1,1])
+      Oval(sku,root,V(side*.035,.01+i*.035,0),V(.048,.095,.026),m).rotation.z=-side*.8;
+    Block("Twine",V(0,-.036,0),V(.027,.017,.027),T.grain,false,root);
+  } else if(sku==="stew"){
+    Oval("Earthenware",root,V(),V(.21,.11,.21),T.leather);
+    Oval("Broth",root,V(0,.04,0),V(.177,.032,.177),T.grain);
+    for(let j=-1;j<=1;j++)Oval("Vegetables",root,V(j*.04,.055,j?.02:-.035),V(.035,.019,.03),j?T.sage:T.madder);
+    root.scaling.x=.22+.78*fraction;
+  } else if(sku==="liqueur"){
+    Oval("Green flask",root,V(0,-.025,0),V(.125,.16,.125),T.spruce);
+    Block("Neck",V(0,.06,0),V(.042,.085,.042),T.sage,false,root);
+    Oval("Lip",root,V(0,.102,0),V(.058,.018,.058),T.grain);
+    Oval("Wax seal",root,V(0,-.02,-.061),V(.047,.047,.011),T.madder);
+    root.liquid=Joint(root,"Cordial",V(0,-.04+.1*fraction,0));
+    Oval("Amber band",root.liquid,V(),V(.128,.009,.128),T.grain);
   } else if(sku==="pie"){
     Oval("Pie crust",root,V(),V(.19,.085,.17),T.leather);
     Oval("Pastry lid",root,V(0,.022,0),V(.195,.064,.176),T.grain);
@@ -668,7 +686,7 @@ function animateItem(f, item, start, now, local) {
     if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
     return;
   }
-  if (item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
+  if (item.sku==="mint" || item.sku==="sage" || item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
     const rod=item.sku==="rod", cast=rod && f.casting;
     f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
     const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;
@@ -693,7 +711,7 @@ function animateItem(f, item, start, now, local) {
     f.release=0;
     return;
   }
-  const drink = item.sku === "ale";
+  const drink = (item.sku === "ale" || item.sku==="liqueur");
   const elapsed = start ? Math.max(0, (now - start) / 1000) : 0;
   const interval = drink ? 20 : 8,
     phase = elapsed % interval;
@@ -723,10 +741,10 @@ function animateItem(f, item, start, now, local) {
     rot(drink ? -(33 + 17 * (1 - frac)) * tip : 8 * lift, 0, 0),
   );
   const contact = drink
-    ? V(0, 0.07, -0.07)
+    ? item.sku==="liqueur"?V(0,.105,0):V(0, 0.07, -0.07)
     : V(0, 0.012, item.sku === "bread" ? -0.061 : -0.044);
   const grip = drink
-    ? V(0.091, 0, 0)
+    ? item.sku==="liqueur"?V(.048,-.012,0):V(0.091, 0, 0)
     : V(0.036 * frac, -(item.sku === "cheese" ? 0.052 : 0.068), 0.014);
   const offset = rotate(grip, orientation);
   const target = mouth.subtract(rotate(contact, orientation)).add(offset);

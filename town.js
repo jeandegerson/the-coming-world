@@ -792,7 +792,7 @@ function Monastery() {
   AddMonk("Cloister monk", habit, route, 3.2);
   AddMonk("Gardener monk", habit, route, 25.7);
   AddMonk(
-    "Cellarer monk",
+    "Cook monk",
     habit,
     [
       [-21, 82.4],
@@ -3414,6 +3414,15 @@ function WestWing() {
   Piece("Chain", -25, 1.64, 80.64, 0.055, 0.87, 0.055, iron);
   Table(-25, 84.42, 3.5, 0.91, 0.84);
   Cask(-27.45, 84.33);
+  for(const x of [-24.78,-24.43,-24.08]){
+    Oval("Serving bowl",null,V(x,.932,84.19),V(.29,.13,.29),leather);
+    Oval("Stew",null,V(x,.98,84.19),V(.24,.04,.24),grain);
+  }
+  for(const x of [-23.77,-23.54]){
+    Oval("Herbal cordial",null,V(x,1.03,84.48),V(.18,.29,.18),sage);
+    Piece("Bottle neck",x,1.19,84.48,.079,.14,.079,sage);
+    Piece("Wax seal",x,1.27,84.48,.089,.052,.089,madder);
+  }
   for (let i = 0; i < 6; i++)
     Oval(
       "Root vegetables",
