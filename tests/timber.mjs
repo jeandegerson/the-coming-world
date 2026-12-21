@@ -124,9 +124,11 @@ for(const side of [0,1,-1,2]){
 console.log("Retreat, reverse gait and four directional charge poses passed");
 let challenged=false;
 world.state.mount=null;
-activity.practice=()=>challenged=true;
+activity.practice=practice=>challenged=practice?"lesson":"duel";
 world.state.bag.push({sku:"sword",id:"ward-test"});world.state.hand="ward-test";
 choose({practice:true});
 elements.actions.children[0].children.find(b=>b.textContent==="Duel").onclick();
-assert(challenged);
+assert.equal(challenged,"duel");
+elements.actions.children[0].children.find(b=>b.textContent==="Practise").onclick();
+assert.equal(challenged,"lesson");
 console.log("Duel control with sword equipped passed");

@@ -841,16 +841,16 @@ function addLog(id,from){
   return true;
 }
 let swordInput=null,readyAt=0;
-activity.practice=()=>{
+activity.practice=(practice=false)=>{
   const t=activity.tutor,q=t.f.root.position,now=world.now();
   if(t.b||now<t.until||!inWard(pos)||B.Vector3.Distance(pos,q)>4.1||
      obstructed(pos.add(V(0,1,0)),q.add(V(0,1,0)),{}))return;
   if(!armed()||mounted)return note("Draw a sword and approach on foot");
   if(f.blade||now<readyAt)return;
-  t.b=bout(now);
+  t.b=bout(now,Math.random,practice,world.state.id);
   t.b.weapon=held().id;
   choose(null);
-  note("First to "+t.b.goal+" · Leave the courtyard to end practice");
+  note(practice?"Practise · First to "+t.b.goal+" · Keep your sword":"Duel · First to "+t.b.goal+" · Defeat costs your sword");
 };
 function clearWard(p){
   return !(grid.get(key(p.x,p.z))||[]).some(b=>b.p.y+b.h.y>15.24&&b.p.y-b.h.y<16.68&&hits(p,b,.28))

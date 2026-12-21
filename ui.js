@@ -51,10 +51,10 @@ let timer,
   lastChat = 0,
   lastBar,
   lastBag;
-export function note(s) {
+export function note(s, duration=2800) {
   $("note").textContent = s;
   clearTimeout(timer);
-  timer = setTimeout(() => ($("note").textContent = ""), 2800);
+  timer = setTimeout(() => ($("note").textContent = ""), duration);
 }
 export function held() {
   let s = world.state;
@@ -236,7 +236,10 @@ export function draw() {
     if(i?.sku==="log")button(bar,"Store log",()=>act("store",id));
     else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
   }
-  else if(a?.practice)button(bar,"Duel",activity.practice);
+  else if(a?.practice){
+    button(bar,"Practise",()=>activity.practice(true));
+    button(bar,"Duel",()=>activity.practice(false));
+  }
   else if(a?.horse){
     button(bar,"Mount",()=>enter("mount",a.horse));
     button(bar,"Lead horse",()=>enter("lead",a.horse));

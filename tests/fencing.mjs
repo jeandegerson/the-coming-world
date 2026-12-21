@@ -93,7 +93,7 @@ assert.equal(bladeContact(me,{...foe,yaw:0},guard,500),"hit");
 assert.equal(bladeContact(me,foe,{...guard,mode:"lower",at:950,since:0},1050),"block");
 assert.equal(bladeContact(me,foe,{...guard,mode:"lower",at:900,since:0},1050),"hit");
 assert.equal(bladeContact(me,foe,{...guard,auto:false,changed:700},1050),"parry");
-const lesson=bout(0,()=>.5);
+const lesson=bout(0,()=>.5,true);
 for(let i=1;i<=3;i++){
  lesson.move={mode:"cut",at:i*2000,power:.5,side:1};
  contact(lesson,i*2000+350,me,foe,null,()=>{});
@@ -186,7 +186,7 @@ const lure=bout(0,()=>.15);
 lure.history=[1,1,1];
 think(lure,2000,1.55,null);
 assert(lure.bait&&lure.move.side!==-1);
-think(lure,2010,1.55,wind);think(lure,2160,1.55,wind);
+think(lure,2010,1.55,wind);think(lure,2190,1.55,wind);
 assert.equal(lure.move.side,-1);
 const scene=actor.root.getScene(),before=scene.meshes.length;
 clash(actor,m.f,timed(100));clash(actor,m.f,timed(100));
