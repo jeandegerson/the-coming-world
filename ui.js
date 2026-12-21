@@ -409,7 +409,7 @@ export function speech(id, text, distance=0) {
     el = document.createElement("div");
   line.textContent = (id===world.state.id?"You · ":"")+text;
   $("lines").append(line);
-  if ($("lines").children.length > 3) $("lines").firstChild.remove();
+  if ($("lines").children.length > 20) $("lines").firstChild.remove();
   $("lines").scrollTop=$("lines").scrollHeight;
   el.className = "bubble";
   el.textContent = text;
@@ -421,7 +421,7 @@ export function speech(id, text, distance=0) {
     el.remove();
     if (bubbles.get(id) === el) bubbles.delete(id);
   }, 5800);
-  setTimeout(() => line.remove(), 12000);
+  setTimeout(() => line.className = "expired", 12000);
 }
 // Safari can omit a synthetic click when a second finger controls the
 // camera. Handle completed taps once, leaving scrolling and keyboard

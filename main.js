@@ -104,26 +104,31 @@ installed.addEventListener("change", syncMode);
 syncMode();
 // Keyboard animation should not reallocate the WebGL drawing buffer.
 function fitChat() {
-  const vv=window.visualViewport;
-  const chat=$("chat");
-  if(vv && innerWidth>innerHeight){
-    const top=Math.max(vv.offsetTop+4,vv.offsetTop+vv.height-54);
-    chat.style.maxHeight="44px";
-    chat.style.top="min("+top+"px, calc(100dvh - var(--low) - 44px))";
-    chat.style.bottom="auto";
-  }else{
-    chat.style.top=chat.style.bottom="";
+  const vv=window.visualViewport, root=document.documentElement;
+  const focused=document.activeElement===$("message");
+  const w=canvas.clientWidth, h=canvas.clientHeight;
+  const compact=!!(focused && vv && w && h && h-vv.height>75);
+  root.classList.toggle("typing",compact);
+  if(compact){
+    // Safari pans the layout viewport as well as covering its bottom.
+    const side=w>h && vv.width>=500;
+    const width=side ? Math.round(vv.width*.48) : vv.width;
+    const height=side ? vv.height : Math.min(172,Math.max(96,vv.height*.35));
+    const availableW=vv.width-(side ? width : 0);
+    const availableH=vv.height-(side ? 0 : height);
+    const scale=Math.min(availableW/w,availableH/h);
+    const x=vv.offsetLeft+vv.width-(availableW+w*scale)/2;
+    const y=vv.offsetTop+(availableH-h*scale)/2;
+    root.style.setProperty("--scene-fit",`translate(${x}px,${y}px) scale(${scale})`);
+    root.style.setProperty("--compose-left",vv.offsetLeft+"px");
+    root.style.setProperty("--compose-top",vv.offsetTop+vv.height-height+"px");
+    root.style.setProperty("--compose-width",width+"px");
+    root.style.setProperty("--compose-height",height+"px");
   }
-  $("hud").style.setProperty(
-    "--keyboard",
-    Math.max(
-      0,
-      $("hud").clientHeight -
-        (window.visualViewport?.height ?? innerHeight) -
-        (window.visualViewport?.offsetTop ?? 0),
-    ) + "px",
-  );
+  if(focused) $("lines").scrollTop=$("lines").scrollHeight;
 }
+$("message").addEventListener("focus",fitChat);
+$("message").addEventListener("blur",()=>requestAnimationFrame(fitChat));
 window.addEventListener("resize", fitChat);
 window.addEventListener("orientationchange",()=>setTimeout(fitChat,350));
 window.addEventListener("pageshow",fitChat);

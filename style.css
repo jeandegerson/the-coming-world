@@ -383,3 +383,24 @@ body:has(#screenMode:not([hidden])) #status {
 #hud:has(input:focus) #jump,#hud:has(#items:not([hidden])) #jump {display:none}
 #hud #chat {max-width:calc(100% - var(--right) - var(--left) - 78px)}
 body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;transform:translateX(50%);pointer-events:none}
+
+/* Keep a short local transcript available while composing. */
+#chat:not(:has(#message:focus)) #lines > :is(.expired,:nth-last-child(n+4)) {display:none}
+#chat:has(#message:focus) #lines {pointer-events:auto;touch-action:pan-y;overscroll-behavior:contain}
+.typing #view {transform-origin:0 0;transform:var(--scene-fit)}
+.typing #hud > :not(#chat), .typing :is(#screenMode,#release,#update) {display:none!important}
+.typing #hud #chat {
+  position:fixed;top:var(--compose-top);left:var(--compose-left);bottom:auto;
+  width:var(--compose-width);max-width:none;height:var(--compose-height);
+  padding:3px var(--right) 3px var(--left);
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) 44px;
+  background:#211d1b;
+}
+.typing #chat #lines {
+  position:static;grid-column:1/-1;width:auto;min-height:0;max-height:none;
+  font-size:14px;line-height:17px;
+}
+.typing #chat #message {width:100%;font-size:16px}
+@media (orientation:landscape) {
+  .typing #hud #chat {padding-right:4px}
+}
