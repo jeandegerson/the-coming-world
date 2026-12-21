@@ -195,6 +195,12 @@ const localDetails=[[7,30,12,"pulley"],[6.5,14,6,"crock"],[14,31,6,"crock"],
  [14,15,8,"hay"],[51,21,18,"mallet"],[-25,81,8,"crock"],[-39,46,13,"pulley"],
  [-73,29,23,"hay"],[-33,-40,18,"hay"],[-132,32,11,"wood"],[143,378,16,"hay"]];
 const cues={
+  flick:[[1580,.075,.12,0,.86,510],[2550,.044,.07,.028,1.7,860]],
+  cleave:[[695,.12,.21,0,1.07,115],[2240,.057,.16,.022,.82,360],[295,.08,.17,.035,1.6,73]],
+  slideSteel:[[2830,.078,.165,.06,15,1340],[4650,.052,.102,.095,28,3120]],
+  bootSkid:[[450,.084,.15,0,.87,155],[1860,.037,.13,.018,1,460]],
+  yardReturn:[[1140,.051,.39,.069,12,710],[2190,.033,.42,.113,18,1540]],
+  bladePress:[[1140,.21,.37,0,42],[2520,.23,.27,.006,39],[3480,.105,.22,.12,18,1480],[1900,.08,.11,.28,21,2890]],
   parryRing:[[3830,.16,.055,0,1.4,1650],[1960,.28,.53,.002,65],[3340,.20,.84,.006,94],[4460,.125,.61,.012,110],[2450,.11,.37,.036,62]],
   bladeClash:[[4200,.16,.056,0,1.2,2000],[1720,.31,.57,.002,53],[2830,.22,.73,.004,78],[4920,.15,.42,.008,95],[980,.14,.19,.009,20]],
   bodyHit:[[186,.29,.19,0,3,69],[610,.18,.12,.007,1.8,220],[1560,.095,.074,0,.8,440],[93,.22,.21,.018,4,53]],
@@ -262,10 +268,13 @@ function voiceBuffer(ctx,kind){
   return b;
 }
 export const audio = {
-  swordImpact(result,power,scene=Module.villageAudio){
+  swordImpact(result,power,scene=Module.villageAudio,yard=false){
     if(!scene||scene.context.state!=="running")return;
     const hit=result==="hit";
-    this.cue(hit?"bodyHit":result==="perfect"?"parryRing":"bladeClash",.72+.28*power,scene);
+    const level=(.72+.28*power)*(.94+.09*Math.random());
+    this.cue(hit?"bodyHit":result==="lock"?"bladePress":result==="perfect"?"parryRing":"bladeClash",level,scene);
+    if(!hit&&result!=="lock"&&(result==="partial"||power>.54))this.cue("slideSteel",level*.72,scene);
+    if(yard)this.cue("yardReturn",level*(hit?.33:.8),scene);
   },
   animal(kind,distance,pan=0,deliberate=false,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running"||!Object.hasOwn(calls,kind))return;

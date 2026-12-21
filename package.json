@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/release.mjs && node tests/performance.mjs && node tests/chart.mjs && node tests/view.mjs && node tests/touch.mjs && node tests/timber.mjs && node tests/focus.mjs && node tests/fencing.mjs && node tests/world.mjs && node tests/alpine.mjs && node tests/longwood.mjs && node tests/life.mjs && node tests/sightlines.mjs && node tests/animals.mjs && node tests/economy.mjs && node tests/reliability.mjs && node tests/playlist.mjs 2 && node tests/playlist.mjs 3",
+    "test": "node tests/release.mjs && node tests/performance.mjs && node tests/chart.mjs && node tests/view.mjs && node tests/touch.mjs && node tests/timber.mjs && node tests/focus.mjs && node tests/fencing.mjs && node tests/impacts.mjs && node tests/world.mjs && node tests/alpine.mjs && node tests/longwood.mjs && node tests/life.mjs && node tests/sightlines.mjs && node tests/animals.mjs && node tests/economy.mjs && node tests/reliability.mjs && node tests/playlist.mjs 2 && node tests/playlist.mjs 3",
     "test:mobile": "node tests/mobile.cjs"
   },
   "devDependencies": {

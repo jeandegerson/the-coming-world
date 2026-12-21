@@ -6,7 +6,7 @@ globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -189,3 +189,19 @@ for(const hit of [false,true]){
  release();ctx.updateJump(clock+=1100);
 }
 console.log("Stagger permits strafing, retreat and jumping while both sword actions stay locked passed");
+const {sweep}=await import("../actors.js");
+let clashes=0;
+Object.assign(ctx,{sweep,clash:()=>clashes++,inWard:()=>true,obstructed:()=>false});
+ctx.audio.swordImpact=()=>{};
+ctx.world.online=true;ctx.pos=V();ctx.facing=0;
+ctx.f.blade={mode:"cut",side:0,power:1,at:clock};
+const opponent={x:0,z:1.5,yaw:Math.PI,item:{sku:"sword"},blade:{mode:"cut",side:1,power:.91,at:clock+20}};
+const peer={samples:[opponent],f:{root:{position:V(0,0,1.5)}},last:performance.now()};
+ctx.world.peers.set("foe",peer);
+runInNewContext("readyAt=world.now()+1350",ctx);
+for(let i=0;i<30;i++)ctx.swordFrame(clock+=17);
+assert.equal(clashes,1);
+assert.equal(ctx.f.bind.result,"lock");
+assert.equal(peer.f.bind.at,opponent.blade.at);
+assert(ctx.f.engaged);
+console.log("Paired multiplayer swings bind once without damage passed");

@@ -154,7 +154,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  support:f?.support||0,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
+  support:f?.support||0,engaged:!!f?.engaged,wear:f?.wear||0,fallSide:f?.fallSide,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -207,11 +207,11 @@ function voices(sale=false){
 }
 activity.sale=()=>voices(true);
 activity.shore=()=>land(p=>free(p));
-let duelUpdate=0;
+let duelUpdate=0,duelWear=0;
 function inventory(s) {
   const d=s.duel;
   if(d&&d.at>duelUpdate){
-    duelUpdate=d.at;
+    duelUpdate=d.at;duelWear=d.done?0:d.theirs/d.goal;
     note(d.done?(d.mine>=d.goal?"Duel won · Opponent disarmed":"Duel lost · Sword dropped"):
       "Duel · You "+d.mine+" – "+d.theirs+" opponent · First to "+d.goal);
     if(d.done&&d.theirs>=d.goal){
@@ -986,6 +986,9 @@ function separate(now,partial=false,contact,defending=false){
   if(!mounted&&!seat&&!stair&&!activity.down)f.rebound={at:now,x:-Math.sin(facing),z:-Math.cos(facing),partial,distance:defending?.065+.215*(contact?.force||0):.11};
 }
 function swordFrame(now){
+  const lesson=activity.tutor?.b;
+  f.engaged=!!lesson;
+  f.wear=lesson?lesson.theirs/lesson.goal:now-duelUpdate<45000?duelWear:0;
   if(!armed()){
     f.overreach=feint=null;riposteUntil=0;
     clearPending();
@@ -1013,6 +1016,7 @@ function swordFrame(now){
     const other=peer.samples.at(-1),root=peer.f?.root;
     if(!root||other?.item?.sku!=="sword"||other.seat||other.aboard||other.sleeping||
        Math.abs(root.position.y-pos.y)>.85||performance.now()-peer.last>2200)continue;
+    if(B.Vector3.DistanceSquared(pos,root.position)<20.25)f.engaged=true;
     const incoming=other.blade;
     for(const incomingHit of [true,false]){
       const cut=incomingHit?incoming:m,flag=incomingHit?"receivedCut":"sentCut";
@@ -1020,7 +1024,14 @@ function swordFrame(now){
       if(!contact||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
       const {result,force}=contact;
       (incomingHit?peer.f:f).bind=contact;
-      audio.swordImpact(contact.perfect?"perfect":result,force);
+      audio.swordImpact(contact.perfect?"perfect":result,force,undefined,inWard(pos));
+      if(result==="lock"){
+        peer.receivedCut=incoming.at;peer.sentCut=m.at;
+        f.bind={...contact,at:m.at};peer.f.bind={...contact,at:incoming.at};
+        clash(f,peer.f,contact);
+        break;
+      }
+      if(incomingHit&&(result==="hit"||result==="partial"))f.fallSide=cut.side;
       if(result!=="hit")clash(f,peer.f,contact);
       if((result==="hit"||result==="partial")&&incomingHit&&world.online){
         const target=[cut.at,other.id,held().id,pose().loft?1:0,result==="partial"?"partial":"full"].join(":");
@@ -1240,6 +1251,8 @@ function walk(dt) {
     }
     if (len <= 0.09) keys.moving = false;
     const forward=((pos.x-before.x)*Math.sin(facing)+(pos.z-before.z)*Math.cos(facing))/dt;
+    const lateral=((pos.x-before.x)*Math.cos(facing)-(pos.z-before.z)*Math.sin(facing))/dt;
+    f.lateral=(f.lateral||0)+(Math.max(-1,Math.min(1,lateral/2.25))-(f.lateral||0))*(1-Math.exp(-dt*15));
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
     let delta = B.Vector3.Distance(pos, before);
     if(!f.jumpState?.air)dist += delta;
@@ -1320,6 +1333,11 @@ function view(dt) {
   camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
   camera.position=pivot.add(back.scale(boom));
   camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
+  const impact=f.bind?.time>=(f.checkBlade?.time??0)?f.bind:f.checkBlade;
+  if(impact&&impact.result!=="hit"&&impact.force>.62){
+    const t=(world.now()-impact.time)/156;
+    if(t>=0&&t<1)camera.rotation.x+=.007*impact.force*Math.sin(t*14)*(1-t)**2;
+  }
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
   const flow=Math.max(x>85&&z>163&&z<766?(.23+.41*ease((z-443)/54))*ease((14-Math.abs(x-channel(z)))/12)*ease((z-163)/9)*ease((766-z)/17):0,x< -180&&x> -1259?.62*ease((13-Math.abs(z-brook(-x)))/10):0,1-Math.max(0,Math.abs(x-T.RiverCenter(z))-T.riverWidth(z)+1)/7);

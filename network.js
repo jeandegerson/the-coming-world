@@ -85,6 +85,9 @@ export async function connect(current, callbacks) {
       if (!Object.hasOwn(finds,p.item?.sku) && !["meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.downAt=Number.isFinite(p.downAt)&&p.downAt<=p.t+100&&p.downAt>p.t-5400?p.downAt:0;
+      p.engaged=p.engaged===true&&p.item?.sku==="sword";
+      p.wear=Number.isFinite(p.wear)?Math.min(1,Math.max(0,p.wear)):0;
+      p.fallSide=[-1,0,1,2].includes(p.fallSide)?p.fallSide:2;
       p.support=Number.isFinite(p.support)?Math.min(.74,Math.max(0,p.support)):0;
       const j=p.jump;
       if(!Number.isFinite(j?.start)||j.start>p.t+100||p.mount||p.aboard||p.seat||p.sleeping||
@@ -287,7 +290,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >

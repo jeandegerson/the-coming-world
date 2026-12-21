@@ -148,7 +148,13 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
     if(!hit)continue;
     const {result,force}=hit;
     b[incoming?"teacherBind":"studentBind"]=hit;
-    audio.swordImpact(hit.perfect?"perfect":result,force);
+    audio.swordImpact(hit.perfect?"perfect":result,force,undefined,true);
+    if(result==="lock"){
+      b.received=blade.at;b.sent=b.move.at;
+      b.studentBind={...hit,at:blade.at};b.teacherBind={...hit,at:b.move.at};
+      b.separate=now+490;
+      return false;
+    }
     if(hit.perfect&&!incoming)b.perfectUntil=now+460;
     if(incoming)b.skill=clamp(b.skill+({hit:-.21,partial:-.09,block:.13,parry:.24})[result],-1,1);
     else if(result==="hit")b.skill=clamp(b.skill+.07,-1,1);
@@ -200,6 +206,9 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
       if(open&&contact(b,now,me,foe,blade,stagger,separate)){
         if(Math.max(b.mine,b.theirs)>=b.goal){
           master.b=null;master.until=now+fallDuration+1040;
+          master.saluteAt=b.mine<b.goal&&b.mine>=b.goal-3?now+3440:0;
+          f.fallSide=blade?.side;
+          if(student)student.fallSide=b.move?.side;
           if(b.mine>=b.goal){
             f.downAt=now;
             master.fallen=prop(sword,null,q.add(V(.36,1,.04)),1);
@@ -211,7 +220,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
       }
       if(b.studentBind&&b.studentBind!==b.lastCheck){
         b.lastCheck=b.studentBind;
-        if(b.studentBind.result!=="hit"){
+        if(b.studentBind.result!=="hit"&&b.studentBind.result!=="lock"){
           f.checkBlade=b.studentBind;
           clash(f,student,b.studentBind);
         }
@@ -268,7 +277,16 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     if(now>master.until-400){master.fallen.dispose();master.fallen=null;master.landed=false}
   }
   // Salute the challenger. Practise cuts alone between visitors.
+  f.engaged=!!master.b;f.wear=master.b?master.b.mine/master.b.goal:0;
+  f.audible=!!master.b&&d<8;
+  f.advance=master.b?.advance||0;
+  f.lateral=dt>0?clamp(((q.x-prev.x)*Math.cos(look)-(q.z-prev.z)*Math.sin(look))/(dt*2.25),-1,1):0;
   f.blade=master.b?.move||null;
+  if(!master.b&&master.saluteAt&&now>=master.saluteAt&&now<master.saluteAt+1490){
+    const at=master.saluteAt;
+    f.blade=now<at+1040?{mode:"guard",at,side:0}:{mode:"lower",at:at+1040,power:.77,side:0};
+    f.body.rotation.x+=.21*Math.sin(Math.PI*(now-at)/1490);
+  }
   if(master.b&&!f.blade&&now<master.b.salute){
     f.blade={mode:"guard",side:0,at:master.b.salute-760};
   }else if(!master.b&&now>master.until&&d>5&&Math.hypot(vx,vz)<.1){

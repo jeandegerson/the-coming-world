@@ -14,3 +14,12 @@ filters.length=0;context.currentTime++;
 audio.swordImpact("hit",1,scene);assert(Math.max(...filters)<1900);
 assert.equal(voices.length,0);
 console.log("Blade ring and body thud without voice passed");
+for(const name of ["flick","cleave","bootSkid","slideSteel","yardReturn","bladePress"]){
+ filters.length=0;context.currentTime++;
+ audio.cue(name,.5,scene);
+ assert(filters.length>=2&&filters.every(Number.isFinite));
+}
+context.currentTime++;
+audio.swordImpact("lock",1,scene,true);
+assert.equal(scene.lastCue.get("yardReturn"),context.currentTime);
+assert.equal(scene.lastCue.get("bladePress"),context.currentTime);

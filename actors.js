@@ -82,7 +82,12 @@ export function sweep(cut,attacker,defender,guard,now,tracker,key){
       +elevation(attacker,time)-elevation(defender,time);
     const gap=Math.hypot(x-e.x-along*ux,z-e.z-along*uz,Math.max(0,y-1.57,.53-y));
     if(gap>.245)continue;
-    const result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
+    let result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
+    // A matched pair meets before either edge can score a hit.
+    if(result==="hit"&&guard?.mode==="cut"&&cut.power>=.72&&guard.power>=.72&&
+       Math.abs(cut.power-guard.power)<.18&&Math.abs(mid-guard.at-strikeDelay(guard))<=65&&
+       Math.abs(elevation(attacker,time)-elevation(defender,time))<.32&&
+       bladeContact(defender,attacker,null,time))result="lock";
     if(!result)continue;
     tracker[key]=cut.at;
     const age=time-(guard?.changed??guard?.at);
@@ -132,9 +137,19 @@ export function recover(f,now){
   if(t>=fallDuration){f.downAt=0;return}
   const i=fallKeys.findIndex(row=>row[0]>t),a=fallKeys[i-1],b=fallKeys[i];
   const u=smooth((t-a[0])/(b[0]-a[0]));
-  const [,pitch,height,z,l,r,arm,spread,nod]=a.map((v,j)=>v+u*(b[j]-v));
-  f.body.position.set(0,height,z);
-  f.body.rotation.set(pitch,0,0);
+  let [,pitch,height,z,l,r,arm,spread,nod]=a.map((v,j)=>v+u*(b[j]-v));
+  const stumble=smooth(t/320)*(1-smooth((t-340)/360));
+  const flank=Math.abs(f.fallSide)===1?f.fallSide:0;
+  if(flank){
+    l+=flank*.095*stumble;r-=flank*.095*stumble;
+    spread+=.18*stumble;
+  }else if(f.fallSide===0){
+    // Drop onto the flexed rear leg before rolling back.
+    pitch+=.49*stumble;height-=.118*stumble;
+    l-=.34*stumble;r-=.21*stumble;arm+=.37*stumble;
+  }
+  f.body.position.set(.13*flank*stumble,height,z);
+  f.body.rotation.set(pitch,.43*flank*stumble,-.23*flank*stumble);
   f.head.rotation.x=nod;
   f.cape.rotation.set(0,0,0);
   f.release=0;f.stroking=true;
@@ -202,7 +217,11 @@ export function actors(dt, now,viewer) {
       if(beat>=0 && f.lastStroke!==beat)audio.cue("axeBite",.62*(1-Vec.Distance(f.root.getScene().activeCamera?.position??v,v)/21));
       f.lastStroke=beat;
     }
-    f.downAt=p.downAt;
+    f.downAt=p.downAt;f.fallSide=p.fallSide;
+    f.engaged=p.engaged;f.wear=p.wear;
+    f.advance=dt>0?Math.max(-1,Math.min(1,((r.position.x-prev.x)*Math.sin(p.yaw)+(r.position.z-prev.z)*Math.cos(p.yaw))/(dt*2.25))):0;
+    f.lateral=dt>0?Math.max(-1,Math.min(1,((r.position.x-prev.x)*Math.cos(p.yaw)-(r.position.z-prev.z)*Math.sin(p.yaw))/(dt*2.25))):0;
+    f.audible=viewer&&Vec.DistanceSquared(viewer,r.position)<64;
     if(!p.mount){
       hold(f, p.item, p.started, now, false);
       if(!p.downAt&&!bed&&!p.aboard&&!p.seat&&(p.jump||p.support)){
@@ -392,7 +411,7 @@ function animateItem(f, item, start, now, local) {
     f.servingStart = start;
   }
   if (changed) {
-    f.swordPose=null;
+    f.swordPose=null;f.stance=0;
     f.unfold=0;
     f.prop?.dispose();
     f.held = item?.id;
@@ -442,6 +461,14 @@ function animateItem(f, item, start, now, local) {
     const power=m?.power||0,cut=m?.mode==="cut";
     // Extend the preparation before contact, then accelerate through the cut.
     const delay=cut?strikeDelay(m):0;
+    if(cut&&f.sounded!==m.at&&t>=delay-173&&t<delay+30&&(local||f.audible)){
+      f.sounded=m.at;
+      audio.cue(power<.45?"flick":"cleave",(local?.75:.51)*(.68+.32*power));
+    }
+    const stance=f.stance=(f.stance||0)+((f.engaged&&!f.inSaddle?1:0)-(f.stance||0))*(1-Math.exp(-dt*6));
+    const tired=smooth(((f.wear||0)-.25)/.75)*stance;
+    const breath=Math.sin(now*.0035+f.breath)+tired*.56*Math.sin(now*.007+f.breath);
+    const rest=stance*(m?0:1);
     const swingTime=cut?Math.max(0,t-delay+195):0;
     const wind=m?.mode==="wind"?smooth(t/300):cut?
       (1-smooth((swingTime-55)/190))*smooth((power*1350+2*t)/300):0;
@@ -463,7 +490,7 @@ function animateItem(f, item, start, now, local) {
     const prev=f.swordPose;
     const k=prev?1-Math.exp(-dt*(cut?32:18)):1;
     const blend=(old,value)=>old==null?value:old+(value-old)*k;
-    const weight=blend(prev?.weight,active);
+    const weight=blend(prev?.weight,Math.max(active,.7*stance));
     const lean=blend(prev?.lean,.19*slash-.12*recoil-.39*shock+.26*buckle+.06*guard-.16*load);
     const knees=blend(prev?.knees, .46*active+.32*slash+.29*load+.72*buckle);
     const planted=1-smooth(f.stride/.42);
@@ -473,6 +500,14 @@ function animateItem(f, item, start, now, local) {
       f.body.position=Vec.Lerp(hips,f.body.position,planted);
       [f.leftLeg,f.rightLeg,f.leftKnee,f.rightKnee].forEach((j,i)=>j.rotation.x=angles[i]+(j.rotation.x-angles[i])*planted);
     }
+    if(stance>.002&&!f.inSaddle){
+      const reach=slash*Math.max(0,m?.drive||0);
+      fencingStep(f,stance,tired,breath,reach,active);
+      if((local||f.audible)&&f.advance<-.56&&!f.retreating&&now>(f.scrapeAt||0)){
+        audio.cue("bootSkid",local?.61:.38);f.scrapeAt=now+850;
+      }
+      f.retreating=f.advance<-.33;
+    }
     if(struck){
       f.body.rotation.y+=twist*.39*shock;
       f.body.rotation.z+=twist*.15*shock;
@@ -481,6 +516,9 @@ function animateItem(f, item, start, now, local) {
     }
     const hand=f.inSaddle?V(.43+.05*wind-.08*guard,.26+.49*wind-.09*slash+.27*guard,.14+.27*slash+.18*guard):V(.31+.05*wind-.41*slash-.10*guard,.16+.56*wind+.15*slash+.36*guard+.1*recoil,
       .24-.12*wind+.20*slash+.17*guard-.13*recoil);
+    hand.y+=rest*(.142+.014*breath-.093*tired);
+    hand.z+=rest*.12;
+    hand.x-=rest*.065;
     const side=m?.side??0;
     const lateral=Math.abs(side)===1;
     const low=side===2;
@@ -527,33 +565,37 @@ function animateItem(f, item, start, now, local) {
     const span=sweepSpan(power);
     // Compensate for the smoothing of the wrist as the blade crosses centre.
     const raw=(t-delay+16)/span;
-    const bounce=bound?(.83+.43*f.bind.force)*smooth((now-f.bind.time)/150):0;
-    const phaseCut=bound?Math.max(-.86,f.bind.phase-.48*bounce):Math.min(1,raw);
+    const locked=bound&&f.bind.result==="lock";
+    const age=bound?now-f.bind.time:0;
+    const press=locked?smooth(age/65)*(1-smooth((age-165)/135)):0;
+    f.body.rotation.x+=press*.16;
+    const bounce=bound?(.83+.43*f.bind.force)*smooth((age-(locked?185:35))/130):0;
+    const phaseCut=bound?Math.max(-.86,(locked?0:f.bind.phase)-.48*bounce):Math.min(1,raw);
     const path=cut?edge(side,phaseCut,m.drive):null;
     const pathWeight=cut?smooth((raw+1.35)/.67)*(1-recovery):0;
     if(pathWeight){
       const inv=Q.Inverse(Q.FromEulerVector(f.body.rotation));
-      const local=rotate(V(path.x+(f.inSaddle?.16:0),path.y+.12*bounce,path.z),inv);
+      const local=rotate(V(path.x+(f.inSaddle?.16:0),path.y+.12*bounce+.07*press,path.z+.06*press),inv);
       Vec.LerpToRef(hand,local,pathWeight,hand);
     }
     const handBlend=prev?Math.min(k,dt*(cut?6.8:4.3)/Math.max(.001,Vec.Distance(prev.grip,hand))):1;
     const grip=prev?Vec.Lerp(prev.grip,hand,handBlend):hand;
     const fore=reachPalm(f,grip);
     f.prop.position=V(0,-.308,0);
-    const pitch=.65+((low?2.35:lateral?.36:-.55)-.65)*wind+
+    const pitch=.65+rest*(.13+.037*breath+.24*tired)+((low?2.35:lateral?.36:-.55)-.65)*wind+
       ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil+(low?.72:lateral?-.48:-.83)*load;
     const roll=.34*sign*finish-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
     let desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
     if(pathWeight){
-      const aim=Q.FromEulerVector(V(path.pitch-.23*bounce,0,path.roll));
+      const aim=Q.FromEulerVector(V(path.pitch-.23*bounce-.55*press,0,path.roll+.38*press));
       desired=Q.Slerp(desired,Q.Inverse(Q.FromEulerVector(f.body.rotation)).multiply(aim),pathWeight);
     }
     const arc=prev?2*Math.acos(clamp(Math.abs(Q.Dot(prev.angle,desired)))):0;
     const angle=prev?Q.Slerp(prev.angle,desired,Math.min(k,dt*(cut?21:13)/Math.max(.001,arc))):desired;
     const offHand=V(-.26-.12*slash,.26+.1*guard+.12*wind,.27-.17*slash+.13*load);
     const support=prev?Vec.Lerp(prev.support,offHand,k):offHand;
-    const nod=blend(prev?.nod,-.09*slash+.14*recoil-.39*shock+.24*buckle);
+    const nod=blend(prev?.nod,rest*(.105*tired+.017*breath)-.09*slash+.14*recoil-.39*shock+.24*buckle);
     f.swordPose={weight,lean,knees,grip,angle,support,nod,torque};
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(angle);
     f.lastArm=f.rightArm.rotationQuaternion;f.lastElbow=f.rightElbow.rotationQuaternion;
@@ -816,5 +858,35 @@ export function jumpPose(f,j,state){
   if(!f.blade){
     f.leftArm.rotation.x+=.54*bend-(lead===1?1.04:.36)*tuck;
     if(!f.held)f.rightArm.rotation.x+=.54*bend-(lead===-1?1.04:.36)*tuck;
+  }
+}
+
+// Solve each boot against the ground, blending back into the running gait.
+function fencingStep(f,stance,tired,breath,lunge,active){
+  const weight=stance*(1-smooth((f.sprint||0)*1.65));
+  if(weight<.001)return;
+  const pulse=Math.sin(f.breath+T.Time.time*2.1);
+  const shift=.022*pulse+.072*lunge;
+  const pitch=f.body.rotation.x+weight*(.075+.075*tired+.12*lunge);
+  const height=.801-.039*lunge-.025*tired+(.005+.006*tired)*breath-.016*active;
+  f.body.position.y+=(height-f.body.position.y)*weight;
+  f.body.position.z+=shift*weight;
+  f.body.position.x+=weight*(.022*pulse+.026*tired*Math.sin(T.Time.time*3));
+  f.body.rotation.x=pitch;
+  f.body.rotation.y-=.14*weight*(1-active);
+  const stride=f.stride,sideways=f.lateral||0;
+  for(let i=0;i<2;i++){
+    const sign=i?1:-1,leg=i?f.rightLeg:f.leftLeg,knee=i?f.rightKnee:f.leftKnee;
+    const phase=f.phase+i*Math.PI;
+    const lift=Math.max(0,-Math.cos(phase))*stride;
+    const forward=sign*(.137-.058*stride)+(i?.16*lunge:0)-.225*(1-.74*Math.abs(sideways))*stride*Math.sin(phase)-shift;
+    const drop=height-.06*Math.cos(pitch)-.072-.091*lift;
+    const half=Math.acos(clamp(Math.hypot(drop,forward)/.728));
+    const hip=-Math.atan2(forward,drop)-half;
+    leg.rotation.x+=(hip-pitch-leg.rotation.x)*weight;
+    leg.rotation.y+=(sign*.14+.16*lift+.22*sideways*lift-leg.rotation.y)*weight;
+    leg.rotation.z+=weight*(sign*.052-.24*sideways*stride*Math.sin(phase));
+    knee.rotation.x+=(2*half-knee.rotation.x)*weight;
+    f.boots[i].rotation.x+=(.21*lift-hip-2*half-f.boots[i].rotation.x)*weight;
   }
 }

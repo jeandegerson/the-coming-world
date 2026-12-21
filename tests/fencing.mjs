@@ -222,3 +222,46 @@ run(111600);
 assert.equal(recovering.move.mode,"stun");
 assert(BABYLON.Vector3.Distance(m.f.root.position,origin)>.01);
 console.log("Master keeps moving during stagger passed");
+const steel=bout(0);
+const heavy={...cut,power:.9,at:22000};
+steel.move={...heavy,at:22030,side:1};
+for(let t=22000;t<22700;t+=16)contact(steel,t,me,foe,heavy,assert.fail);
+assert.equal(steel.studentBind.result,"lock");
+assert.equal(steel.teacherBind.at,22030);
+assert.equal(steel.mine+steel.theirs,0);
+assert.equal(sweep(heavy,me,foe,{...heavy,at:22200},22500,{},"test").result,"hit");
+const ready=traveler("adced123");
+ready.engaged=true;ready.wear=0;
+function poseFor(wear,engaged){
+ ready.wear=wear;ready.engaged=engaged;
+ for(let i=0;i<80;i++){
+  T.Animate(ready,0);hold(ready,weapon,null,i*16,false);
+  assert(!ready.failedAction&&Number.isFinite(ready.body.position.y));
+ }
+ return ready.swordPose.grip.y;
+}
+const alert=poseFor(0,true);
+assert(poseFor(1,true)<alert-.05);
+assert(poseFor(0,false)<alert-.08);
+for(const side of [-1,0,1,2]){
+ ready.fallSide=side;ready.downAt=100;
+ for(let t=0;t<fallDuration;t+=16){
+  recover(ready,100+t);
+  for(const joint of [ready.head,...ready.boots,ready.leftKnee,ready.rightKnee]){
+   const y=joint.computeWorldMatrix(true).getTranslation().y;
+   assert(y>.012&&y<1.85,JSON.stringify([side,t,joint.name,y]));
+  }
+ }
+}
+console.log("Matched heavy lock, relaxed and fatigued guard, directional falls passed");
+const closeBout=start(120000);
+m.f.root.position.set(40.5,15,136.8);m.f.root.rotation.y=Math.PI;
+closeBout.mine=closeBout.goal-1;closeBout.theirs=closeBout.goal-1;
+closeBout.move={mode:"cut",side:0,at:122000,power:.8};
+run(122380);
+assert(!m.b&&m.saluteAt);
+run(m.saluteAt+410);
+assert.equal(m.f.blade.mode,"guard");
+run(m.saluteAt+1200);
+assert.equal(m.f.blade.mode,"lower");
+console.log("Close duel ends with a salute from the winning master");
