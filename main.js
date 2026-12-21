@@ -1141,7 +1141,9 @@ function endJump(id,commit){
     const room=b.p.y-b.h.y-pos.y-1.73;
     if(room>=-.05&&hits(pos,b,.257))peak=Math.min(peak,room);
   }
-  f.jump=peak<.08?null:{...f.jump,release,peak};
+  const run=Math.min(f.sprint||0,Math.max(0,((f.groundSpeed||0)-2.25)/2.35));
+  const lead=run>0?(Math.cos(f.phase)>=0?1:-1):f.jump.lead;
+  f.jump=peak<.08?null:{...f.jump,release,peak,run,lead};
 }
 jumpButton.onpointerdown=e=>{
   if(e.button!==0)return;
@@ -1175,7 +1177,10 @@ function updateJump(now){
   if(jumpButton.hidden===enabled)jumpButton.hidden=!enabled;
   if(!enabled){endJump(jumpPointer,false);f.jump=null}
   const state=f.jump&&jumpPhase(f.jump,now);
-  if(state?.landed&&!f.landedJump)audio.VillageFootstep(pos.y>0?2:1);
+  if(state?.landed&&!f.landedJump){
+    if(f.jump.run>0)dist=0;
+    audio.VillageFootstep(pos.y>0?2:1);
+  }
   f.landedJump=!!state?.landed;
   if(state?.done)f.jump=null;
   f.jumpState=f.jump&&state;
@@ -1268,6 +1273,7 @@ function walk(dt) {
     }
     if (len <= 0.09) keys.moving = false;
     const forward=((pos.x-before.x)*Math.sin(facing)+(pos.z-before.z)*Math.cos(facing))/dt;
+    f.groundSpeed=Math.hypot(pos.x-before.x,pos.z-before.z)/dt;
     const lateral=((pos.x-before.x)*Math.cos(facing)-(pos.z-before.z)*Math.sin(facing))/dt;
     f.lateral=(f.lateral||0)+(Math.max(-1,Math.min(1,lateral/2.25))-(f.lateral||0))*(1-Math.exp(-dt*15));
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));

@@ -205,3 +205,17 @@ assert.equal(ctx.f.bind.result,"lock");
 assert.equal(peer.f.bind.at,opponent.blade.at);
 assert(ctx.f.engaged);
 console.log("Paired multiplayer swings bind once without damage passed");
+ctx.f.blade=null;ctx.f.sprint=1;ctx.f.stride=1;
+ctx.stick=V(0,0,1);ctx.stick.sprint=1;
+for(const phase of [0,Math.PI]){
+ ctx.f.phase=phase+Math.PI;
+ ctx.startJump(20);clock+=400;
+ ctx.walk(1/60);ctx.f.phase=phase;
+ ctx.endJump(20,true);
+ assert(ctx.f.jump.run>.99);
+ assert.equal(ctx.f.jump.lead,phase===0?1:-1);
+ ctx.updateJump(clock+=1500);
+}
+ctx.stick=V();ctx.walk(.016);ctx.startJump(21);clock+=75;ctx.endJump(21,true);
+assert.equal(ctx.f.jump.run,0);
+console.log("Jump samples movement and support leg at release passed");

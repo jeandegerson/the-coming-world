@@ -837,30 +837,79 @@ export function jumpPhase(j,now){
   const recovery=175+180*charge;
   const compress=t<push?depth*(load+(1-load)*smooth(t/(push*.42)))*(1-smooth((t/push-.42)/.58)):
     depth*smooth(land/72)*(1-smooth((land-72)/(recovery-72)));
-  return {height:4*peak*u*(1-u),bend:compress,charge,air:Math.sin(Math.PI*u),
+  return {height:4*peak*u*(1-u),bend:compress,charge,air:u===1?0:Math.sin(Math.PI*u),
+    flight:u,land,pushOff:clamp(t/push),
     landed:land>=0,done:land>=recovery};
 }
 export function jumpPose(f,j,state){
   const {air,bend,height,charge}=state;
+  const lead=j.lead===-1?-1:1;
+  // While charging, preserve the moving legs. Pick the support foot only
+  // on release, so a long hold never freezes the stride or swaps knees.
+  const pace=clamp(j.release==null?(f.sprint||0)*f.stride:j.run||0);
+  const running=smooth(pace*2);
   const tuck=air*(.64+.36*charge);
   const weight=Math.min(1,air*2+bend);
-  f.body.position.y+=height+(.86-f.body.position.y)*weight-.165*bend;
-  f.body.rotation.x+=.27*bend+.105*tuck;
-  const lead=j.lead===-1?-1:1;
+  const still=1-running;
+  const baseY=f.body.position.y,basePitch=f.body.rotation.x;
+  f.body.position.y+=height+still*((.86-baseY)*weight-.165*bend);
+  f.body.rotation.x+=still*(.27*bend+.105*tuck);
+  if(!f.blade){
+    f.leftArm.rotation.x+=still*(.54*bend-(lead===1?1.04:.36)*tuck);
+    if(!f.held)f.rightArm.rotation.x+=still*(.54*bend-(lead===-1?1.04:.36)*tuck);
+  }
+  const flight=state.flight||0,after=Math.max(0,state.land||0);
+  const push=state.pushOff||0;
+  const reach=smooth((flight-.42)/.58);
+  const settle=smooth(after/145);
+  const mix=running*smooth(push+flight*3)*(1-settle);
+  const drive=(.72+.28*pace)*(.82+.18*charge);
+  const lean=.14+.1*pace+.08*air+.11*bend;
+  const hips=.807+.036*air-.095*bend;
+  if(running){
+    f.body.position.y+=running*((hips-baseY)*mix-.045*bend*(1-mix));
+    f.body.rotation.x+=running*(lean-basePitch)*(mix+.38*bend*(1-mix));
+    f.body.rotation.y+=lead*.16*air*mix;
+    f.cape.rotation.x+=.24*air*mix;
+    if(running>.5&&state.landed&&f.landedStride!==j.release){
+      // The leading boot has just touched down ahead of the hips.
+      f.phase=(lead===-1?0:Math.PI)-.63+after*.001*(9.5+3.6*pace);
+      f.landedStride=j.release;
+    }
+  }
   for(const side of [-1,1]){
     const front=side===lead;
     const leg=side<0?f.leftLeg:f.rightLeg,knee=side<0?f.leftKnee:f.rightKnee;
-    leg.rotation.x=leg.rotation.x*(1-weight)-.94*bend-(front?1.24:.28)*tuck;
-    knee.rotation.x=knee.rotation.x*(1-weight)+1.32*bend+(front?1.16:1.41)*tuck;
     const boot=f.boots[side<0?0:1];
-    boot.rotation.x=boot.rotation.x*(1-weight)-.66*bend+(front?.13:-.39)*tuck;
-  }
-  if(!f.blade){
-    f.leftArm.rotation.x+=.54*bend-(lead===1?1.04:.36)*tuck;
-    if(!f.held)f.rightArm.rotation.x+=.54*bend-(lead===-1?1.04:.36)*tuck;
+    leg.rotation.x+=still*(-leg.rotation.x*weight-.94*bend-(front?1.24:.28)*tuck);
+    knee.rotation.x+=still*(-knee.rotation.x*weight+1.32*bend+(front?1.16:1.41)*tuck);
+    boot.rotation.x+=still*(-boot.rotation.x*weight-.66*bend+(front?.13:-.39)*tuck);
+    if(!running)continue;
+    // The free knee drives through as the pushing leg lengthens behind.
+    // Reach down before contact, then sweep the planted foot under the hip.
+    const forward=front?.16+.16*air*drive+.04*reach-Math.min(.48,after*.001*(2.25+2.35*pace)):
+      -.22-.24*air*drive+.10*reach;
+    const lift=front?(.17*(1-reach)+.205*air)*drive:(.30*air+.19*reach)*drive;
+    const drop=hips-.06*Math.cos(lean)-.072-lift;
+    const half=Math.acos(clamp(Math.hypot(drop,forward)/.728));
+    const hip=-Math.atan2(forward,drop)-half;
+    leg.rotation.x+=mix*(hip-lean-leg.rotation.x);
+    knee.rotation.x+=mix*(2*half-knee.rotation.x);
+    boot.rotation.x+=mix*((front?-.14*air:.85*air+.35*reach)-hip-2*half-boot.rotation.x);
+    // Keep the planted sole at floor level while compressing into the stride.
+    if(height<.1){
+      const upper=f.body.rotation.x+leg.rotation.x,lower=upper+knee.rotation.x;
+      const floor=.06*Math.cos(f.body.rotation.x)+.364*(Math.cos(upper)+Math.cos(lower))+
+        .072*Math.cos(lower+boot.rotation.x);
+      f.body.position.y=Math.max(f.body.position.y,floor);
+    }
+    const arm=side<0?f.leftArm:f.rightArm;
+    if(!f.blade&&!arm.rotationQuaternion&&!(side>0&&f.held)){
+      const pump=(front?1:-1)*(.56+.53*air)*drive;
+      arm.rotation.x+=mix*(pump-.21-arm.rotation.x);
+    }
   }
 }
-
 // Solve each boot against the ground, blending back into the running gait.
 function fencingStep(f,stance,tired,breath,lunge,active){
   const weight=stance*(1-smooth((f.sprint||0)*1.65));

@@ -265,3 +265,34 @@ assert.equal(m.f.blade.mode,"guard");
 run(m.saluteAt+1200);
 assert.equal(m.f.blade.mode,"lower");
 console.log("Close duel ends with a salute from the winning master");
+for(const fps of [30,60])for(const run of [.5,1])for(const lead of [-1,1])for(const peak of [.18,.74]){
+ const f=traveler("adced123");
+ T.Time.deltaTime=1/fps;
+ f.sprint=run;f.stride=1;
+ const j={start:0,release:peak===.18?45:800,lead,peak,run};
+ const front=lead===-1?0:1;
+ const sole=i=>BABYLON.Vector3.TransformCoordinates(R.V(0,-.072,0),f.boots[i].computeWorldMatrix(true));
+ let min=1,apex=0,landed=false;
+ for(let t=0;t<2200;t+=1000/fps){
+   T.Animate(f,1);
+   const move=t<j.release?{start:0}:j;
+   const state=jumpPhase(move,t);
+   jumpPose(f,move,state);
+   const a=sole(front),b=sole(1-front);
+   min=Math.min(min,a.y,b.y);
+   if(state.height>apex){
+     apex=state.height;
+     if(state.air>.99){
+       assert(a.z-b.z>.52);
+       assert((f.leftArm.rotation.x-f.rightArm.rotation.x)*lead<0);
+     }
+   }
+   if(state.landed&&!landed){
+     assert(a.y<.055&&b.y>a.y+.065,JSON.stringify({a,b,lead,run,peak,fps}));
+     landed=true;
+   }
+   if(state.done)break;
+ }
+ assert(landed&&min>-.035,JSON.stringify({min,lead,run,peak,fps}));
+}
+console.log("Alternating push-off, split stride, opposite arms and lead-foot landing passed");

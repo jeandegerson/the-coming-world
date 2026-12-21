@@ -93,6 +93,7 @@ export async function connect(current, callbacks) {
       if(!Number.isFinite(j?.start)||j.start>p.t+100||p.mount||p.aboard||p.seat||p.sleeping||
          j.release!=null&&(!Number.isFinite(j.release)||j.release<j.start||j.release>p.t+100||
          !Number.isFinite(j.peak)||j.peak<.08||j.peak>.741))p.jump=null;
+      if(p.jump)p.jump.run=Number.isFinite(j.run)?Math.max(0,Math.min(1,j.run)):0;
       const move=p.blade;
       if(p.item?.sku!=="sword"||!["guard","wind","cut","lower","stun"].includes(move?.mode)||
         !Number.isFinite(move.at)||move.at>p.t+100||
