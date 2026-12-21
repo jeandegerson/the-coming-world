@@ -186,6 +186,7 @@ export function actors(dt, now,viewer) {
     }
     let p = interpolate(peer.samples, now),
       v = V(p.x, T.towerBase(p.x,p.z) ? p.stairY : T.indoorHeight(p.x, p.z,p.loft?2.2:0), p.z);
+    peer.master=p.master;
     if (!peer.f) {
       peer.f = traveler(id);
       peer.f.root.position = v;
@@ -208,6 +209,10 @@ export function actors(dt, now,viewer) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
+    if(p.master){
+      f.bind=p.master.student;
+      f.checkBlade=p.master.bind?.result!=="hit"?p.master.bind:null;
+    }
     f.blade=p.blade;f.reading=!!p.reading;f.chopping=p.chopping??null;
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;

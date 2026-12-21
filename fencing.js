@@ -571,3 +571,72 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
   hold(f,master.fallen?null:sword,null,now,false);
   recover(f,now);
 }
+
+// Only the challenger runs the AI. Spectators never publish their copy.
+export function masterPose(master,now){
+  if(!master||master.watching||(!master.b&&now>=master.until))return null;
+  const f=master.f,q=f.root.position;
+  return {x:q.x,z:q.z,yaw:f.root.rotation.y,active:!!master.b,
+    blade:f.blade,wear:f.wear,sprint:f.sprint,downAt:f.downAt,fallSide:f.fallSide,
+    dropped:master.fallen?master.until-fallDuration-1040:0,
+    bind:f.bind?.time>=now-1500?f.bind:null,
+    student:master.b?.studentBind?.time>=now-1500?master.b.studentBind:null};
+}
+export function spectate(master,peers,viewer,now,dt){
+  if(master.b||master.fallen||now<master.until)return false;
+  const {f}=master,root=f.root,q=root.position;
+  let selected=null;
+  if(Math.hypot(viewer.x-39,viewer.z-137)<45){
+    const clock=performance.now();
+    for(const peer of peers.values()){
+      if(!peer.master||clock-peer.last>1800)continue;
+      if(peer===master.watching){selected=peer;break}
+      if(!selected||peer.master.active&&!selected.master.active)selected=peer;
+    }
+  }
+  if(!selected){
+    if(master.watching){
+      master.watching=null;master.watchBlade?.dispose();master.watchBlade=null;
+      f.downAt=0;f.blade=f.bind=f.checkBlade=null;f.swordPose=null;f.engaged=false;
+      master.lastClash=0;
+    }
+    return false;
+  }
+  const m=selected.master,reset=master.watching!==selected||Math.hypot(m.x-q.x,m.z-q.z)>4;
+  master.watching=selected;
+  if(!root.isEnabled())root.setEnabled(true);
+  const dx=m.x-q.x,dz=m.z-q.z,k=reset?1:1-Math.exp(-dt*19);
+  q.set(q.x+k*dx,15,q.z+k*dz);
+  root.rotation.y=reset?m.yaw:turn(root.rotation.y,m.yaw,dt*14);
+  const speed=reset?0:k/dt,cos=Math.cos(m.yaw),sin=Math.sin(m.yaw);
+  f.advance=clamp((dx*sin+dz*cos)*speed/2.25,-1,1);
+  f.lateral=clamp((dx*cos-dz*sin)*speed/2.25,-1,1);
+  f.sprint=m.sprint;f.wear=m.wear;f.engaged=m.active;
+  f.downAt=m.downAt;f.fallSide=m.fallSide;f.blade=m.blade;
+  f.bind=m.bind;f.checkBlade=m.student?.result!=="hit"?m.student:null;
+  T.Animate(f,Math.min(1,Math.hypot(dx,dz)*speed/2.25),f.advance<-.03);
+  const distance=Math.hypot(viewer.x-q.x,viewer.y-q.y,viewer.z-q.z);
+  f.audible=distance<8;
+  const hit=(m.bind?.time??0)>(m.student?.time??0)?m.bind:m.student;
+  if(hit&&hit.time>(master.lastClash||0)){
+    master.lastClash=hit.time;
+    if(now-hit.time<600){
+      if(f.audible)audio.swordImpact(hit.perfect?"perfect":hit.result,hit.force,undefined,true);
+      if(distance<16&&hit.result!=="hit")clash(f,selected.f,hit);
+    }
+  }
+  if(m.dropped){
+    if(!master.watchBlade)master.watchBlade=prop(sword,null,q.add(V(.36,1,.04)),1);
+    const t=clamp((now-m.dropped)/470,0,1);
+    master.watchBlade.position.y=15.04+1-t*t;
+    master.watchBlade.rotation.z=.46+1.11*t;
+    const elapsed=now-m.dropped-fallDuration;
+    const bend=smooth((elapsed-40)/600)*(1-smooth((elapsed-640)/400));
+    if(bend)T.bend(f,.82*bend,1.45*bend);
+  }else if(master.watchBlade){
+    master.watchBlade.dispose();master.watchBlade=null;
+  }
+  hold(f,m.dropped?null:sword,null,now,false);
+  recover(f,now);
+  return true;
+}

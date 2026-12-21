@@ -8,6 +8,38 @@ export const world = {
   peers: new Map(),
   now: () => Date.now() + world.offset,
 };
+function readBlade(move,time){
+  if(!["guard","wind","cut","lower","stun"].includes(move?.mode)||
+        !Number.isFinite(move.at)||move.at>time+100||
+        (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
+        (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))return null;
+  return {quick:move.mode==="cut"&&move.quick===true,drive:Number.isFinite(move.drive)?Math.max(-1,Math.min(1,move.drive)):0,mode:move.mode,at:move.at,auto:move.auto===true,
+        since:Number.isFinite(move.since)&&move.since<=move.at?move.since:move.at,
+        side:[-1,0,1,2].includes(move.side)?move.side:0,
+        changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=time+100?move.changed:move.at,
+        hit:move.mode==="stun"&&move.hit===true,power:Number.isFinite(move.power)?Math.min(1,Math.max(0,move.power)):0,length:move.mode==="stun"?move.length:0};
+}
+function readBind(h,t){
+  if(!h||!["hit","partial","block","parry","lock"].includes(h.result)||
+    ![h.time,h.force,h.phase,h.at].every(Number.isFinite)||h.time<t-1600||h.time>t+100||
+    h.force<0||h.force>1||Math.abs(h.phase)>1)return null;
+  return {at:h.at,time:h.time,force:h.force,phase:h.phase,result:h.result,perfect:h.perfect===true,
+    side:[-1,0,1,2].includes(h.side)?h.side:0};
+}
+function readMaster(p){
+  const m=p.master;
+  if(!m||![m.x,m.z,m.yaw].every(Number.isFinite)||Math.abs(m.x-39)>=8.57||
+     m.z<=131||m.z>=146.58||(m.z>=139.5&&Math.abs(m.x-39)<=5.55)||
+     Math.hypot(m.x-p.x,m.z-p.z)>25||p.aboard||p.mount||p.sleeping||
+     (m.active&&p.item?.sku!=="sword"))return null;
+  return {x:m.x,z:m.z,yaw:m.yaw,active:m.active===true,blade:readBlade(m.blade,p.t),
+    sprint:Number.isFinite(m.sprint)?Math.min(1,Math.max(0,m.sprint)):0,
+    wear:Number.isFinite(m.wear)?Math.min(1,Math.max(0,m.wear)):0,
+    downAt:Number.isFinite(m.downAt)&&m.downAt>p.t-5400&&m.downAt<=p.t+100?m.downAt:0,
+    fallSide:[-1,0,1,2].includes(m.fallSide)?m.fallSide:2,
+    dropped:Number.isFinite(m.dropped)&&m.dropped>p.t-6500&&m.dropped<=p.t+100?m.dropped:0,
+    bind:readBind(m.bind,p.t),student:readBind(m.student,p.t)};
+}
 let guest = null,
   db,
   channel,
@@ -94,16 +126,8 @@ export async function connect(current, callbacks) {
          j.release!=null&&(!Number.isFinite(j.release)||j.release<j.start||j.release>p.t+100||
          !Number.isFinite(j.peak)||j.peak<.08||j.peak>.741))p.jump=null;
       if(p.jump)p.jump.run=Number.isFinite(j.run)?Math.max(0,Math.min(1,j.run)):0;
-      const move=p.blade;
-      if(p.item?.sku!=="sword"||!["guard","wind","cut","lower","stun"].includes(move?.mode)||
-        !Number.isFinite(move.at)||move.at>p.t+100||
-        (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
-        (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))p.blade=null;
-      else p.blade={quick:move.mode==="cut"&&move.quick===true,drive:Number.isFinite(move.drive)?Math.max(-1,Math.min(1,move.drive)):0,mode:move.mode,at:move.at,auto:move.auto===true,
-        since:Number.isFinite(move.since)&&move.since<=move.at?move.since:move.at,
-        side:[-1,0,1,2].includes(move.side)?move.side:0,
-        changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=p.t+100?move.changed:move.at,
-        hit:move.mode==="stun"&&move.hit===true,power:Number.isFinite(move.power)?Math.min(1,Math.max(0,move.power)):0,length:move.mode==="stun"?move.length:0};
+      p.blade=p.item?.sku==="sword"?readBlade(p.blade,p.t):null;
+      p.master=readMaster(p);
       p.seat = [0.43, 0.46, 0.48, 0.49, 0.54].includes(p.seat) ? p.seat : 0;
       if(!Number.isFinite(p.drive) || Math.abs(p.drive)>5) p.drive=0;
       if(!Number.isFinite(p.spin) || Math.abs(p.spin)>2) p.spin=0;
@@ -307,7 +331,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      !!p.master || !!lastPose.master || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >
@@ -335,8 +359,15 @@ export function interpolate(samples, now) {
   // The first move after an idle heartbeat must not crawl over the idle interval.
   if(dt>450)f=Math.min(1,Math.max(0,1+(t-b.t)/120));
   const d = b.yaw - a.yaw;
+  // Use the same interpolation window for both ends of an exchange.
+  let master=b.master;
+  if(a.master&&master&&dt<=450){
+    const u=a.master,angle=master.yaw-u.yaw;
+    master={...master,x:u.x+(master.x-u.x)*f,z:u.z+(master.z-u.z)*f,
+      yaw:u.yaw+Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,f)};
+  }
   return {
-    ...b,
+    ...b,master,
     stairY: b.stair && Number.isFinite(b.stair.y) ?
       Math.min(11.84,Math.max(0,Number.isFinite(a.stair?.y)?
         a.stair.y+(b.stair.y-a.stair.y)*Math.min(1,f):b.stair.y)):0,

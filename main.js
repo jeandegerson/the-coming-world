@@ -1,4 +1,4 @@
-import {instructor,train,bout,inWard,lessons} from "./fencing.js";
+import {instructor,train,bout,inWard,lessons,masterPose,spectate} from "./fencing.js";
 import {channel} from "./village.js";
 
 import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
@@ -154,6 +154,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
+  master:masterPose(activity.tutor,world.now()),
   support:f?.support||0,engaged:!!f?.engaged,wear:f?.wear||0,fallSide:f?.fallSide,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
@@ -773,7 +774,7 @@ function updateFocus(time){
   }
   person(smith.root);
   const tutor=activity.tutor;
-  if(tutor&&!tutor.b&&world.now()>=tutor.until&&inWard(pos))
+  if(tutor&&!tutor.b&&!tutor.watching&&world.now()>=tutor.until&&inWard(pos))
     for(const h of [.72,1.18,1.58])test(tutor.f.root.position.add(V(0,h,0)),{practice:true});
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   nearby(test);
@@ -855,7 +856,7 @@ function addLog(id,from){
 let swordInput=null,readyAt=0;
 activity.practice=(practice=false)=>{
   const t=activity.tutor,q=t.f.root.position,now=world.now();
-  if(t.b||now<t.until||!inWard(pos)||B.Vector3.Distance(pos,q)>4.1||
+  if(t.b||t.watching||now<t.until||!inWard(pos)||B.Vector3.Distance(pos,q)>4.1||
      obstructed(pos.add(V(0,1,0)),q.add(V(0,1,0)),{}))return;
   if(!armed()||mounted)return note("Draw a sword and approach on foot");
   if(f.blade||now<readyAt)return;
@@ -905,7 +906,7 @@ function aimBlade(now){
     };
     const tutor=activity.tutor;
     if(tutor?.b)watch(tutor.f.root.position,tutor.b.move);
-    for(const peer of world.peers.values())watch(peer.f?.root.position,peer.samples.at(-1)?.blade);
+    for(const peer of world.peers.values())if(!peer.master?.active)watch(peer.f?.root.position,peer.samples.at(-1)?.blade);
   }
   if(side!==m.side||!!m.auto!==auto)f.blade={...m,side,auto,changed:now};
   const shown=auto?"auto":side;
@@ -1031,7 +1032,7 @@ function swordFrame(now){
   const me={x:pos.x,z:pos.z,yaw:facing,jump:f.jump,support:f.support};
   for(const peer of world.peers.values()){
     const other=peer.samples.at(-1),root=peer.f?.root;
-    if(!root||other?.item?.sku!=="sword"||other.seat||other.aboard||other.sleeping||
+    if(activity.tutor?.b||other?.master?.active||!root||other?.item?.sku!=="sword"||other.seat||other.aboard||other.sleeping||
        Math.abs(root.position.y-pos.y)>.85||performance.now()-peer.last>2200)continue;
     if(B.Vector3.DistanceSquared(pos,root.position)<20.25)f.engaged=true;
     const incoming=other.blade;
@@ -1449,7 +1450,9 @@ function frame() {
   actors(dt, now,pos);
   workForge(smith,now,pos);
   swordFrame(now);
-  train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);
+  if(!spectate(activity.tutor,world.peers,pos,now,dt)){
+    train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);
+  }
   chopFrame(now);fallTrees(now);
   updateJump(now);
   for(const o of drops.values())if(o.fall){
