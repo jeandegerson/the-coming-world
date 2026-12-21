@@ -3,6 +3,7 @@ import B from "babylonjs";
 globalThis.BABYLON=B;
 const {world,connect,publish,request,interpolate}=await import("../network.js");
 const local="11111111-1111-1111-1111-111111111111", remote="22222222-2222-2222-2222-222222222222";
+let heard=0,z=0;
 let time=10000, status, x=0, sent=0, reads=0, saves=0, lastX, chat=0;
 const handlers={}, listeners={};
 Date.now=()=>time;
@@ -22,7 +23,7 @@ globalThis.supabase={createClient:()=>({
     return {data:{id:local,now:time}};
   }})
 })};
-await connect(()=>({x,z:0,yaw:0}),{inventory(){},status(){},speech(){chat++},note:assert.fail});
+await connect(()=>({x,z,yaw:0}),{lesson(){heard++},inventory(){},status(){},speech(){chat++},note:assert.fail});
 const move=(x,t=time)=>handlers.move({payload:{id:remote,t,x,z:0,yaw:0}});
 move(0);
 time+=1500;
@@ -71,3 +72,10 @@ await flush();
 assert.equal(lastX,x);
 assert(sent>15000&&sent<=18002);
 console.log("Reconnect, bounded samples, proximity chat and checkpoints passed",sent,saves);
+time+=2000;
+handlers.move({payload:{id:remote,x:39,z:135,yaw:0,t:time,item:{sku:"sword"}}});
+const tip={payload:{id:remote,key:"opening",x:40,z:136}};
+handlers.lesson(tip);assert.equal(heard,0);
+x=40;z=136;
+handlers.lesson(tip);handlers.lesson(tip);assert.equal(heard,1);
+console.log("Nearby lesson delivery, distance and repeat suppression passed");

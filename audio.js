@@ -321,6 +321,7 @@ export const audio = {
     }
   },
 
+  silenceSpeaker(id,scene=Module.villageAudio){scene?.speakers?.get(id)?.fade()},
   chat(id,text,distance=0,scene=Module.villageAudio){
     if(!scene || scene.context.state!=="running" || !(distance>=0 && distance<9))return;
     const length=Array.from(text.slice(0,160).trim().replace(/\s+/g," ")).length;

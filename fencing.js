@@ -120,19 +120,72 @@ function observe(b,now,d,player){
   b.guarding=seen?.mode==="guard"?now-seen.at:0;
   strategy(b,now,d);
 }
-export function advice(b){
+// Only these lesson keys travel over the nearby channel.
+export const lessons=Object.freeze({
+  opening:"Watch my sword hand. Meet my first cut with your guard.",
+  answer:"Once you turn my blade aside, answer with a short cut.",
+  change:"Draw my guard to one side. Cut on the other.",
+  close:"Come half a step closer before you swing.",
+  retreat:"Try stepping past my shoulder instead of straight back.",
+  rush:"Let me come to you. Cut as I step within reach.",
+  light:"Shorten your wind-up. Give me less time to see the blow.",
+  feint:"Begin a cut, touch Defend, then strike from the other side.",
+  time:"Wait until my blade starts to fall. Then turn it aside.",
+  jump:"Keep your feet down this time. Sidestep my cut.",
+  pressure:"Give me room to miss, then step in before I recover.",
+  hit:"Good. Now try to land a second cut from another direction.",
+  cover:"Hold Defend with the stick centred. Watch where my blade goes.",
+  line:"You favour one side. Show me the same cut, then change it.",
+  guard:"You can lower your guard. Try tempting me to strike first.",
+  reply:"Good parry. Next time, answer while my sword is still wide.",
+  distance:"Stay just beyond my reach until I commit to the stroke.",
+  endLine:"I knew your next cut. Show me that line, then strike elsewhere.",
+  endParry:"You turned my blade aside. Answer before I recover.",
+  endRange:"Several cuts missed. Set your distance before you commit.",
+  endHeavy:"I saw you gathering strength. Try a shorter cut.",
+  endJump:"Each landing gave me a moment. Keep your feet under you.",
+  endRetreat:"You yielded ground. Step past my shoulder instead.",
+  endGuard:"You spent much of the lesson guarding. Draw my stroke and answer it.",
+  endHit:"You found the opening. Can you make me offer it again?",
+  endBlock:"You met my blade. Now turn it aside at the last moment.",
+  endAnswer:"You followed your parries with quick cuts. Vary the line of your return.",
+  endTry:"Next time, try one cut just inside my reach, then step away.",
+  endWatch:"Next time, watch my sword hand. Meet the cut as it falls."
+});
+function feedback(b){
   const s=b.stats,n=s.cuts.length;
-  const line=sides.find(side=>s.cuts.filter(x=>x===side).length>=Math.max(3,n*.6));
-  if(line!=null)return "I knew your next cut. Show me that line, then strike elsewhere.";
-  if(s.parries>=2&&s.answers===0)return "You turned my blade aside. Answer before I recover.";
-  if(s.misses>=3&&s.misses>=n*.4)return "Your blade fell short. Take half a step before you cut.";
-  if(s.heavy>=3&&s.heavy>=n*.6)return "I saw you gathering strength. Try a shorter cut.";
-  if(s.jumps>=3)return "Each landing gave me a moment. Keep your feet under you.";
-  if(s.retreat>2600)return "You yielded ground. Step past my shoulder instead.";
-  if(s.guard>3000&&n<4)return "Your guard held too long. Draw my stroke and answer it.";
-  if(s.hits>=3)return "You found the opening. Can you make me offer it again?";
-  if(s.blocks>=2)return "You met my blade. Now turn it aside at the last moment.";
-  return n?"Try one cut just inside my reach, then step away.":"Watch my sword hand. Meet the cut as it falls.";
+  if(sides.some(side=>s.cuts.filter(x=>x===side).length>=Math.max(3,n*.6)))return "endLine";
+  if(s.parries>=2&&!s.answers)return "endParry";
+  if(s.misses>=3&&s.misses>=n*.4)return "endRange";
+  if(s.heavy>=3&&s.heavy>=n*.6)return "endHeavy";
+  if(s.jumps>=3)return "endJump";
+  if(s.retreat>2600)return "endRetreat";
+  if(s.guard>3000&&n<4)return "endGuard";
+  if(s.answers>=2)return "endAnswer";
+  if(s.hits>=3)return "endHit";
+  if(s.blocks>=2)return "endBlock";
+  return n?"endTry":"endWatch";
+}
+export const advice=b=>lessons[feedback(b)];
+export function coach(master,b,now,d){
+  if(!b.practice||d>9||now<b.nextTip)return;
+  const s=b.stats, recent=s.cuts.slice(-4);
+  const topics=[
+    !b.taught&&"opening",
+    s.parries>s.answers&&"reply",
+    b.lesson==="answer"&&"answer",
+    b.lesson==="change"&&"change",
+    recent.length>=3&&recent.every(x=>x===recent[0])&&"line",
+    s.misses>=2&&"close",s.heavy>=2&&"light",s.jumps>=2&&"jump",
+    b.guarding>1300&&"guard",b.retreat>.4&&"retreat",b.rush>.55&&"rush",
+    s.hits>0&&"hit",s.blocks>0&&"time",s.cuts.length>2&&"feint",
+    !s.blocks&&!s.parries&&"cover","pressure","distance"
+  ];
+  const key=topics.find(k=>k&&!b.taught?.has(k));
+  b.nextTip=now+(key?8700:2000);
+  if(!key)return;
+  (b.taught??=new Set()).add(key);
+  master.say?.(key);
 }
 function remember(b){
   if(b.key&&b.stats.cuts.length)try{localStorage.setItem(b.key,JSON.stringify(b.memory))}catch{}
@@ -167,6 +220,14 @@ export function think(b,now,d,player){
     if(r()<(expert?.84:.72+.08*b.skill)){defend();return}
   }
   if(m?.mode==="wind"){
+    // Draw a premature parry, pause until its strongest moment has passed,
+    // then take the exposed line. The extra hold counts toward real power.
+    if(expert&&b.stats.parries>=2&&seen?.mode==="guard"&&!m.delayed&&
+       now-seen.at<245&&b.release-now<160&&b.release>now&&d<2.05&&r()<.68){
+      b.release=Math.max(b.release,seen.at+425);
+      b.move={...m,delayed:true,side:sides.find(s=>s!==m.side&&mirror(s)!==seen.side)};
+      b.feint=false;return;
+    }
     if(expert&&b.feint&&seen?.mode==="guard"&&now-m.at>240&&now<b.release-130&&d<2.05){
       // Break off into a visible guard, then cut around it on a fresh charge.
       b.feint=false;b.redirect={side:m.side,until:now+420};
@@ -224,7 +285,8 @@ export function think(b,now,d,player){
     if(expert&&d>1.62&&seen.mode==="wind"&&(b.entry==="slip"||b.entry==="draw")&&!b.corner){
       b.evade=now+310;b.punish=now+955;return;
     }
-    if(r()<Math.min(.97,.78+.065*Math.min(4,repeat)+.08*b.skill)){
+    const readChance=expert&&b.frequent?.86:.78;
+    if(r()<Math.min(.97,readChance+.065*Math.min(4,repeat)+.08*b.skill)){
       defend();
       return;
     }
@@ -261,7 +323,10 @@ export function think(b,now,d,player){
   b.redirect=null;b.follow=null;
   const roll=r();
   const waiting=seen?.mode==="guard"&&now-seen.at>380;
-  const duration=opening?145+r()*125:waiting&&roll<(b.stats.blocks>=2?.92:.8)?950+r()*170:
+  // A short parry earns a fast answer. A long stagger leaves room for
+  // a two-point cut if the opponent is still within striking distance.
+  const punish=expert&&b.openUntil-now>875&&d<1.74&&!redirect;
+  const duration=punish?465+r()*58:opening?145+r()*125:waiting&&roll<(b.stats.blocks>=2?.92:.8)?950+r()*170:
     roll<.36?190+r()*150:roll<.73?470+r()*255:915+r()*240;
   if(b.practice&&b.skill<-.25){
     // Repeat the line at teaching speed. Keep the original damage tier.
@@ -299,6 +364,7 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
     else if(b.practice&&result==="hit")b.skill=clamp(b.skill+.07,-1,1);
     if(!incoming&&result==="parry"){
       b.lower=now+85;b.next=now+95;b.counter=now+620;
+      b.openUntil=now+780+cut.power*380+(hit.perfect?130:0);
     }
     if(result!=="hit"){
       separate(now,incoming&&result==="partial",hit,incoming);
@@ -361,10 +427,11 @@ function footwork(b,p,q,now,d,dt,jump,clear){
 function measure(b,now,close,mode){
   if(b.practice&&now<b.offer)return 1.49;
   if(mode==="stun")return 2.12;
-  if(now<b.counter)return 1.27;
+  if(now<b.counter||now<b.openUntil)return 1.27;
   if(now<b.evade&&!b.corner)return 2.75;
   if(close)return mode==="wind"&&b.release-now>460?1.76:1.31;
   if(now<b.separate)return 2.24;
+  if(!b.practice&&b.follow&&now>b.ready-230)return 1.43;
   if(mode==="cut")return b.exit==="press"?1.48:b.exit==="angle"?1.95:2.36;
   if(b.practice)return mode==="guard"?1.53:1.74;
   if(b.corner)return 1.45;
@@ -387,7 +454,8 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     if(!weapon||weapon.id!==b.weapon||!inWard(p)){
       remember(b);
       master.b=null;master.until=now+900;
-      note(b.practice?advice(b):"Duel ended");
+      if(b.practice&&d<=9)master.say?.(feedback(b));
+      note(b.practice?"Practice ended":"Duel ended");
     }else{
       const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw,jump:student?.jump,support:student?.support};
       // A gate leaf can separate fighters even within blade reach.
@@ -399,7 +467,8 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
           if(b.practice){
             // Stop at the final touch. Both swords stay in hand for another lesson.
             master.until=now+1900;master.saluteAt=now;
-            note("“"+advice(b)+"”",5500);
+            note("Practice · You "+b.mine+" – Master "+b.theirs);
+            master.say?.(feedback(b));
           }else{
             master.until=now+fallDuration+1040;
             master.saluteAt=b.mine<b.goal&&b.mine>=b.goal-3?now+3440:0;
@@ -429,6 +498,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
         footwork(b,p,q,now,d,dt,student?.jump,clear);
         b.sprint=f.sprint;
         think(b,now,d,blade);
+        if(b.practice)coach(master,b,now,d);
         look=Math.atan2(dx,dz);
         if(now>b.change){b.circle*=-1;b.change=now+900+b.random()*1500}
         const mode=b.move?.mode;

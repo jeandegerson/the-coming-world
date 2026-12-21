@@ -130,6 +130,16 @@ export async function connect(current, callbacks) {
          !(last.x*p.side>=4.29 && last.x*p.side<=5.09 && last.z>=70.35 && last.z<=71.56))return;
       events.bell(p.side);
     })
+    .on("broadcast",{event:"lesson"},({payload:p})=>{
+      const peer=world.peers.get(p?.id),a=peer?.samples.at(-1);
+      if(!a||a.item?.sku!=="sword"||performance.now()-peer.last>4000||
+         typeof p.key!=="string"||p.key.length>24||!Number.isFinite(p.x)||!Number.isFinite(p.z)||
+         Math.hypot(a.x-p.x,a.z-p.z)>9||performance.now()<(peer.lessonAfter||0))return;
+      const viewer=pose();
+      if(Math.hypot(viewer.x-p.x,viewer.z-p.z)>9)return;
+      peer.lessonAfter=performance.now()+1200;
+      events.lesson?.(p.key,p.x,p.z);
+    })
     .on("broadcast", { event: "say" }, ({ payload: p }) => {
       let peer = world.peers.get(p?.id),
         a = peer?.samples.at(-1),
@@ -193,6 +203,12 @@ export function sendBell(side){
   const id=world.state.id;
   send("move",{...pose(),id,t:world.now()});
   send("bell",{id,side});
+}
+export function sendLesson(key,point){
+  if(!world.online)return;
+  const id=world.state.id;
+  send("move",{...pose(),id,t:world.now()});
+  send("lesson",{id,key,x:point.x,z:point.z});
 }
 export async function say(text) {
   if (!world.online) return false;

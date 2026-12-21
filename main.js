@@ -1,11 +1,11 @@
-import {instructor,train,bout,inWard} from "./fencing.js";
+import {instructor,train,bout,inWard,lessons} from "./fencing.js";
 import {channel} from "./village.js";
 
 import {brook,clearing,pathDistance,smooth as ease} from "./woodmap.js";
 import {pineStream} from "./marches.js";
 import {stream,inChapel} from "./longwood.js";
 import {animals,populateAnimals,updateAnimals,react} from "./animals.js";
-import {sendAnimal} from "./network.js";
+import {sendAnimal,sendLesson} from "./network.js";
 import {berryPlants} from "./gather.js";
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
@@ -178,6 +178,18 @@ function voiceDistance(point,distance){
   if(!point||!pos||distance>=9)return distance;
   const blocked=obstructed(pos.add(V(0,1.35,0)),point.add(V(0,1.35,0)),{});
   return blocked?9-(9-distance)*.55:distance;
+}
+const masterVoice="sword-master";
+function masterSpeech(key,x,z){
+  const t=activity.tutor;
+  if(!Object.hasOwn(lessons,key)||!t||!world.state)return;
+  const remote=x!==undefined,point=remote?V(x,15,z):t.f.root.position;
+  if(remote&&(t.b||world.now()<t.until||!inWard(point)||performance.now()<(t.heardUntil||0)))return;
+  const distance=B.Vector3.Distance(point,pos);
+  if(distance>9)return;
+  speech(masterVoice,lessons[key],voiceDistance(point,distance));
+  t.heardUntil=performance.now()+5700;
+  if(!remote)sendLesson(key,point);
 }
 function nearbyVoice(w){
   const p=w.f.root.position;
@@ -847,6 +859,11 @@ activity.practice=(practice=false)=>{
      obstructed(pos.add(V(0,1,0)),q.add(V(0,1,0)),{}))return;
   if(!armed()||mounted)return note("Draw a sword and approach on foot");
   if(f.blade||now<readyAt)return;
+  if(!practice){
+    audio.silenceSpeaker(masterVoice);
+    bubbles.get(masterVoice)?.remove();
+    bubbles.delete(masterVoice);
+  }
   t.b=bout(now,Math.random,practice,world.state.id);
   t.b.weapon=held().id;
   choose(null);
@@ -1352,7 +1369,7 @@ function view(dt) {
     flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -175 && x> -1300?1-.33*ease((-x-175)/67)*ease((x+1300)/55)*ease(clearing(-x,z)/11):1,ease((x+420)/245)*(1-ease((z-226)/190)*ease((x-60)/30)),
   );
   for (let [id, b] of bubbles) {
-    let root = id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
+    let root = id===masterVoice ? activity.tutor.f.root : id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
     b.hidden = true;
     if (!root) continue;
     let p = project(root.position.add(V(0, (id===world.state.id ? mounted : world.peers.get(id)?.f?.riding) ? 2.76 : 1.87, 0)));
@@ -1511,6 +1528,7 @@ async function run() {
   populate(trips);
   smith=T.forge();
   activity.tutor=instructor();
+  activity.tutor.say=masterSpeech;
   buildBoat();
   bake();
   index();
@@ -1521,6 +1539,7 @@ async function run() {
     await connect(pose, {
       inventory,
       note,
+      lesson:masterSpeech,
       speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d)),
       bell: strike,
       fire:addLog,
