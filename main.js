@@ -109,7 +109,12 @@ function fitChat() {
   const w=canvas.clientWidth, h=canvas.clientHeight;
   const compact=!!(focused && vv && w && h && h-vv.height>75);
   root.classList.toggle("typing",compact);
-  if(compact){
+  // Move the focused field before the keyboard opens so Safari needn't
+  // pan to a field at the bottom of the page. Keep the log on the left.
+  const across=!!(focused && vv && w>h && vv.width>=480 && (compact || h<=500));
+  root.classList.toggle("chat-across",across);
+  if(compact || across){
+    root.style.setProperty("--compose-width",vv.width+"px");
     // Cancel Safari's automatic pan without resizing the scene or changing projection.
     root.style.setProperty("--compose-left",vv.offsetLeft+"px");
     root.style.setProperty("--compose-top",vv.offsetTop+"px");

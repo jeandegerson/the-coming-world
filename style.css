@@ -403,3 +403,19 @@ body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;tra
   font-size:14px;line-height:17px;text-shadow:0 1px 3px #000,0 0 4px #000;
 }
 .typing #chat #message {font-size:16px}
+
+/* A landscape keyboard may leave less than one button plus one line.
+   Use separate horizontal space and keep both controls inside the safe area. */
+.chat-across #hud #chat {
+  --column:min(340px, (var(--compose-width) - var(--left) - var(--right) - 12px) / 2);
+  top:calc(var(--compose-top) + 5px);bottom:auto;
+  left:calc(var(--compose-left) + var(--compose-width) - var(--right) - var(--column));
+  width:var(--column);background:transparent;
+}
+.chat-across #chat #lines {
+  position:fixed;left:calc(var(--compose-left) + var(--left));
+  top:calc(var(--compose-top) + 4px);width:var(--column);
+  max-height:min(10em, var(--compose-height) - 8px);
+  font-size:14px;line-height:17px;
+}
+.chat-across #screenMode,.chat-across #status {visibility:hidden}
