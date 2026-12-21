@@ -16,13 +16,16 @@ for(const [w,h,height,offsetTop] of [[844,390,113,277],[844,390,113,0],[390,844,
   document.activeElement=message;
   fit();
   assert.ok(typing);
-  const [x,y,s]=vars["--scene-fit"].match(/-?[0-9.]+(?:e-?[0-9]+)?/g).map(Number);
-  const val=name=>parseFloat(vars["--compose-"+name]);
-  assert.ok(x>=-.01 && y>=offsetTop-.01 && x+w*s<=w+.01 && y+h*s<=offsetTop+height+.01);
-  assert.ok(x>=val("width") || y+h*s<=val("top")+.01);
-  assert.ok(val("height")>=96 && val("top")+val("height")<=offsetTop+height+.01);
+  assert.equal(vars["--compose-top"],offsetTop+"px");
+  assert.equal(vars["--compose-left"],"0px");
+  assert.equal(vars["--compose-height"],height+"px");
+  assert.equal(canvas.clientHeight,h);
+  assert.equal(canvas.clientWidth,w);
   assert.equal(lines.scrollTop,350);
   document.activeElement=null;fit();assert.ok(!typing);
   document.activeElement=message;vv.height=h;fit();assert.ok(!typing);
 }
-console.log("Keyboard pan, camera fit, chat bounds, dismissal and hardware keyboard passed");
+const css=readFileSync("style.css","utf8");
+assert.match(css,/\.typing #view \{transform:translate\(var\(--compose-left\),var\(--compose-top\)\)\}/);
+assert.ok(!css.includes("--scene-fit"));
+console.log("Full-size viewport, Safari pan offsets, dismissal and hardware keyboard passed");

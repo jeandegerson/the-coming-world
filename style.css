@@ -387,20 +387,19 @@ body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;tra
 /* Keep a short local transcript available while composing. */
 #chat:not(:has(#message:focus)) #lines > :is(.expired,:nth-last-child(n+4)) {display:none}
 #chat:has(#message:focus) #lines {pointer-events:auto;touch-action:pan-y;overscroll-behavior:contain}
-.typing #view {transform-origin:0 0;transform:var(--scene-fit)}
+.typing #view {transform:translate(var(--compose-left),var(--compose-top))}
 .typing #hud > :not(#chat), .typing :is(#screenMode,#release,#update) {display:none!important}
 .typing #hud #chat {
-  position:fixed;top:var(--compose-top);left:var(--compose-left);bottom:auto;
-  width:var(--compose-width);max-width:none;height:var(--compose-height);
-  padding:3px var(--right) 3px var(--left);
-  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) 44px;
-  background:#211d1b;
+  position:fixed;top:calc(var(--compose-top) + var(--compose-height) - 49px);
+  left:calc(var(--compose-left) + var(--left));bottom:auto;
+  width:min(340px,100% - var(--left) - var(--right));max-width:none;
+  background:transparent;
 }
 .typing #chat #lines {
-  position:static;grid-column:1/-1;width:auto;min-height:0;max-height:none;
-  font-size:14px;line-height:17px;
+  position:fixed;top:calc(var(--compose-top) + min(var(--top), 8px));
+  left:calc(var(--compose-left) + var(--left));
+  width:min(340px,100% - var(--left) - var(--right));
+  max-height:min(10em, var(--compose-height) - 60px);
+  font-size:14px;line-height:17px;text-shadow:0 1px 3px #000,0 0 4px #000;
 }
-.typing #chat #message {width:100%;font-size:16px}
-@media (orientation:landscape) {
-  .typing #hud #chat {padding-right:4px}
-}
+.typing #chat #message {font-size:16px}

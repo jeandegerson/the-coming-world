@@ -110,20 +110,10 @@ function fitChat() {
   const compact=!!(focused && vv && w && h && h-vv.height>75);
   root.classList.toggle("typing",compact);
   if(compact){
-    // Safari pans the layout viewport as well as covering its bottom.
-    const side=w>h && vv.width>=500;
-    const width=side ? Math.round(vv.width*.48) : vv.width;
-    const height=side ? vv.height : Math.min(172,Math.max(96,vv.height*.35));
-    const availableW=vv.width-(side ? width : 0);
-    const availableH=vv.height-(side ? 0 : height);
-    const scale=Math.min(availableW/w,availableH/h);
-    const x=vv.offsetLeft+vv.width-(availableW+w*scale)/2;
-    const y=vv.offsetTop+(availableH-h*scale)/2;
-    root.style.setProperty("--scene-fit",`translate(${x}px,${y}px) scale(${scale})`);
+    // Cancel Safari's automatic pan without resizing the scene or changing projection.
     root.style.setProperty("--compose-left",vv.offsetLeft+"px");
-    root.style.setProperty("--compose-top",vv.offsetTop+vv.height-height+"px");
-    root.style.setProperty("--compose-width",width+"px");
-    root.style.setProperty("--compose-height",height+"px");
+    root.style.setProperty("--compose-top",vv.offsetTop+"px");
+    root.style.setProperty("--compose-height",vv.height+"px");
   }
   if(focused) $("lines").scrollTop=$("lines").scrollHeight;
 }
