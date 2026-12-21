@@ -225,10 +225,10 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
         if(now>b.change){b.circle*=-1;b.change=now+900+b.random()*1500}
         const mode=b.move?.mode;
         const close=mode==="wind"||mode==="cut"&&now-b.move.at<strikeDelay(b.move)+40;
-        const distance=now<b.counter?1.27:now<b.separate?2.32:now<b.evade?2.75:close?1.32:mode==="cut"?2.25:mode==="guard"?1.53:1.78;
+        const distance=mode==="stun"?2.12:now<b.counter?1.27:now<b.separate?2.32:now<b.evade?2.75:close?1.32:mode==="cut"?2.25:mode==="guard"?1.53:1.78;
         const advance=clamp((d-distance)*5,-2.18,2.25);
         const cross=(close?.33:d>2.6?.34:1.19)*b.circle;
-        if(mode!=="stun"&&now>b.salute&&d>.01){
+        if(now>b.salute&&d>.01){
           vx=(dx*advance+dz*cross)/d;vz=(dz*advance-dx*cross)/d;
         }
       }

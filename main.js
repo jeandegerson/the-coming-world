@@ -1097,7 +1097,7 @@ function canJump(){
     !activity.leading&&!cutting&&!f.casting&&!reading&&!activity.pet&&$("items").hidden;
 }
 function startJump(id){
-  if(!canJump()||f.jump||f.support||f.blade?.mode==="stun")return;
+  if(!canJump()||f.jump||f.support)return;
   jumpPointer=id;
   f.jump={start:world.now(),lead:Math.sin(f.phase)>0?-1:1};
   jumpButton.classList.add("loading");
@@ -1168,7 +1168,7 @@ function walk(dt) {
   if(rival)facing=turn(facing,Math.atan2(rival.x-pos.x,rival.z-pos.z),dt*14);
   else if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
   else if(!mounted&&(f.blade?.mode==="wind"||f.blade?.mode==="guard"))facing=turn(facing,yaw,dt*16);
-  if (activity.down || f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
+  if (activity.down || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
   const backing=retreat||!mounted&&(rival||f.blade)&&

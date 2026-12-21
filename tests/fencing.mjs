@@ -212,3 +212,13 @@ for(const fps of [30,60])for(const peak of [.18,.74]){
  assert(land&&Math.abs(high-peak)<.004);
 }
 console.log("Jump apex, sword handling and recovery at 30 and 60 FPS passed");
+p.set(40.5,15,135.3);
+m.f.root.position.set(40.5,15,136.8);
+const recovering=start(110000);
+recovering.move={mode:"stun",at:111500,length:900};
+recovering.ready=112400;
+const origin=m.f.root.position.clone();
+run(111600);
+assert.equal(recovering.move.mode,"stun");
+assert(BABYLON.Vector3.Distance(m.f.root.position,origin)>.01);
+console.log("Master keeps moving during stagger passed");

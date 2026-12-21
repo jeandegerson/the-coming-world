@@ -171,3 +171,21 @@ ctx.jumpSupport(.016);assert.equal(ctx.f.support,.5);
 ctx.f.jumpState=null;ctx.jumpSupport(.016);assert.equal(ctx.f.support,.5);
 ctx.grid.clear();ctx.jumpSupport(.2);assert.equal(ctx.f.support,0);
 console.log("Low obstacle clearance and landing passed");
+for(const hit of [false,true]){
+ clock+=2000;
+ ctx.stagger(clock,900,hit,.8,1);
+ ctx.stick=V(1,0,0);
+ const start=ctx.pos.clone();
+ ctx.walk(.04);
+ assert(ctx.pos.x>start.x);
+ ctx.stick=V(0,0,-1);ctx.walk(.04);
+ assert(ctx.pos.z<start.z);
+ ctx.startJump(14);clock+=80;ctx.endJump(14,true);
+ ctx.updateJump(clock+=200);assert(ctx.f.jumpState.height>0);
+ press();assert.equal(ctx.f.blade.mode,"stun");
+ press("Defend");clock+=619;ctx.swordFrame(clock);
+ assert.equal(ctx.f.blade.mode,"stun");
+ ctx.swordFrame(++clock);assert.equal(ctx.f.blade.mode,"guard");
+ release();ctx.updateJump(clock+=1100);
+}
+console.log("Stagger permits strafing, retreat and jumping while both sword actions stay locked passed");
