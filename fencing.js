@@ -194,7 +194,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     if(!weapon||weapon.id!==b.weapon||!inWard(p)){
       master.b=null;master.until=now+900;note("Practice ended");
     }else{
-      const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw};
+      const foe={x:q.x,z:q.z,yaw:f.root.rotation.y},me={x:p.x,z:p.z,yaw,jump:student?.jump,support:student?.support};
       // A gate leaf can separate fighters even within blade reach.
       const open=d<=1.85&&[.25,.5,.75].every(k=>clear(V(q.x+dx*k,15,q.z+dz*k)));
       if(open&&contact(b,now,me,foe,blade,stagger,separate)){

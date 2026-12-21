@@ -374,3 +374,12 @@ body:has(#screenMode:not([hidden])) #status {
   min-width:0;
 }
 #actions .actionRow + .actionRow {border-top:1px solid #be9b6266; padding-top:5px}
+#jump {
+  bottom:var(--low);right:var(--right);height:44px;width:70px;
+  touch-action:none;user-select:none;-webkit-touch-callout:none;
+  padding:4px;font-size:16px;
+}
+#jump.loading {background-image:linear-gradient(to right,#ad732d99 var(--charge),transparent var(--charge))}
+#hud:has(input:focus) #jump,#hud:has(#items:not([hidden])) #jump {display:none}
+#hud #chat {max-width:calc(100% - var(--right) - var(--left) - 78px)}
+body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;transform:translateX(50%);pointer-events:none}

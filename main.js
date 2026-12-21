@@ -15,7 +15,7 @@ import * as T from "./town.js";
 import { partition,treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, clash, sweep, bladeDuration, chopBeat, workForge,
+  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -154,7 +154,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
+  support:f?.support||0,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -253,7 +253,7 @@ function inventory(s) {
   }
   const lostMount=mounted && !s.mount && !landing;
   activity.leading=s.leading;
-  if(!s.mount || s.hand){activity.gallop=false;acceleration=0;}
+  if(!s.mount)acceleration=0;
   mounted=s.mount;
   if(lostMount && f && !boat.mine && !sleeping)restoreHorseSpace(s);
   syncForest(s.cuts||{},T.floorHeight,(id,start)=>{
@@ -394,8 +394,8 @@ function free(p, walking = false, riding = mounted) {
     bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
       (b) =>
-        b.p.y + b.h.y > p.y + 0.24 &&
-        b.p.y - b.h.y < p.y + (riding ? 2.72 : 1.68) &&
+        b.p.y + b.h.y > p.y + (walking&&!riding?Math.max(.24,f.jumpState?.height||0,f.support||0):.24) &&
+        b.p.y - b.h.y < p.y + (riding ? 2.72 : 1.68+(walking?Math.max(f?.jump?.peak||0,f?.support||0):0)) &&
         hits(p,b,riding ? .5 : .257),
     ) &&
     !horses.some(h=>h.name!==mounted && h.name!==activity.leading &&
@@ -482,6 +482,7 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => delete keys[e.code];
 function releaseInput() {
+  if(typeof endJump==="function")endJump(jumpPointer,false);
   if(typeof activity!=="undefined"&&activity.endBlade)activity.endBlade(swordInput?.id,false);
   keys = {};
   fingers.clear();
@@ -1007,7 +1008,7 @@ function swordFrame(now){
       "linear-gradient(#59738c99,#59738c99)";
   }else if(m?.mode==="lower"?now-m.at>=145:now>=readyAt)f.blade=null;
   // Resolve only local reactions. No remote message can change inventory or position.
-  const me={x:pos.x,z:pos.z,yaw:facing};
+  const me={x:pos.x,z:pos.z,yaw:facing,jump:f.jump,support:f.support};
   for(const peer of world.peers.values()){
     const other=peer.samples.at(-1),root=peer.f?.root;
     if(!root||other?.item?.sku!=="sword"||other.seat||other.aboard||other.sleeping||
@@ -1089,6 +1090,69 @@ activity.ring=()=>{
   if(!stair?.landing || !T.onLanding(pos.x,pos.z))return;
   if(strike(stair.side))sendBell(stair.side);
 };
+const jumpButton=$("jump");
+let jumpPointer=null;
+function canJump(){
+  return f&&!mounted&&!boat.mine&&!seat&&!rising&&!sleeping&&!passage&&!activity.down&&
+    !activity.leading&&!cutting&&!f.casting&&!reading&&!activity.pet&&$("items").hidden;
+}
+function startJump(id){
+  if(!canJump()||f.jump||f.support||f.blade?.mode==="stun")return;
+  jumpPointer=id;
+  f.jump={start:world.now(),lead:Math.sin(f.phase)>0?-1:1};
+  jumpButton.classList.add("loading");
+}
+function endJump(id,commit){
+  if(jumpPointer===null||id!==jumpPointer)return;
+  jumpPointer=null;
+  jumpButton.classList.remove("loading");
+  if(!f.jump||!commit||!canJump()){f.jump=null;return}
+  const release=world.now();
+  let peak=.18+.56*jumpPhase(f.jump,release).charge;
+  for(const b of grid.get(key(pos.x,pos.z))||[]){
+    const room=b.p.y-b.h.y-pos.y-1.73;
+    if(room>=-.05&&hits(pos,b,.257))peak=Math.min(peak,room);
+  }
+  f.jump=peak<.08?null:{...f.jump,release,peak};
+}
+jumpButton.onpointerdown=e=>{
+  if(e.button!==0)return;
+  e.preventDefault();
+  try{jumpButton.setPointerCapture(e.pointerId)}catch{}
+  startJump(e.pointerId);
+};
+for(const type of ["pointerup","pointercancel","lostpointercapture"])
+  window.addEventListener(type,e=>endJump(e.pointerId,type==="pointerup"),true);
+window.addEventListener("keydown",e=>{
+  if(e.code==="Space"&&!e.repeat&&e.target.tagName!=="INPUT"&&!$("hud").hidden){
+    e.preventDefault();startJump("space");
+  }
+});
+window.addEventListener("keyup",e=>{if(e.code==="Space")endJump("space",true)});
+// A landing on a low solid keeps the feet on its surface until the
+// player walks off. Do not change the saved floor or tower level.
+function jumpSupport(dt){
+  if(!f.support&&!f.jumpState?.air)return;
+  if(seat||mounted||sleeping||boat.mine||passage){f.support=0;return}
+  const clearance=Math.max(f.support||0,f.jumpState?.height||0);
+  let top=0;
+  for(const b of grid.get(key(pos.x,pos.z))||[]){
+    const h=b.p.y+b.h.y-pos.y;
+    if(h>.24&&h<=clearance+.001&&hits(pos,b,.257))top=Math.max(top,h);
+  }
+  f.support=top||Math.max(0,(f.support||0)-dt*3.6);
+}
+function updateJump(now){
+  const enabled=!!canJump();
+  if(jumpButton.hidden===enabled)jumpButton.hidden=!enabled;
+  if(!enabled){endJump(jumpPointer,false);f.jump=null}
+  const state=f.jump&&jumpPhase(f.jump,now);
+  if(state?.landed&&!f.landedJump)audio.VillageFootstep(pos.y>0?2:1);
+  f.landedJump=!!state?.landed;
+  if(state?.done)f.jump=null;
+  f.jumpState=f.jump&&state;
+  if(jumpPointer!==null)jumpButton.style.setProperty("--charge",100*state.charge+"%");
+}
 function walk(dt) {
   let x =
       stick.x +
@@ -1107,12 +1171,16 @@ function walk(dt) {
   if (activity.down || f.blade?.mode==="stun" || reading || !$("items").hidden || (landing && mounted)) {
     x = z = 0;
   }
-  const run=stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
+  const backing=retreat||!mounted&&(rival||f.blade)&&
+    x*Math.sin(facing-yaw)+z*Math.cos(facing-yaw)<-.08;
+  const run=!backing&&stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
     !world.state.leading&&!f.casting&&!cutting&&Math.hypot(x,z)>.9;
   const targetPace=run?Number(stick.sprint):0,pace=f.sprint||0;
-  f.sprint=mounted||boat.mine||sleeping||seat||activity.down?0:
+  f.sprint=backing||mounted||boat.mine||sleeping||seat||activity.down?0:
     pace+Math.max(-dt*3.2,Math.min(dt*2.1,targetPace-pace));
-  if(stick.sprint!==undefined)$("stick").style.borderColor=targetPace>.75?"#ffce77":targetPace>=.25?"#dfbd86":"";
+  const gaitTarget=mounted&&Math.hypot(x,z)>.9?Math.min(held()?.5:1,Number(stick.sprint)||0):0;
+  const indicator=mounted?gaitTarget:targetPace;
+  if(stick.sprint!==undefined)$("stick").style.borderColor=indicator>.75?"#ffce77":indicator>=.25?"#dfbd86":"";
   if(boat.mine || sleeping || mounted || passage)rising=null;
   if(boat.mine || sleeping) {
     if(boat.helm) row(x,z,dt);
@@ -1120,10 +1188,10 @@ function walk(dt) {
     f.casting=false;
     return;
   }
-  const gaitTarget=mounted && !held() && activity.gallop && Math.hypot(x,z)>.09?1:0;
+  if(mounted&&held())acceleration=Math.min(.5,acceleration);
   acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 5.15+3.15*acceleration : 2.25+2.35*f.sprint) * dt) / Math.max(1, len),
+    step = ((mounted ? 2.85+4.6*acceleration+1.7*Math.max(0,acceleration-.5) : 2.25+2.35*f.sprint) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -1174,8 +1242,8 @@ function walk(dt) {
     const forward=((pos.x-before.x)*Math.sin(facing)+(pos.z-before.z)*Math.cos(facing))/dt;
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
     let delta = B.Vector3.Distance(pos, before);
-    dist += delta;
-    const stepLength=mounted?.78+acceleration*.36:Math.PI*(2.25+2.35*f.sprint)/(9.5+3.6*f.sprint);
+    if(!f.jumpState?.air)dist += delta;
+    const stepLength=mounted?.60+acceleration*.36+.36*Math.max(0,acceleration-.5):Math.PI*(2.25+2.35*f.sprint)/(9.5+3.6*f.sprint);
     if (dist > stepLength) {
       dist -= stepLength;
       let ground = (grid.get(key(pos.x, pos.z)) || []).findLast(
@@ -1342,6 +1410,7 @@ function frame() {
   swordFrame(now);
   train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);
   chopFrame(now);fallTrees(now);
+  updateJump(now);
   for(const o of drops.values())if(o.fall){
     const t=Math.min(1,(performance.now()-o.fall.start)/470);
     o.position.y=o.fall.ground+1.08*(1-t*t);
@@ -1383,6 +1452,9 @@ function frame() {
   f.reading=reading;
   f.inSaddle=!!mounted;
   if(!mounted)hold(f, f.downAt?null:held(), world.state.started, now, true);
+  jumpSupport(dt);
+  if(f.jumpState)jumpPose(f,f.jump,f.jumpState);
+  if(f.support)f.body.position.y+=Math.max(0,f.support-(f.jumpState?.height||0));
   if(activity.down){
     recover(f,now);
     if(!f.downAt){activity.down=false;choose(null)}

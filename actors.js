@@ -78,7 +78,8 @@ export function sweep(cut,attacker,defender,guard,now,tracker,key){
     const e=edge(cut.side,phase,cut.drive);
     const ux=-Math.sin(e.roll),uz=Math.cos(e.roll)*Math.sin(e.pitch);
     const along=Math.max(.13,Math.min(1.02,((x-e.x)*ux+(z-e.z)*uz)/(ux*ux+uz*uz)));
-    const y=.86+e.y+along*Math.cos(e.roll)*Math.cos(e.pitch);
+    const y=.86+e.y+along*Math.cos(e.roll)*Math.cos(e.pitch)
+      +elevation(attacker,time)-elevation(defender,time);
     const gap=Math.hypot(x-e.x-along*ux,z-e.z-along*uz,Math.max(0,y-1.57,.53-y));
     if(gap>.245)continue;
     const result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
@@ -202,7 +203,15 @@ export function actors(dt, now,viewer) {
       f.lastStroke=beat;
     }
     f.downAt=p.downAt;
-    if(!p.mount){hold(f, p.item, p.started, now, false);recover(f,now)}
+    if(!p.mount){
+      hold(f, p.item, p.started, now, false);
+      if(!p.downAt&&!bed&&!p.aboard&&!p.seat&&(p.jump||p.support)){
+        const state=p.jump&&jumpPhase(p.jump,now);
+        if(state)jumpPose(f,p.jump,state);
+        if(p.support)f.body.position.y+=Math.max(0,p.support-(state?.height||0));
+      }
+      recover(f,now);
+    }
   }
 }
 export function portion(item, started, now) {
@@ -764,4 +773,48 @@ export function clash(a,b,hit){
     }
     if(pool.age>=.2){scene.onBeforeRenderObservable.remove(pool.tick);pool.tick=null}
   });
+}
+
+// Keep the ground anchor for navigation and persistence. Reconstruct the
+// vertical motion from the same release timestamp on every client.
+function elevation(actor,time){
+  const j=actor.jump;
+  return Math.max(actor.support||0,j?.release!=null&&time>=j.release?jumpPhase(j,time).height:0);
+}
+export function jumpPhase(j,now){
+  const held=j.release??now;
+  const charge=clamp((held-j.start-80)/720);
+  const load=smooth((held-j.start)/150);
+  const depth=.32+.68*charge;
+  if(j.release==null)return {height:0,bend:load*depth,charge,air:0};
+  const t=now-j.release, push=95-40*load;
+  const peak=j.peak;
+  const duration=1000*Math.sqrt(8*peak/9.81);
+  const u=clamp((t-push)/duration);
+  const land=t-push-duration;
+  const recovery=175+180*charge;
+  const compress=t<push?depth*(load+(1-load)*smooth(t/(push*.42)))*(1-smooth((t/push-.42)/.58)):
+    depth*smooth(land/72)*(1-smooth((land-72)/(recovery-72)));
+  return {height:4*peak*u*(1-u),bend:compress,charge,air:Math.sin(Math.PI*u),
+    landed:land>=0,done:land>=recovery};
+}
+export function jumpPose(f,j,state){
+  const {air,bend,height,charge}=state;
+  const tuck=air*(.64+.36*charge);
+  const weight=Math.min(1,air*2+bend);
+  f.body.position.y+=height+(.86-f.body.position.y)*weight-.165*bend;
+  f.body.rotation.x+=.27*bend+.105*tuck;
+  const lead=j.lead===-1?-1:1;
+  for(const side of [-1,1]){
+    const front=side===lead;
+    const leg=side<0?f.leftLeg:f.rightLeg,knee=side<0?f.leftKnee:f.rightKnee;
+    leg.rotation.x=leg.rotation.x*(1-weight)-.94*bend-(front?1.24:.28)*tuck;
+    knee.rotation.x=knee.rotation.x*(1-weight)+1.32*bend+(front?1.16:1.41)*tuck;
+    const boot=f.boots[side<0?0:1];
+    boot.rotation.x=boot.rotation.x*(1-weight)-.66*bend+(front?.13:-.39)*tuck;
+  }
+  if(!f.blade){
+    f.leftArm.rotation.x+=.54*bend-(lead===1?1.04:.36)*tuck;
+    if(!f.held)f.rightArm.rotation.x+=.54*bend-(lead===-1?1.04:.36)*tuck;
+  }
 }

@@ -3,10 +3,10 @@ import B from "babylonjs";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 globalThis.BABYLON=B;
-const {turn,backstep,retreatYaw}=await import("../actors.js");
+const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -127,3 +127,47 @@ ctx.f.bind={at:ctx.f.blade.at};
 clock+=360;ctx.swordFrame(clock);
 clock+=1000;press();assert.equal(ctx.f.blade.mode,"wind");
 console.log("Feint, riposte, running miss and connected recovery passed");
+release(false);clock+=2500;ctx.swordFrame(clock);
+ctx.f.sprint=1;ctx.stick=V(0,0,-1);ctx.stick.sprint=1;
+const backZ=ctx.pos.z;
+for(let i=0;i<60;i++)ctx.walk(1/60);
+assert(Math.abs(ctx.pos.z-backZ+2.25)<.001&&ctx.f.sprint===0);
+ctx.mounted="Ash";ctx.stick=V(0,0,1);ctx.held=()=>null;
+for(const [pace,speed] of [[0,2.85],[.5,5.15],[1,8.3],[1,5.15]]){
+ if(pace===1&&speed===5.15)ctx.held=()=>({sku:"sword"});
+ ctx.stick.sprint=pace;
+ for(let i=0;i<60;i++)ctx.walk(1/60);
+ const z=ctx.pos.z;
+ for(let i=0;i<60;i++)ctx.walk(1/60);
+ assert(Math.abs(ctx.pos.z-z-speed)<.001,ctx.pos.z-z);
+}
+console.log("Backstep cap, three horse speeds and one-handed limit passed");
+ctx.mounted=null;
+const jump={classList:{add(){},remove(){}},style:{setProperty(){}}};
+Object.assign(ctx,{jumpPhase:(await import("../actors.js")).jumpPhase,grid:new Map(),key:()=>0,
+ $:id=>id==="jump"?jump:{hidden:true,style:{}},audio:{cue(){},VillageFootstep(){}}});
+runInNewContext(src.slice(src.indexOf("const jumpButton="),src.indexOf("function walk(dt)")),ctx);
+for(const [time,peak,move] of [[45,.18,"Attack"],[800,.74,"Defend"]]){
+ ctx.startJump(7);press(move);clock+=time;ctx.endJump(7,true);
+ assert(Math.abs(ctx.f.jump.peak-peak)<.001);
+ ctx.updateJump(clock+=200);
+ assert(ctx.f.jumpState.height>0);
+ const start=ctx.pos.z;ctx.walk(.03);assert(ctx.pos.z>start);
+ ctx.startJump(8);assert(ctx.f.jump.release);
+ release();assert.equal(ctx.f.blade.mode,move==="Attack"?"cut":"lower");
+ ctx.updateJump(clock+=2000);assert(!ctx.f.jump);ctx.swordFrame(clock);
+}
+ctx.startJump(10);ctx.endJump(10,false);assert(!ctx.f.jump);
+console.log("Tap and held jumps during movement, attack, guard and cancellation passed");
+ctx.grid.set(0,[{p:V(0,.25,0),h:V(1,.25,1)}]);
+Object.assign(ctx,{hits:()=>true,T:{...ctx.T,towerBase:()=>false,indoorHeight:()=>0,doorBlocks:()=>false},
+ bounds:()=>true,horses:[],blockedByPerson:()=>false});
+runInNewContext(src.slice(src.indexOf("function free(p,"),src.indexOf("activity.leadPos=()")),ctx);
+ctx.f.jumpState={height:.18};
+assert(!ctx.free(ctx.pos.clone(),true));
+ctx.f.jumpState={height:.65,air:.98};
+assert(ctx.free(ctx.pos.clone(),true));
+ctx.jumpSupport(.016);assert.equal(ctx.f.support,.5);
+ctx.f.jumpState=null;ctx.jumpSupport(.016);assert.equal(ctx.f.support,.5);
+ctx.grid.clear();ctx.jumpSupport(.2);assert.equal(ctx.f.support,0);
+console.log("Low obstacle clearance and landing passed");

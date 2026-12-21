@@ -144,6 +144,7 @@ export function ride(state,peers,local,dt,now) {
       const p=rider.root.position;
       const speed=Math.hypot(p.x-r.position.x,p.z-r.position.z)/dt;
       h.pace+=(Math.min(speed/3,1)-h.pace)*Math.min(1,dt*12);
+      h.walk=(h.walk??1)+(Math.min(1,Math.max(0,(5.15-speed)/2.3))-(h.walk??1))*Math.min(1,dt*9);
       const fast=Math.min(1,Math.max(0,(speed-5.35)/2.75));
       h.fast+=(fast-h.fast)*Math.min(1,dt*7);
       h.phase+=Math.min(1,speed*dt*(2.68-1.32*h.fast));
@@ -157,10 +158,11 @@ export function ride(state,peers,local,dt,now) {
       }
     }
     if(!rider)h.fast=0;
+    const walk=rider?(h.walk??1):1;
     const g=h.fast*h.pace, cycle=h.phase/(2*Math.PI)%1;
     // Hind pair, fore pair, then suspension. Phase zero is first hind contact.
     const lift=Math.cos(h.phase-5.55);
-    const bob=-.043*Math.sin(h.phase)**2*h.pace*(1-g)+g*(.071*lift-.065);
+    const bob=-(.043-.022*walk)*Math.sin(h.phase)**2*h.pace*(1-g)+g*(.071*lift-.065);
     h.body.rotation.x=.061*g*Math.sin(h.phase-1.42);
     h.body.position.z=-1.12*h.body.rotation.x;
     h.body.position.y=bob;
@@ -171,8 +173,9 @@ export function ride(state,peers,local,dt,now) {
     h.tail.rotation.x=.3*h.pace+g*(.31+.09*Math.sin(h.phase));
     for(const {thigh,shin,end,side} of h.legs) {
       // Diagonal pairs trot together. Fold the carpus and hock in opposite directions.
-      const phase=h.phase+(side===end?0:Math.PI);
-      const flex=end*.89*Math.max(0,Math.cos(phase))*h.pace;
+      // Offset the front feet a quarter cycle for a four-beat walk.
+      const phase=h.phase+(side===end?0:Math.PI)+(end>0?walk*Math.PI/2:0);
+      const flex=end*(.89-.28*walk)*Math.max(0,Math.cos(phase))*h.pace;
       thigh.rotation.x=-.49*Math.sin(phase)*h.pace-flex*.5;
       shin.rotation.x=flex;
       if(g>0){
@@ -196,6 +199,7 @@ export function ride(state,peers,local,dt,now) {
     rider.rightKnee.rotation=rot(51,0,-53);
     rider.leftArm.rotation=rot(-40,0,-8);
     rider.rightArm.rotation=rot(-40,0,8);
+    rider.body.rotation.z+=.036*walk*h.pace*Math.sin(h.phase);
     rider.body.rotation.x+=g*(.39+.06*Math.sin(h.phase));
     rider.body.position.y+=g*(.074-.038*lift);
     rider.body.position.z-=.08*g;

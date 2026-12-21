@@ -56,3 +56,14 @@ for(const sku of ["map","bread","ale","rod"]){
  }
 }
 console.log("Mounted reading, eating, drinking and carrying passed");
+for(const speed of [2.85,5.15,8.3]){
+ for(let i=0;i<110;i++){
+  f.root.position.z+=speed*.02;
+  O.ride({mount:horse.name},new Map(),f,.02,i*20);
+ }
+ assert(Math.abs(horse.walk-(speed===2.85?1:0))<.001);
+ assert(Math.abs(horse.fast-(speed===8.3?1:0))<.001);
+ const angles=horse.legs.map(l=>(l.thigh.rotation.x+.5*l.shin.rotation.x).toFixed(3));
+ assert.equal(new Set(angles).size,speed===5.15?2:4);
+}
+console.log("Four-beat walk, paired trot and extended gallop passed");

@@ -192,3 +192,23 @@ const scene=actor.root.getScene(),before=scene.meshes.length;
 clash(actor,m.f,timed(100));clash(actor,m.f,timed(100));
 assert.equal(scene.meshes.length,before+4);
 console.log("Tight parry window, faster return, master bait and spark reuse passed");
+const {jumpPose,jumpPhase}=await import("../actors.js");
+for(const fps of [30,60])for(const peak of [.18,.74]){
+ const f=traveler("adced123");
+ const j={start:0,release:peak===.18?45:800,lead:-1,peak};
+ let high=0,land=0;
+ T.Time.deltaTime=1/fps;
+ for(let t=0;t<2000;t+=1000/fps){
+  T.Animate(f,1);
+  f.blade={mode:"cut",at:j.release,power:.6,side:1};
+  hold(f,weapon,null,t,false);
+  const state=jumpPhase(t<j.release?{start:0}:j,t);
+  jumpPose(f,j,state);
+  high=Math.max(high,state.height);
+  if(state.landed&&!land)land=t;
+  assert(!f.failedAction&&Number.isFinite(f.body.position.y));
+  if(state.done){assert(t-land>=140&&state.height===0);break}
+ }
+ assert(land&&Math.abs(high-peak)<.004);
+}
+console.log("Jump apex, sword handling and recovery at 30 and 60 FPS passed");
