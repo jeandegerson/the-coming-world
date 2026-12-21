@@ -1,6 +1,6 @@
 import * as T from "./town.js";
 import {V,Surface,Block} from "./render.js";
-import {recover,fallDuration,hold,prop,turn,sweep,impactDelay,bladeDuration,smooth} from "./actors.js";
+import {recover,fallDuration,hold,prop,turn,clash,sweep,strikeDelay,bladeDuration,smooth} from "./actors.js";
 import {audio} from "./audio.js";
 
 const sword={id:"ward-blade",sku:"sword"}, sides=[-1,0,1,2];
@@ -47,7 +47,9 @@ export function think(b,now,d,player){
   const r=b.random;
   if(b.last!==player){
     b.last=player;
-    b.watch.push({time:now+112+r()*87-38*b.skill,move:player});
+    const delay=112+r()*87-38*b.skill;
+    // Keep observations in order. A feint can draw a real commitment.
+    b.watch.push({time:Math.max(now+delay,b.watch.at(-1)?.time||0),move:player});
   }
   while(b.watch.length&&b.watch[0].time<=now){
     const m=b.seen=b.watch.shift().move;
@@ -57,10 +59,14 @@ export function think(b,now,d,player){
     }
   }
   const seen=b.seen,m=b.move;
-  const threat=seen?.mode==="wind"||seen?.mode==="cut"&&now-seen.at<impactDelay(seen.power);
+  const threat=seen?.mode==="wind"||seen?.mode==="cut"&&now-seen.at<strikeDelay(seen);
   const repeat=repeatSide(b,seen?.side);
+  if(b.bait&&threat){
+    b.bait=false;
+    if(seen.side===b.expect)b.lower=now;
+  }
   const defend=()=>{
-    b.read=seen;
+    b.read=seen;b.bait=false;
     b.move={mode:"guard",side:mirror(seen.side),at:now};
     b.lower=now+(seen.mode==="cut"?320:560+r()*310);
   };
@@ -72,12 +78,12 @@ export function think(b,now,d,player){
   if(m?.mode==="wind"){
     if(now>=b.release){
       const power=clamp((now-m.at-b.pause)/1350,0,1);
-      b.move={mode:"cut",side:m.side,at:now,power,drive:b.advance||0};
+      b.move={mode:"cut",side:m.side,at:now,power,quick:!!m.quick,drive:b.advance||0};
       b.ready=now+bladeDuration(power);
       b.next=b.ready+85+r()*195-75*b.skill;
     }else if(b.feint&&now>b.release-290&&seen?.mode==="guard"&&seen.side===mirror(m.side)){
       b.feint=false;
-      b.move={...m,side:mirror(m.side)===0?1:0};
+      b.move={...m,side:mirror(m.side)===0?1:0,changed:now};
     }
     return;
   }
@@ -90,6 +96,7 @@ export function think(b,now,d,player){
   }
   if(m?.mode==="guard"&&now<b.lower)return;
   b.move=null;
+  b.bait=false;
   // Anticipate a repeated quick cut once per observed swing, leaving other lines open.
   if(seen?.mode==="cut"&&b.predicted!==seen&&repeatSide(b,seen.side)>=3&&d<2.4&&now-seen.at>360){
     b.predicted=seen;
@@ -108,6 +115,14 @@ export function think(b,now,d,player){
     b.evade=now+290;
   }
   if(now<b.evade||now<b.next||d>2.32)return;
+  const habit=b.history.at(-1);
+  if(!threat&&habit!=null&&repeatSide(b,habit)>=3&&now>(b.baitAgain||0)&&
+      now>=(b.counter||0)&&d<2&&r()<.32){
+    b.expect=habit;b.bait=true;b.baitAgain=now+5200;
+    b.move={mode:"guard",side:habit===0?1:0,at:now};
+    b.lower=now+430;b.next=now+520;
+    return;
+  }
   const opening=now<b.counter||seen?.mode==="stun"||seen?.mode==="cut"&&now-seen.at>240;
   const options=sides.filter(s=>s!==b.previous && (b.skill<-.25||seen?.mode!=="guard"||seen.auto||mirror(s)!==seen.side));
   let side=options[Math.floor(r()*options.length)];
@@ -120,9 +135,9 @@ export function think(b,now,d,player){
     side=b.previous??0;
     b.pause=220-400*b.skill;
   }else b.pause=0;
-  b.feint=duration>600&&r()<.58+.26*b.skill;
+  b.feint=duration>600&&b.skill>=-.25&&r()<(seen?.mode==="guard"?.88:.58+.26*b.skill);
   b.release=now+duration+b.pause;
-  b.move={mode:"wind",at:now,side,pace:duration/(duration+b.pause)};
+  b.move={mode:"wind",at:now,side,quick:now<b.perfectUntil,pace:duration/(duration+b.pause)};
   b.previous=side;
 }
 
@@ -133,15 +148,16 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
     if(!hit)continue;
     const {result,force}=hit;
     b[incoming?"teacherBind":"studentBind"]=hit;
-    audio.swordImpact(result,force);
+    audio.swordImpact(hit.perfect?"perfect":result,force);
+    if(hit.perfect&&!incoming)b.perfectUntil=now+460;
     if(incoming)b.skill=clamp(b.skill+({hit:-.21,partial:-.09,block:.13,parry:.24})[result],-1,1);
     else if(result==="hit")b.skill=clamp(b.skill+.07,-1,1);
     if(!incoming&&result==="parry"){
       b.lower=now+85;b.next=now+95;b.counter=now+620;
     }
     if(result!=="hit"){
-      separate(now,incoming&&result==="partial");
-      b.separate=now+320;
+      separate(now,incoming&&result==="partial",hit,incoming);
+      b.separate=now+180+220*force;
       if(incoming||result!=="parry")b.next=Math.max(b.next,now+420);
     }
     if(result==="block")continue;
@@ -151,7 +167,7 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
       if(!incoming)b.evade=now+400;
       return damage>0;
     }
-    const length=result==="hit"?240+force*640:780+cut.power*380;
+    const length=result==="hit"?240+force*640:780+cut.power*380+(hit.perfect?130:0);
     if(incoming===(result==="hit"))stagger(now,length,result==="hit",force,cut.side);
     else{
       b.move={mode:"stun",at:now,length,hit:result==="hit",power:force,side:cut.side};
@@ -193,6 +209,14 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
           }
         }else note("You "+b.mine+" · Master "+b.theirs+" · First to "+b.goal);
       }
+      if(b.studentBind&&b.studentBind!==b.lastCheck){
+        b.lastCheck=b.studentBind;
+        if(b.studentBind.result!=="hit"){
+          f.checkBlade=b.studentBind;
+          clash(f,student,b.studentBind);
+        }
+      }
+      if(b.teacherBind&&b.teacherBind!==f.bind&&b.teacherBind.result!=="hit")clash(f,student,b.teacherBind);
       if(b.teacherBind)f.bind=b.teacherBind;
       if(student&&b.studentBind)student.bind=b.studentBind;
       if(master.b){
@@ -200,7 +224,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
         look=Math.atan2(dx,dz);
         if(now>b.change){b.circle*=-1;b.change=now+900+b.random()*1500}
         const mode=b.move?.mode;
-        const close=mode==="wind"||mode==="cut"&&now-b.move.at<impactDelay(b.move.power)+40;
+        const close=mode==="wind"||mode==="cut"&&now-b.move.at<strikeDelay(b.move)+40;
         const distance=now<b.counter?1.27:now<b.separate?2.32:now<b.evade?2.75:close?1.32:mode==="cut"?2.25:mode==="guard"?1.53:1.78;
         const advance=clamp((d-distance)*5,-2.18,2.25);
         const cross=(close?.33:d>2.6?.34:1.19)*b.circle;

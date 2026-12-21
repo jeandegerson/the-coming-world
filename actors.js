@@ -53,14 +53,15 @@ export function edge(side,phase,drive=0){
 }
 export const sweepSpan=power=>134+power*24;
 export function contactForce(cut,along){
-  const leverage=.45+.55*smooth((along-.15)/.59);
-  return clamp((.15+.78*cut.power+.17*(cut.drive||0))*leverage);
+  const leverage=.32+.68*smooth((along-.15)/.59);
+  return clamp((.15+.78*cut.power+.24*(cut.drive||0))*leverage);
 }
 // Integrate the path between updates. Keep a separate cursor per target so
 // slow frames and late movement packets never skip the middle of a swing.
+export const strikeDelay=cut=>impactDelay(cut.power)-(cut.quick?60:0);
 export function sweep(cut,attacker,defender,guard,now,tracker,key){
   if(cut?.mode!=="cut"||tracker[key]===cut.at)return;
-  const mid=cut.at+impactDelay(cut.power),span=sweepSpan(cut.power);
+  const mid=cut.at+strikeDelay(cut),span=sweepSpan(cut.power);
   if(now<mid-span*.62||now>cut.at+620)return;
   const cursor=key+"Cursor",previous=tracker[cursor];
   const from=previous?.at===cut.at?previous.time:mid-span*.62;
@@ -83,7 +84,9 @@ export function sweep(cut,attacker,defender,guard,now,tracker,key){
     const result=bladeContact(attacker,defender,guard,time,cut.side,cut.power);
     if(!result)continue;
     tracker[key]=cut.at;
-    return {result,force:contactForce(cut,along),at:cut.at,phase,time};
+    const age=time-(guard?.changed??guard?.at);
+    const perfect=result==="parry"&&age>=0&&age<=145;
+    return {result,perfect,force:contactForce(cut,along),at:cut.at,phase,time,side:cut.side};
   }
 }
 export function bladeContact(attacker,defender,guard,impact,side=0,power=0){
@@ -429,12 +432,14 @@ function animateItem(f, item, start, now, local) {
     const m=f.blade, t=m?Math.max(0,now-m.at):0;
     const power=m?.power||0,cut=m?.mode==="cut";
     // Extend the preparation before contact, then accelerate through the cut.
-    const swingTime=cut?Math.max(0,t-impactDelay(power)+195):0;
+    const delay=cut?strikeDelay(m):0;
+    const swingTime=cut?Math.max(0,t-delay+195):0;
     const wind=m?.mode==="wind"?smooth(t/300):cut?
       (1-smooth((swingTime-55)/190))*smooth((power*1350+2*t)/300):0;
     // Reconstruct the same load from the replicated start time and carry it into release.
     const load=wind*(cut?power:clamp(t*(m?.pace??1)/1350));
-    const recovery=cut?smooth((swingTime-315)/(bladeDuration(power)-impactDelay(power)-120)):0;
+    const miss=cut&&f.overreach?.at===m.at&&f.bind?.at!==m.at?f.overreach.extra:0;
+    const recovery=cut?smooth((swingTime-315)/(bladeDuration(power)+miss-delay-120)):0;
     const slash=cut?smooth((swingTime-50)/225)*(1-recovery):0;
     const guard=m?.mode==="guard"?smooth(t/125):m?.mode==="lower"?(1-smooth(t/210))*smooth((power*1350+t)/125):0;
     const struck=m?.mode==="stun"&&m.hit;
@@ -488,6 +493,21 @@ function animateItem(f, item, start, now, local) {
     hand.z+=.08*guard-.23*load;
     hand.x+=.19*shock;
     hand.y+=.19*shock-.23*buckle;
+    // A checked blade yields at the wrist before the torso settles.
+    const check=f.checkBlade;
+    if(check){
+      const age=now-check.time;
+      if(age>300)f.checkBlade=null;
+      const jolt=Math.sin(Math.PI*clamp(age/300))*(.32+.68*check.force);
+      hand.z-=.158*jolt;
+      hand.y-=.078*jolt;
+      f.body.rotation.x-=.105*jolt;
+      f.body.rotation.y+=(check.side===-1?-1:1)*.14*jolt;
+    }
+    // Carry the finishing line through recovery without restarting the pose.
+    const finish=cut&&(f.bind?.at!==m.at||f.bind.result==="hit")?Math.sin(Math.PI*recovery):0;
+    hand.x-=.15*sign*finish;
+    hand.y+=(low?.19:lateral?.045:-.11)*finish;
     if(f.rebound?.partial){
       const jolt=Math.sin(Math.PI*clamp((now-f.rebound.at)/270));
       f.body.rotation.x-=.18*jolt;
@@ -497,8 +517,8 @@ function animateItem(f, item, start, now, local) {
     const bound=cut&&f.bind?.at===m.at&&f.bind.result!=="hit";
     const span=sweepSpan(power);
     // Compensate for the smoothing of the wrist as the blade crosses centre.
-    const raw=(t-impactDelay(power)+16)/span;
-    const bounce=bound?smooth((now-f.bind.time)/155):0;
+    const raw=(t-delay+16)/span;
+    const bounce=bound?(.83+.43*f.bind.force)*smooth((now-f.bind.time)/150):0;
     const phaseCut=bound?Math.max(-.86,f.bind.phase-.48*bounce):Math.min(1,raw);
     const path=cut?edge(side,phaseCut,m.drive):null;
     const pathWeight=cut?smooth((raw+1.35)/.67)*(1-recovery):0;
@@ -513,7 +533,7 @@ function animateItem(f, item, start, now, local) {
     f.prop.position=V(0,-.308,0);
     const pitch=.65+((low?2.35:lateral?.36:-.55)-.65)*wind+
       ((low?.58:lateral?1.42:2.04)-.65)*slash+((low?2.67:lateral?.26:.19)-.65)*guard-.55*recoil+(low?.72:lateral?-.48:-.83)*load;
-    const roll=-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
+    const roll=.34*sign*finish-.38*(1-active)+(lateral?sign*(-1.28*wind+1.16*slash-.48*guard):1.32*guard)+
       (f.inSaddle?-.24:0);
     let desired=Q.FromEulerVector(V(pitch,lateral?sign*(.42*wind-.56*slash+.72*load):-.12,roll));
     if(pathWeight){
@@ -706,4 +726,42 @@ export function workForge(f,now,listener){
    s.rotation.z=i+impact*10;
   }
  }
+}
+
+// Reuse one brief spray of metal flecks. No render callback between clashes.
+const flecks=new WeakMap();
+export function clash(a,b,hit){
+  if(!a||!b||(!hit.perfect&&(hit.force<.55||Math.random()>.32)))return;
+  const scene=a.root.getScene();
+  let pool=flecks.get(scene);
+  if(!pool){
+    const mat=new BABYLON.StandardMaterial("Hot steel",scene);
+    mat.disableLighting=true;
+    mat.emissiveColor=new BABYLON.Color3(1,.75,.34);
+    const sparks=Array.from({length:4},()=>{
+      const s=BABYLON.MeshBuilder.CreateBox("Steel fleck",{width:.009,height:.044,depth:.009},scene);
+      s.material=mat;s.isPickable=false;return s;
+    });
+    pool={sparks};flecks.set(scene,pool);
+  }
+  const origin=Vec.Center(a.root.position,b.root.position);
+  origin.y+=a.inSaddle||b.inSaddle?2.05:1.23;
+  pool.age=0;
+  for(const s of pool.sparks){
+    s.setEnabled(true);s.position.copyFrom(origin);
+    s.rotation.z=Math.random()*3-1.5;
+    s.velocity=V(-Math.sin(s.rotation.z)*1.7,Math.cos(s.rotation.z)*1.35,Math.random()*2-1);
+  }
+  if(pool.tick)return;
+  pool.tick=scene.onBeforeRenderObservable.add(()=>{
+    const dt=Math.min(.05,scene.getEngine().getDeltaTime()/1000);
+    pool.age+=dt;
+    for(const s of pool.sparks){
+      s.velocity.y-=dt*12;
+      s.position.addInPlace(s.velocity.scale(dt));
+      s.scaling.setAll(Math.max(0,1-pool.age*5));
+      if(pool.age>=.2)s.setEnabled(false);
+    }
+    if(pool.age>=.2){scene.onBeforeRenderObservable.remove(pool.tick);pool.tick=null}
+  });
 }

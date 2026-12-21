@@ -176,3 +176,19 @@ for(const pace of [.5,1])for(const fps of [30,60]){
  console.log("Gait clearance",pace,fps,min,max);
  assert(min>-.05&&min<.045&&(pace===1?max>.22:max>.11&&max<.21));
 }
+const {clash,strikeDelay}=await import("../actors.js");
+const timed=age=>sweep(cut,me,foe,{mode:"guard",side:0,at:check(0,1.5,0).time-age},20500,{},"test");
+assert(timed(110).perfect);
+assert(!timed(175).perfect&&timed(175).result==="parry");
+assert(!timed(450).perfect&&timed(450).result==="block");
+assert.equal(strikeDelay(cut)-strikeDelay({...cut,quick:true}),60);
+const lure=bout(0,()=>.15);
+lure.history=[1,1,1];
+think(lure,2000,1.55,null);
+assert(lure.bait&&lure.move.side!==-1);
+think(lure,2010,1.55,wind);think(lure,2160,1.55,wind);
+assert.equal(lure.move.side,-1);
+const scene=actor.root.getScene(),before=scene.meshes.length;
+clash(actor,m.f,timed(100));clash(actor,m.f,timed(100));
+assert.equal(scene.meshes.length,before+4);
+console.log("Tight parry window, faster return, master bait and spark reuse passed");

@@ -15,7 +15,7 @@ import * as T from "./town.js";
 import { partition,treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
-  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, sweep, bladeDuration, chopBeat, workForge,
+  actors, recover, fallDuration, retreatYaw, backstep, strokeBack, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
   turn,
   hold,
@@ -900,7 +900,7 @@ function armed(){
 }
 // One pending intent, never a chain of attacks. A guard can interrupt a
 // wind-up, or take over after the damaging portion of a committed cut.
-let pendingBlade=null,guardAt=0;
+let pendingBlade=null,guardAt=0,feint=null,riposteUntil=0;
 function clearPending(){
   if(pendingBlade)pendingBlade.button.style.opacity="";
   pendingBlade=null;
@@ -915,6 +915,9 @@ activity.blade=(mode,id,button)=>{
   if(!armed())return;
   if(swordInput?.label===mode||pendingBlade?.mode===mode&&!pendingBlade.released&&now<pendingBlade.start)return;
   clearPending();
+  if(mode==="Defend"&&swordInput?.label==="Attack"&&now-f.blade.at>=100){
+    feint={side:f.blade.side,until:now+420};
+  }
   if(swordInput)activity.endBlade(swordInput.id,false);
   const start=mode==="Defend"?guardAt:readyAt;
   if(now<start){
@@ -942,8 +945,16 @@ activity.endBlade=(id,commit)=>{
     f.blade={...f.blade,mode:"lower",since:f.blade.at,at:now,power};
   }else{
     const at=Math.round(now);
-    f.blade={mode:"cut",power,side,at,drive:f.advance||0};readyAt=now+bladeDuration(power);
+    const drive=f.advance||0;
+    const quick=now<riposteUntil||!!(feint&&now<feint.until&&side!==feint.side);
+    feint=null;riposteUntil=0;
+    f.blade={mode:"cut",power,side,at,drive,quick};
+    readyAt=now+bladeDuration(power);
     guardAt=now+370+power*270;
+    // Reserve extra recovery for a committed running miss. Contact refunds it.
+    const extra=Math.round(230*(f.sprint||0)*Math.max(0,drive)*power);
+    f.overreach=extra?{at,extra}:null;
+    readyAt+=extra;guardAt+=extra;
     if(world.online&&world.peers.size)request("swing",at+":"+(power<1/3?1:power<2/3?2:3));
     audio.cue("cloth",.65+power*.35);
   }
@@ -961,19 +972,30 @@ for(const kind of ["pointerup","pointercancel","lostpointercapture"])
 function stagger(now,length,hit=false,power=0,side=0){
   if(swordInput)activity.endBlade(swordInput.id,false);
   clearPending();
+  f.overreach=feint=null;riposteUntil=0;
   guardAt=now+length;
   readyAt=Math.max(readyAt,guardAt);
   f.blade={mode:"stun",at:now,length,hit,power,side};
 }
-function separate(now,partial=false){
-  if(!mounted&&!seat&&!stair&&!activity.down)f.rebound={at:now,x:-Math.sin(facing),z:-Math.cos(facing),partial};
+function separate(now,partial=false,contact,defending=false){
+  if(defending&&contact){
+    f.checkBlade=contact;
+    if(contact.perfect)riposteUntil=now+460;
+  }
+  if(!mounted&&!seat&&!stair&&!activity.down)f.rebound={at:now,x:-Math.sin(facing),z:-Math.cos(facing),partial,distance:defending?.065+.215*(contact?.force||0):.11};
 }
 function swordFrame(now){
   if(!armed()){
+    f.overreach=feint=null;riposteUntil=0;
     clearPending();
     if(swordInput)activity.endBlade(swordInput.id,false);
     f.blade=null;
     return;
+  }
+  if(f.overreach&&f.bind?.at===f.overreach.at){
+    readyAt-=f.overreach.extra;guardAt-=f.overreach.extra;
+    if(pendingBlade)pendingBlade.start-=f.overreach.extra;
+    f.overreach=null;
   }
   resumeBlade(now);
   if(swordInput)aimBlade(now);
@@ -997,13 +1019,14 @@ function swordFrame(now){
       if(!contact||obstructed(pos.add(V(0,1,0)),root.position.add(V(0,1,0)),{}))continue;
       const {result,force}=contact;
       (incomingHit?peer.f:f).bind=contact;
-      audio.swordImpact(result,force);
+      audio.swordImpact(contact.perfect?"perfect":result,force);
+      if(result!=="hit")clash(f,peer.f,contact);
       if((result==="hit"||result==="partial")&&incomingHit&&world.online){
         const target=[cut.at,other.id,held().id,pose().loft?1:0,result==="partial"?"partial":"full"].join(":");
         request("contact",target);
       }
-      if(result!=="hit")separate(now,result==="partial"&&incomingHit);
-      if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380);
+      if(result!=="hit")separate(now,result==="partial"&&incomingHit,contact,incomingHit);
+      if(result==="parry"&&!incomingHit)stagger(now,780+cut.power*380+(contact.perfect?130:0));
       if(result==="hit"&&incomingHit)stagger(now,240+force*640,true,force,cut.side);
       if(result==="block"&&incomingHit)readyAt=Math.max(readyAt,now+100+cut.power*160);
     }
@@ -1115,7 +1138,7 @@ function walk(dt) {
     let before = pos;
     if(f.rebound){
       const r=f.rebound,t=(world.now()-r.at)/270;
-      const amount=(r.partial?.31:.16)*(smooth(t)-smooth(Math.max(0,t-dt/.27)));
+      const amount=(r.partial?.31:r.distance)*(smooth(t)-smooth(Math.max(0,t-dt/.27)));
       const q=pos.add(V(r.x*amount,0,r.z*amount));
       if(!mounted&&!activity.down&&!stair&&free(q,true))pos=q;
       if(t>=1)f.rebound=null;

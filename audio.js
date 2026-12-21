@@ -195,6 +195,7 @@ const localDetails=[[7,30,12,"pulley"],[6.5,14,6,"crock"],[14,31,6,"crock"],
  [14,15,8,"hay"],[51,21,18,"mallet"],[-25,81,8,"crock"],[-39,46,13,"pulley"],
  [-73,29,23,"hay"],[-33,-40,18,"hay"],[-132,32,11,"wood"],[143,378,16,"hay"]];
 const cues={
+  parryRing:[[3830,.16,.055,0,1.4,1650],[1960,.28,.53,.002,65],[3340,.20,.84,.006,94],[4460,.125,.61,.012,110],[2450,.11,.37,.036,62]],
   bladeClash:[[4200,.16,.056,0,1.2,2000],[1720,.31,.57,.002,53],[2830,.22,.73,.004,78],[4920,.15,.42,.008,95],[980,.14,.19,.009,20]],
   bodyHit:[[186,.29,.19,0,3,69],[610,.18,.12,.007,1.8,220],[1560,.095,.074,0,.8,440],[93,.22,.21,.018,4,53]],
   bladeDrop:[[840,.19,.19,0,4],[2030,.14,.32,.004,46],[1310,.12,.14,.108,24]],
@@ -264,7 +265,7 @@ export const audio = {
   swordImpact(result,power,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running")return;
     const hit=result==="hit";
-    this.cue(hit?"bodyHit":"bladeClash",.72+.28*power,scene);
+    this.cue(hit?"bodyHit":result==="perfect"?"parryRing":"bladeClash",.72+.28*power,scene);
   },
   animal(kind,distance,pan=0,deliberate=false,scene=Module.villageAudio){
     if(!scene||scene.context.state!=="running"||!Object.hasOwn(calls,kind))return;
