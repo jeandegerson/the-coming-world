@@ -262,6 +262,10 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="egg"){
+    Oval("Shell",root,V(0,-.012,0),V(.122,.142,.122),T.linen);
+    Oval("Egg crown",root,V(0,.021,0),V(.109,.129,.109),T.linen);
+    root.scaling.x=.22+.78*fraction;
   } else if(sku==="mint"||sku==="sage"){
     const m=sku==="mint"?T.sage:T.spruce;
     Block("Herb stems",V(),V(.016,.24,.016),m,false,root);

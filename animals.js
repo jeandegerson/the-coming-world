@@ -129,7 +129,10 @@ export function populateAnimals(){
   add("cat",-21,77,0,9,ink,.48,12,32);
   add("dog",0,4,0,16,tawny,.85,14,11);
   add("dog",1,25,0,14,dark,.96,13,17);
-  for(let i=0;i<6;i++)add("hen",-10+i%3*1.68,1.67+Math.floor(i/3)*.66,1.18,0,[cream,russet,dark][i%3],.76+i*.019,3+i*.2,4+i);
+  // Same six shared foraging paths as tcw.hen_runs (feeding and laying).
+  const runs=[[-10.7,2,6,0],[-10.2,2.2,-1.1,5.6],[-15.8,3.6,5.4,1.5],
+    [-16,8.3,5,-1.6],[-10.6,-2.5,5.8,-1.2],[-11,-4.9,3.8,-3.2]];
+  runs.forEach(([x,z,dx,dz],i)=>add("hen",x,z,dx,dz,[cream,russet,dark][i%3],.76+i*.019,11+i,7+i));
   for(let i=0;i<7;i++)add("sheep",-33+i*2,-42-i%3,1,-4,i===4?silver:cream,.84+(i*7%5)*.05,9+i*.6,18+i);
   add("deer",94,63,2,10,tawny,1,14,19);
   add("deer",-104,94,6,4,russet,.92,11,25);

@@ -382,7 +382,27 @@ body:has(#screenMode:not([hidden])) #status {
 #jump.loading {background-image:linear-gradient(to right,#ad732d99 var(--charge),transparent var(--charge))}
 #hud:has(input:focus) #jump,#hud:has(#items:not([hidden])) #jump {display:none}
 #hud #chat {max-width:calc(100% - var(--right) - var(--left) - 78px)}
-body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;transform:translateX(50%);pointer-events:none}
+body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none}
+#screenMode {right:calc(var(--right) + 68px)}
+#hud #status {right:calc(var(--right) + 68px)}
+#hud #actions {
+  align-items:flex-end;justify-content:flex-end;gap:3px;padding:3px;
+  background:#20171061;border-color:#d3af7847;box-shadow:none;
+  text-shadow:0 1px 3px #000;
+}
+#hud #actions .actionRow {justify-content:flex-end;gap:3px}
+#hud #actions .actionRow + .actionRow {padding-top:2px;border:0}
+#hud #actions button {
+  font-size:14px;padding:5px 9px;min-height:38px;
+  background:#21191191;border-color:#dfbc8473;text-shadow:0 1px 3px #000;box-shadow:none;
+}
+#hud #actions button:active,#hud #actions button.selected {background:#74512dda}
+#hud #actions button[data-blade] {min-height:44px}
+#hud #actions:has(#timer) {width:244px}
+#hud #actions #timer {font-size:13px;text-align:right;padding:1px 4px}
+@media (orientation:landscape) and (min-width:600px) {
+  #hud:has(#jump[hidden]) #actions {bottom:var(--low);max-width:calc(55% - var(--right) - 8px)}
+}
 
 /* Keep a short local transcript available while composing. */
 #chat:not(:has(#message:focus)) #lines > :is(.expired,:nth-last-child(n+4)) {display:none}

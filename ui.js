@@ -17,6 +17,7 @@ activity.canTrade=id=>!!shops[id];
 let trading=null;
 const sprig=color=>'<g transform="rotate(23 32 32)"><path stroke="#9a9d61" stroke-width="3" d="M32 59V9"/><path fill="'+color+'" d="M31 46Q8 46 7 26Q27 25 31 46M33 40Q35 19 55 21Q56 39 33 40M31 29Q12 24 15 10Q31 11 31 29M32 23Q28 7 42 3Q47 17 32 23"/><path stroke="#e4b76e" stroke-width="4" d="M26 48H38"/></g>';
 const icons = {
+  egg:'<path fill="#c59464" d="M32 4C18 4 9 30 11 43C15 65 49 65 53 43C55 30 46 4 32 4"/><path fill="#f2dab0" d="M31 4C19 4 11 29 12 41Q18 57 39 48Q55 32 38 7Z"/><ellipse fill="#fff3d8" cx="24" cy="23" rx="4" ry="8" transform="rotate(20 24 23)"/><path stroke="#a27553" stroke-width="2" d="M19 39h2m6 5h2m10-12h2"/>',
   mint:sprig("#83ae65"),sage:sprig("#93a69a"),
   liqueur:'<path fill="#496034" stroke="#94a86c" stroke-width="2" d="M26 9H38V22Q57 33 49 55Q32 62 15 55Q7 33 26 22Z"/><path fill="#b48852" d="M25 4H39V12H25Z"/><path stroke="#ebbf65" stroke-width="3" d="M24 14H40M14 36H50"/><circle cx="32" cy="41" r="9" fill="#9c3524" stroke="#d79555"/><path fill="#ffe3a4" d="M32 35L35 41 32 47 29 41Z"/>',
   stew:'<path fill="#a5653e" d="M3 25H61Q56 56 32 56Q8 56 3 25"/><ellipse cx="32" cy="25" rx="28" ry="13" fill="#d2943c" stroke="#efd3a1" stroke-width="3"/><path fill="#678040" d="M17 25L26 17 31 26ZM34 30L46 21 47 30Z"/><circle cx="36" cy="20" r="4" fill="#a34323"/>',
@@ -92,7 +93,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),egg:"Egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
