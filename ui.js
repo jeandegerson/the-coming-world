@@ -7,34 +7,55 @@ import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
 const shops={
-  0:["Innkeeper","ale",3],1:["Scribe","map",5],2:["Baker","bread",2],
-  3:["Fruit seller","apples",2],4:["Cheesemonger","cheese",3],17:["Fisherman","rod",5],
-  38:["Baker","bread",2],39:["Cheesemonger","cheese",3],40:["Smith","axe",10],
-  42:["Innkeeper","ale",3],60:["Blacksmith","axe",10]
+  0:"Innkeeper",1:"Scribe",2:"Baker",
+  3:"Fruit seller",4:"Cheesemonger",17:"Fisherman",
+  38:"Baker",39:"Cheesemonger",40:"Smith",
+  42:"Innkeeper",60:"Blacksmith"
 };
 activity.canTrade=id=>!!shops[id];
 let trading=null;
 const icons = {
+  pie:'<ellipse fill="#844327" cx="32" cy="38" rx="25" ry="14"/><ellipse fill="#c07b36" cx="32" cy="32" rx="29" ry="15"/><ellipse fill="#e5ac57" cx="32" cy="28" rx="26" ry="14" stroke="#ffcf7d" stroke-width="3" stroke-dasharray="3 2"/><path stroke="#754024" stroke-width="3" d="M19 30l6-8m3 11 7-11m3 11 6-9"/>',
+  log:'<g transform="rotate(-32 32 32)"><path fill="#77442c" d="M12 16H51V48H12Z"/><path fill="#a5663b" d="M10 18H52V25L12 30Z"/><path stroke="#462a21" stroke-width="3" d="M14 34h24m-9 8h22M24 23h18"/><ellipse fill="#deb477" stroke="#57311e" stroke-width="3" cx="12" cy="32" rx="10" ry="16"/><ellipse fill="none" stroke="#955634" stroke-width="2" cx="12" cy="32" rx="5" ry="10"/></g>',
+  branch:'<path stroke="#71432b" stroke-width="8" d="M8 57L49 6M31 31L58 27"/><path stroke="#bf8654" stroke-width="3" d="M6 55L47 4M33 29L57 25"/>',
+  stone:'<path fill="#797774" d="M4 37L16 18 39 12 57 24 61 43 40 53 15 50Z"/><path fill="#b7b0a2" d="M4 37L16 18 39 12 47 22 27 34Z"/><path fill="#595757" d="M27 34L57 24 61 43 40 53Z"/>',
+  feather:'<path fill="#e7d9b6" d="M11 49L13 29 19 35 19 23Q35 2 58 5L49 25 38 29 44 31 29 43Z"/><path fill="#a08c71" d="M11 49L58 5 49 25 38 29 44 31 29 43Z"/><path stroke="#f7e8c4" stroke-width="2" d="M5 58L49 13"/>',
+  mushroom:'<path fill="#e6cfaa" d="M29 23L21 54Q34 61 43 53L36 23Z"/><path fill="#995335" d="M4 32Q30-17 60 32Q32 46 4 32"/><path fill="#c68250" d="M6 30Q23 4 38 14L25 17 16 29Z"/>',
+  pear:'<path fill="#a8a04c" d="M25 16Q35 9 40 24L54 43Q53 60 30 58Q5 55 12 37Z"/><path fill="#ded275" d="M25 22L13 40 19 50 25 32Z"/><path stroke="#795436" stroke-width="4" d="M31 16L37 4"/>',
+
   meat:'<path d="M9 26Q15 5 33 12L52 22Q64 40 40 51Q14 60 9 26" fill="#9c4840" stroke="#ebc799" stroke-width="4"/><ellipse cx="26" cy="27" rx="6" ry="5" fill="#efddbc"/>',
-  sword:'<path fill="#dbd9c5" stroke="#645548" d="M14 44L47 8L59 5L56 17L21 51Z"/><path fill="#929291" d="M59 5L56 17L21 51L18 47Z"/><path stroke="#daaa58" stroke-width="5" d="M8 37L28 57M18 47L6 59"/>',
+  sword:'<g transform="rotate(44 32 32)"><path fill="#c3c6c6" stroke="#393639" d="M27 43V-1L32-9 37-1V43Z"/><path fill="#858893" d="M32-9L37-1V43H32Z"/><path stroke="#4a4951" stroke-width="2" d="M32 42V6"/><path stroke="#5c3626" stroke-width="7" d="M32 45V63"/><path stroke="#ba9165" stroke-width="6" stroke-dasharray="1 3" d="M32 46V63"/><path stroke="#88817b" stroke-width="4" d="M16 41L32 43 48 41"/><circle fill="#aaa7a0" stroke="#494746" cx="32" cy="65" r="5"/></g>',
   axe:'<g transform="rotate(34 24 22)"><path fill="#ae7044" stroke="#5d3821" stroke-width="2" d="M23 9h6v48h-7z"/><path fill="#90949a" stroke="#413830" stroke-width="2" d="M14 10h17l18-8q7 14 1 27l-19-9H14Z"/><path fill="#ede3c7" d="M45 5l4-3q7 14 1 27l-4-2q4-11-1-22"/></g>', 
   map:'<path fill="#e4c081" stroke="#794321" stroke-width="2" d="M4 13L22 6L42 14L59 8V51L42 57L22 49L4 55Z"/><path fill="none" stroke="#476f79" stroke-width="3" d="M32 11Q11 29 32 34T32 53"/><path stroke="#87572d" opacity=".5" d="M22 7V49M42 14V57"/><circle fill="#a42d1e" cx="43" cy="28" r="5"/>',
   rod: '<path fill="none" stroke="#ddaf69" stroke-width="4" d="M6 58Q26 8 52 6"/><path fill="none" stroke="#ede2ba" stroke-width="2" d="M52 6V50q-5 13-10 2"/><ellipse cx="52" cy="36" rx="5" ry="8" fill="#be5634"/>',
-  fish: '<path fill="#86a08a" d="M4 16L20 26Q43 6 61 31Q44 57 20 38L4 48Z"/><path fill="#e6d3a3" d="M20 36Q41 42 60 31Q45 54 20 36"/><circle cx="48" cy="28" r="3" fill="#282222"/>',
+  fish: '<path fill="#9d4b39" d="M3 15L24 28V36L3 48L8 32Z"/><path fill="#86a08a" d="M15 29Q43 6 61 31Q44 57 15 36Z"/><path fill="#e6d3a3" d="M20 36Q41 42 60 31Q45 54 20 36"/><circle cx="48" cy="28" r="3" fill="#282222"/>',
   bag: '<path fill="#88512b" d="M23 19 16 7Q30 1 47 7L40 19Q71 54 38 58H23Q-5 52 23 19"/><path fill="#be8549" d="M24 21Q-2 55 31 54L35 22Z"/><path stroke="#edb967" stroke-width="4" d="M19 17H44"/><circle cx="32" cy="39" r="9" fill="#80522a" stroke="#dfac57"/><path fill="#ebbf74" d="M32 32 36 39 32 46 28 39Z"/>',
   gold: '<g fill="#e1aa49" stroke="#966329" stroke-width="3"><ellipse cx="24" cy="44" rx="20" ry="9"/><ellipse cx="24" cy="38" rx="20" ry="9"/><ellipse cx="24" cy="32" rx="20" ry="9"/><circle cx="40" cy="29" r="17"/><circle cx="40" cy="29" r="13"/></g><path fill="#fff0a2" d="M40 17 44 28 50 29 44 31 40 41 36 31 30 29 36 28Z"/>',
   bread:
     '<g transform="rotate(-24 32 32)"><ellipse fill="#9c5429" cx="32" cy="34" rx="30" ry="17"/><ellipse fill="#d79849" cx="32" cy="30" rx="28" ry="14"/><path fill="#f4c47b" d="M13 20Q21 19 23 37L18 35ZM26 16Q34 16 36 34L31 31ZM40 16Q48 20 49 33L45 30Z"/></g>',
   apples:
     '<path fill="#ab3c25" d="M32 18C-9 0 8 66 32 55 57 66 73 2 32 18"/><ellipse fill="#e37849" cx="19" cy="27" rx="5" ry="8"/><path stroke="#ad8550" stroke-width="3" d="M32 20 29 5"/><path fill="#8d9b51" d="M32 15Q38 1 53 5Q49 17 32 15"/>',
-  cheese:
-    '<path fill="#d59a46" d="M6 31 44 12 58 29V50L6 54Z"/><path fill="#ffdc88" d="M6 31 44 12Q56 18 58 29Z"/><g fill="#a56832"><circle cx="25" cy="38" r="4"/><circle cx="44" cy="44" r="5"/></g>',
+  cheese:'<path fill="#c78c3b" d="M5 22L38 14 59 23V43L26 53 5 43Z"/><path fill="#f4cf79" d="M5 22L38 14 59 23 26 33Z"/><path fill="#dfa84d" d="M26 33L59 23V43L26 53Z"/><path stroke="#ffe7a3" d="M6 23L26 33 58 24M26 33V51"/>',
   ale: '<path fill="none" stroke="#c19869" stroke-width="5" d="M44 21Q70 22 44 46"/><path fill="#91512b" d="M10 14H46V54H10Z"/><path stroke="#dfa967" stroke-width="2" d="M18 17V51M31 17V51"/><path stroke="#b4a287" stroke-width="5" d="M9 18H47M9 49H47"/><ellipse fill="#f8dda7" cx="28" cy="14" rx="19" ry="6"/>',
 };
+function botanical(k){
+  const leaves='<path fill="#7e9647" d="M32 18Q7 25 6 6Q21 4 32 18Q44 2 57 8Q52 24 32 18"/>';
+  if(["blackberry","grapes","strawberry"].includes(k)){
+    const color={blackberry:"#40364d",grapes:"#815484",strawberry:"#b6402c"}[k];
+    return leaves+[[19,24],[34,22],[47,26],[23,38],[40,39],[32,50],[32,31]].map(([x,y])=>
+      `<circle cx="${x}" cy="${y}" r="9" fill="${color}" stroke="#291d21"/><circle cx="${x-3}" cy="${y-3}" r="2" fill="#ffe9c5" opacity=".55"/>`).join("");
+  }
+  if(k==="chamomile"||k==="flower")
+    return [[14,26],[45,24],[31,14]].map(([x,y],j)=>
+      `<path stroke="#819249" stroke-width="3" d="M32 60L${x} ${y}"/><g transform="translate(${x} ${y})" fill="${k==="chamomile"?"#fff1cc":["#be788a","#a593cb","#f1cb91"][j]}">`+
+      [0,60,120].map(a=>`<ellipse rx="4" ry="13" transform="rotate(${a})"/>`).join("")+'<circle r="5" fill="#daa53d"/></g>').join("");
+  return '<g transform="rotate(24 32 32)"><path fill="#a45a2f" d="M13 24Q32 0 51 24Q53 51 32 59Q10 50 13 24"/><path fill="#d79453" d="M17 25Q15 43 30 51L25 25Z"/>'+
+    (k==="acorn"?'<path fill="#756139" d="M8 26Q9 10 30 10V4H36V11Q53 12 56 26Z"/>':k==="hazelnut"?leaves:'<path fill="#e1b379" d="M13 26Q31 17 51 26L32 6Z"/>')+'</g>';
+}
 function icon(k, f = 1) {
   return (
     '<svg viewBox="0 0 64 64" aria-hidden="true">' +
-    (icons[k] || '<text x="32" y="49" text-anchor="middle" font-size="44">'+(finds[k]?.[1]||"·")+'</text>') +
+    (icons[k] || botanical(k)) +
     (f < 1
       ? '<rect fill="#130e0be0" x="' +
         (f * 56 + 4) +
@@ -66,7 +87,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -78,7 +99,7 @@ function label(i) {
           : "Half-eaten "
         : k === "ale"
           ? "Partly drunk "
-          : "Partly eaten ") + (finds[k]?.[0] || k);
+          : "Partly eaten ") + (k==="pie"?"meat pie":finds[k]?.[0] || k);
 }
 function button(parent, text, click) {
   let b = document.createElement("button");
@@ -106,11 +127,10 @@ async function act(op, id) {
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
-    if(ok&&op==="trade")note(id.startsWith("17:sellfish:")?"Sold trout · +3 gold":"Purchased · "+label({sku:id.split(":")[1],remaining:180000}));
     if(ok&&op==="store")note("Log stored in chest");
     if(ok&&op==="take")note("Carrying a log");
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
-    if((op==="trade"||op==="buy" || op==="map" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
+    if((op==="buy" || op==="map" || op==="rod") && s.rev!==old.rev && s.rev>old.rev) activity.sale?.();
 
     if(op==="read" && s.chest) {
       const goods=Object.values(s.chest.goods);
@@ -247,7 +267,7 @@ export function draw() {
   else if(shops[a?.person]&&!home?.worker?.asleep)
     button(bar,"Trade",()=>{
       if(!activity.atShop(a.person))return note("Move closer to the merchant");
-      choose(null);trading=a.person;lastBag=null;$("items").hidden=false;bag();
+      choose(null);receipt="";trading=a.person;lastBag=null;$("items").hidden=false;bag();
     });
   else if(a?.sku && a.floor)
     button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>act("pickup",a.id));
@@ -346,71 +366,117 @@ function counter() {
     ":" +
     String(n % 60).padStart(2, "0");
 }
-function bag() {
-  let panel = $("items");
-  const key = JSON.stringify([
-    trading, trading==null?null:world.state.stock,world.state.mount, world.state.leading, world.state.sleeping, !!boat.mine,
-    world.state.hand,
-    world.state.bag,
-    world.state.started,
-  ]);
-  if (lastBag === key) return;
-  lastBag = key;
-  if(trading!=null){
-    const id=trading,[name,sku,price]=shops[id],s=world.state;
-    const gold=(s.bag.find(i=>i.sku==="gold")?.count||0)-(s.hand==="gold"?1:0);
-    const stock=["map","rod","axe"].includes(sku)?null:s.stock.filter(k=>k.startsWith(sku+"-")&&(Number(k.split("-")[1])>=80)===(id>=36)).length;
-    panel.innerHTML="<strong>Trade · "+name+"</strong><strong>"+gold+" gold available</strong>";
-    const entry=button(panel,label({sku,remaining:180000})+" · "+price+" gold"+(stock==null?"":" · "+stock+" left"),()=>{
-      if(!activity.atShop(id)){choose(null);return note("The merchant has moved away")}
-      act("trade",id+":"+sku);
+let receipt="";
+function part(parent,tag,style,text){
+  const node=document.createElement(tag);
+  node.className=style;
+  if(text!=null)node.textContent=text;
+  parent.append(node);
+  return node;
+}
+function groups(s){
+  const groups=new Map();
+  for(const i of s.bag){
+    if(i.sku==="gold")continue;
+    const key=i.sku+":"+i.remaining;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(i);
+  }
+  return [...groups.values()];
+}
+function card(parent,i,count,detail,click){
+  const active=i.id!=null && i.id===world.state.hand;
+  const b=button(parent,"",click);
+  b.className="goods"+(active?" equipped":"");
+  b.insertAdjacentHTML("afterbegin",icon(i.sku,portion(i,active?world.state.started:null,world.now())));
+  part(b,"span","goods-name",i.sku==="gold"?"Gold":label(i));
+  part(b,"span","quantity","×"+count);
+  part(b,"small","terms",detail);
+  return b;
+}
+function market(panel,s,gold){
+  const id=trading,offers=(s.offers||[]).filter(row=>row[0]===id);
+  const columns=part(panel,"div","columns");
+  const stock=part(columns,"section","counter");
+  const pack=part(columns,"section","counter");
+  part(stock,"h3","",shops[id]);
+  part(pack,"h3","","Your inventory");
+  const left=part(stock,"div","shelves"),right=part(pack,"div","shelves");
+  const footer=part(panel,"footer","deal");
+  const hint=part(footer,"span","",receipt||"Select an item");
+  let selection,chosen;
+  const confirm=button(footer,"Buy",async()=>{
+    if(!selection||busy||confirm.disabled)return;
+    if(!activity.atShop(id)){choose(null);return note("Move closer to the merchant")}
+    const {i,price,selling}=selection;
+    const target=id+":"+(selling?"sell"+i.sku+":"+i.id:i.sku);
+    busy=true;
+    confirm.disabled=true;
+    hint.textContent="Trading…";
+    try{
+      const ok=await request("trade",target);
+      const message=ok?"You "+(selling?"sold":"bought")+" one "+label(i).toLowerCase()+" for "+price+" gold.":"Trade failed. Check stock and gold.";
+      if(ok){
+        logLine(message,true);
+        audio.cue("trade");activity.sale?.();
+      }
+      if(trading===id)receipt=message;
+    }finally{
+      busy=false;lastBag=null;draw();
+    }
+  });
+  confirm.hidden=true;
+  function offer(parent,i,count,price,selling){
+    const b=card(parent,i,count,price==null?"Not accepted":price+" gold",()=>{
+      if(busy||b.disabled)return;
+      if(chosen)chosen.setAttribute("aria-pressed","false");
+      chosen=b;b.setAttribute("aria-pressed","true");
+      selection={i,price,selling};
+      confirm.hidden=false;
+      confirm.textContent=selling?"Sell":"Buy";
+      confirm.disabled=!selling&&price>gold;
+      hint.textContent=confirm.disabled?"Not enough gold":label(i)+" · "+price+" gold";
     });
-    entry.insertAdjacentHTML("afterbegin",icon(sku));
-    entry.disabled=stock===0||gold<price;
-    entry.style.gridColumn="1/-1";
-    if(sku==="ale"){
-      const meat=button(panel,"Raw meat · 2 gold",()=>{
-        if(!activity.atShop(id)){choose(null);return note("Move closer to the merchant")}
-        act("trade",id+":meat");
-      });
-      meat.insertAdjacentHTML("afterbegin",icon("meat"));
-      meat.disabled=gold<2;meat.style.gridColumn="1/-1";
-    }
-    if(sku==="axe"||id===17){
-      const fish=s.bag.filter(o=>o.sku==="fish");
-      const sale=id===17;
-      const extra=button(panel,sale?"Sell trout · 3 gold ("+fish.length+" owned)":"Sword · 20 gold",()=>{
-        if(!activity.atShop(id)){choose(null);return note("Move closer to the merchant")}
-        act("trade",sale?"17:sellfish:"+fish[0].id:id+":sword");
-      });
-      extra.insertAdjacentHTML("afterbegin",icon(sale?"fish":"sword"));
-      extra.disabled=sale?!fish.length:gold<20;
-      extra.style.gridColumn="1/-1";
-    }
-    button(panel,"Close",()=>choose(null));
-    return;
+    b.disabled=!count||price==null;
   }
-  panel.innerHTML = "<strong>Inventory</strong>";
-  for (let i of world.state.bag) {
-    let active = i.id === world.state.hand,
-      b = button(panel, label(i), () => act(active ? "stow" : "hold", i.id));
-    b.disabled=!!world.state.leading || !!world.state.sleeping || !!boat.mine;
-    b.insertAdjacentHTML(
-      "afterbegin",
-      icon(i.sku, portion(i, active ? world.state.started : null, world.now())),
-    );
-    b.classList.toggle("selected", active);
+  for(const [,sku,price,,units] of offers){
+    const count=units??s.stock.filter(k=>k.startsWith(sku+"-")&&(Number(k.split("-")[1])>=80)===(id>=36)).length;
+    offer(left,{sku,remaining:180000},count,price,false);
   }
+  if(!offers.length)part(left,"small","","Stock unavailable");
+  const owned=groups(s);
+  if(!owned.length)part(right,"small","","Empty bag");
+  for(const group of owned){
+    const i=group.find(o=>o.id!==s.hand)||group[0];
+    offer(right,i,group.length,offers.find(row=>row[1]===i.sku)?.[3],true);
+  }
+}
+function bag() {
+  const panel=$("items"),s=world.state;
+  const key=JSON.stringify([trading,trading==null?null:[s.stock,s.offers],s.mount,s.leading,s.sleeping,!!boat.mine,s.hand,s.bag,s.started]);
+  if(lastBag===key)return;
+  lastBag=key;
+  panel.replaceChildren();
+  panel.className=trading!=null?"market":"pack";
+  const head=part(panel,"header","ledger");
+  part(head,"strong","",trading!=null?"Trade":"Inventory");
+  const gold=(s.bag.find(i=>i.sku==="gold")?.count||0)-(s.hand==="gold"?1:0);
+  part(head,"span","balance",gold+" gold");
+  button(head,"Close",()=>choose(null));
+  if(trading!=null)return market(panel,s,gold);
+  const grid=part(panel,"div","shelves");
+  for(const group of groups(s).concat(s.bag.filter(i=>i.sku==="gold").map(i=>[i]))){
+    const i=group.find(o=>o.id===s.hand)||group[0],active=i.id===s.hand;
+    const b=card(grid,i,i.count||group.length,active?"Stow":"Hold",()=>act(active?"stow":"hold",i.id));
+    b.disabled=!!s.leading||!!s.sleeping||!!boat.mine;
+  }
+  if(!s.bag.length)part(grid,"small","","Empty bag");
 }
 export const bubbles = new Map();
 export function speech(id, text, distance=0) {
   audio.chat(id,text,distance);
-  let line = document.createElement("div"),
-    el = document.createElement("div");
-  line.textContent = (id===world.state.id?"You · ":"")+text;
-  $("lines").append(line);
-  if ($("lines").children.length > 20) $("lines").firstChild.remove();
-  $("lines").scrollTop=$("lines").scrollHeight;
+  logLine((id===world.state.id?"You · ":"")+text);
+  const el=document.createElement("div");
   el.className = "bubble";
   el.textContent = text;
   el.hidden = true;
@@ -421,6 +487,14 @@ export function speech(id, text, distance=0) {
     el.remove();
     if (bubbles.get(id) === el) bubbles.delete(id);
   }, 5800);
+}
+function logLine(text,receipt=false){
+  const line=document.createElement("div");
+  line.textContent=text;
+  if(receipt)line.className="receipt";
+  $("lines").append(line);
+  if ($("lines").children.length > 20) $("lines").firstChild.remove();
+  $("lines").scrollTop=$("lines").scrollHeight;
   setTimeout(() => line.className = "expired", 12000);
 }
 // Safari can omit a synthetic click when a second finger controls the

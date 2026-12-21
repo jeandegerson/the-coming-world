@@ -462,5 +462,31 @@ await db.exec("reset role;update tcw.players set stamp=stamp-10000");
 await play(1,"save","",13,87);
 await assert.rejects(play(1,"save","",13,125),/Invalid position/);
 console.log("Sustained sprint and excessive speed rejection passed");
+await db.exec(readFileSync(new URL("../db/merchants.sql",import.meta.url),"utf8"));
+const reset=()=>db.exec("reset role;update tcw.players set stamp=0,gold=50,hand=null");
+await reset();
+const trade=(id,x=13,z=42)=>play(1,"trade",id,x,z);
+const stock=(s,id,k)=>s.offers.find(a=>a[0]===id&&a[1]===k)[4];
+const coins=s=>s.bag.find(i=>i.sku==="gold").count;
+for(const [id,k,x,z,price,bid] of [[60,"axe",13,42,10,5],[60,"sword",13,42,20,10],[17,"fish",46,19,5,3]]){
+ await reset();
+ const before=await play(1), bought=await trade(id+":"+k,x,z);
+ const obj=bought.bag.find(o=>o.sku===k&&!before.bag.some(i=>i.id===o.id));
+ assert.equal(coins(bought),50-price);
+ assert.equal(stock(await play(2),id,k),stock(before,id,k)-1);
+ const sale=id+":sell"+k+":"+obj.id;
+ await assert.rejects(trade(id+":sell"+k+":gold",x,z));
+ const after=await trade(sale,x,z);
+ assert.equal(coins(after),50-price+bid);
+ assert.equal(stock(after,id,k),stock(before,id,k));
+ await assert.rejects(trade(sale,x,z));
+}
+await reset();
+const meal=await trade("0:pie",5,14);
+const pie=meal.bag.find(i=>i.sku==="pie");
+assert.equal(pie.remaining,40000);assert.equal(coins(meal),46);
+await assert.rejects(trade("0:sellpie:"+pie.id,5,14));
+await atInn("hold",pie.id);assert.ok((await atInn("start",pie.id)).started);
+console.log("Merchant stock, buyback, duplicate sales and edible pie passed");
 await db.close();
 }

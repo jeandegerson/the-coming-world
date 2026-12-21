@@ -419,3 +419,41 @@ body:has(#jump:not([hidden])) #release {top:var(--top);bottom:auto;right:50%;tra
   font-size:14px;line-height:17px;
 }
 .chat-across #screenMode,.chat-across #status {visibility:hidden}
+
+/* Inventory and merchant ledger */
+#hud #items:is(.pack,.market) {
+  --edge:#99754d;
+  left:50%;transform:translateX(-50%);bottom:calc(var(--low) + 52px);
+  width:min(548px,100% - var(--left) - var(--right));
+  height:min(490px,100% - var(--low) - var(--top) - 57px);max-height:none;
+  grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);
+  padding:9px;gap:7px;overflow:hidden;
+  border:1px solid #c69a63;outline:1px solid #826342;outline-offset:-5px;
+  background:radial-gradient(ellipse at top,#473328,#201915 74%);
+  box-shadow:0 8px 32px #100907c9;
+}
+#hud #items.market {width:min(760px,100% - var(--left) - var(--right));grid-template-rows:auto minmax(0,1fr) auto}
+#items .ledger,#items .deal {display:flex;align-items:center;gap:12px;padding-inline:5px}
+#items .ledger strong {font-size:19px;letter-spacing:.05em}
+#items .balance {margin-left:auto;color:#f4ca79}
+#items :is(.ledger,.deal) button {padding:5px 12px;font-size:16px;min-height:40px}
+#items .deal {border-top:1px solid var(--edge);min-height:44px;justify-content:space-between;font-size:15px}
+#items .deal button {background:linear-gradient(#78542b,#44301e);min-width:82px}
+#items .columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-height:0}
+#items .counter {display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+#items h3 {font-size:16px;font-weight:400;margin:0;text-align:center;padding:4px;border-block:1px solid var(--edge);background:#1a110c66}
+#items .shelves {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));grid-auto-rows:max-content;align-content:start;gap:6px;padding:6px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#items button.goods {position:relative;display:grid;justify-items:center;gap:2px;align-content:center;background:radial-gradient(ellipse at 50% 25%,#59422d,#271d17 80%);border-color:#826344;font-size:14px}
+#items .goods svg {height:46px;width:46px}
+#items .quantity {position:absolute;right:3px;top:3px;padding:1px 4px;border-radius:4px;background:#211711da;font-size:13px}
+#items .terms,.receipt {color:#ffcf79}
+#items .goods[aria-pressed=true],#items .equipped {border-color:#ffda91;box-shadow:inset 0 0 0 2px #b4894b;background:#63472d}
+#items .goods:disabled {opacity:.66}
+#items button * {pointer-events:none}
+#hud:has(#items.market:not([hidden])) #bag {visibility:hidden}
+#hud:has(#items:not([hidden])) #note {z-index:9}
+@media(max-height:490px){
+  #hud #items:is(.pack,.market){bottom:var(--low);height:calc(100% - var(--low) - var(--top));gap:3px}
+  #hud:has(#items:not([hidden])) :is(#bag,#chat){visibility:hidden}
+  #items .goods svg {height:36px;width:36px}
+}

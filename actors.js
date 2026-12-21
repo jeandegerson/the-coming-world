@@ -262,6 +262,12 @@ export function prop(item, parent, p, fraction) {
     }
     Block("Seal",V(.14,.007,-.09),V(.045,.004,.046),T.madder,false,leaf);
     if(!parent)leaf.position.x=0;
+  } else if(sku==="pie"){
+    Oval("Pie crust",root,V(),V(.19,.085,.17),T.leather);
+    Oval("Pastry lid",root,V(0,.022,0),V(.195,.064,.176),T.grain);
+    for(let j=-1;j<=1;j++)
+      Block("Steam slit",V(j*.035,.053-Math.abs(j)*.005,0),V(.009,.005,.041),T.leather,false,root).rotation.y=.42;
+    root.scaling.x=.22+.78*fraction;
   } else if(sku==="meat"){
     Oval("Venison",root,V(),V(.27,.105,.18),T.madder);
     Oval("Fat",root,V(.012,-.025,0),V(.28,.061,.19),T.linen);
