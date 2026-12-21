@@ -565,9 +565,10 @@ function movePointer(e){
   if(a.control)blockedClicks.add(a.control);
   if (a.walk) {
     const radius=Math.hypot(dx,dy);
-    a.sprint=radius>=(a.sprint?64:82);
+    // A steady jogging band with eased transitions on both sides.
+    const u=Math.max(0,Math.min(1,(radius-(radius<64?46:68))/14));
     stick=V(dx,0,-dy).scale(1/Math.max(46,radius));
-    stick.sprint=a.sprint;
+    stick.sprint=(radius<64?0:.5)+.5*u*u*(3-2*u);
     let ring = $("stick");
     ring.hidden = false;
     ring.style.left = a.x + "px";
@@ -1085,9 +1086,10 @@ function walk(dt) {
   }
   const run=stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
     !world.state.leading&&!f.casting&&!cutting&&Math.hypot(x,z)>.9;
+  const targetPace=run?Number(stick.sprint):0,pace=f.sprint||0;
   f.sprint=mounted||boat.mine||sleeping||seat||activity.down?0:
-    Math.max(0,Math.min(1,(f.sprint||0)+dt*(run?2.95:-4.7)));
-  if(stick.sprint!==undefined)$("stick").style.borderColor=run?"#ffce77":"";
+    pace+Math.max(-dt*3.2,Math.min(dt*2.1,targetPace-pace));
+  if(stick.sprint!==undefined)$("stick").style.borderColor=targetPace>.75?"#ffce77":targetPace>=.25?"#dfbd86":"";
   if(boat.mine || sleeping || mounted || passage)rising=null;
   if(boat.mine || sleeping) {
     if(boat.helm) row(x,z,dt);

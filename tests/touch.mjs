@@ -79,7 +79,7 @@ for(let i=0;i<50;i++){
  assert(!$("stick").hidden);
 }
 assert(Math.abs(ios.yaw-4)<.0001);
-for(const [distance,expected] of [[75,false],[90,true],[70,true],[55,false]]){
+for(const [distance,expected] of [[46,0],[53,.25],[60,.5],[64,.5],[68,.5],[75,.75],[90,1],[64,.5],[46,0]]){
  left.clientX=80+distance;window.touchmove({touches:[left]});
  assert.equal(runInNewContext("stick.sprint",ios),expected);
 }

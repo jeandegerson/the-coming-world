@@ -2400,8 +2400,13 @@ export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
     f.stroking=false;
   }
   f.stride = approach(f.stride, amount, elapsed * 4.7);
-  const run=f.runWeight=(f.sprint||0)*f.stride;
-  f.phase += elapsed * ((9.5+3.6*run) * f.stride) * (reverse?-1:1);
+  const pace=f.sprint||0;
+  // Blend walk into a compact jog, then lengthen the same continuous stride.
+  const blend=Math.min(1,2*pace),fast=Math.max(0,2*pace-1);
+  const run=blend*blend*(3-2*blend)*f.stride;
+  const reach=fast*fast*(3-2*fast);
+  f.runWeight=run*(.72+.28*reach);
+  f.phase += elapsed * ((9.5+3.6*pace) * f.stride) * (reverse?-1:1);
   let a = Math.sin(f.phase) * f.stride,
     b = Math.sin(f.phase * 2) * f.stride;
   let swing = Math.cos(f.phase) * f.stride;
@@ -2424,30 +2429,32 @@ export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
     // Each foot sweeps back through stance then folds up and through.
     // Solve hip and knee angles from the ankle path, keeping the trunk
     // pitched independently of the lower body.
-    const lean=reverse?.06:.23;
-    const height=.804-.043*Math.cos(2*f.phase);
+    const lean=reverse?.04+.02*reach:.115+.115*reach;
+    const length=.297+.053*reach;
+    const height=.813-.009*reach-(.029+.014*reach)*Math.cos(2*f.phase);
     f.body.position.y+=(height-f.body.position.y)*run;
     f.body.rotation.x+=(lean-f.body.rotation.x)*run;
-    f.body.rotation.y-=.095*a*run;
+    f.body.rotation.y-=(.055+.04*reach)*a*run;
     for(let i=0;i<2;i++){
       const leg=i?f.rightLeg:f.leftLeg,knee=i?f.rightKnee:f.leftKnee;
       const phase=f.phase+i*Math.PI;
       const swing=Math.max(0,-Math.cos(phase));
-      const forward=-.35*Math.sin(phase),lift=swing*(.235-.12*forward/.35);
+      const forward=-length*Math.sin(phase);
+      const lift=swing*(.145+.09*reach-(.065+.055*reach)*forward/length);
       const drop=height-.06*Math.cos(lean)-.072-lift;
       const half=Math.acos(Math.min(1,Math.hypot(drop,forward)/.728));
       const hip=-Math.atan2(forward,drop)-half;
       leg.rotation.x+=(hip-lean-leg.rotation.x)*run;
       knee.rotation.x+=(2*half-knee.rotation.x)*run;
-      f.boots[i].rotation.x=(.7*swing-hip-2*half)*run;
+      f.boots[i].rotation.x=((.44+.26*reach)*swing-hip-2*half)*run;
     }
-    f.leftArm.rotation.x-=run*(.39*a+.17);
-    f.rightArm.rotation.x+=run*(.39*a-.17);
+    f.leftArm.rotation.x-=run*((.13+.26*reach)*a+.11+.06*reach);
+    f.rightArm.rotation.x+=run*((.13+.26*reach)*a-.11-.06*reach);
   }
-  if(f.sprint!==undefined)f.leftElbow.rotation.x=(-16-53*run)*degree;
+  if(f.sprint!==undefined)f.leftElbow.rotation.x=(-16-53*f.runWeight)*degree;
   const breath=Math.sin(Time.time*1.48+f.breath)*(1-f.stride);
   f.leftArm.position.y=f.rightArm.position.y=.46+.004*breath;
-  f.cape.rotation = rot(7*f.stride+19*run+2*Math.sin(2*f.phase-.52)*f.stride+.52*breath,3*a,-2*swing);
+  f.cape.rotation = rot(7*f.stride+19*pace*f.stride+2*Math.sin(2*f.phase-.52)*f.stride+.52*breath,3*a,-2*swing);
 }
 function Chair(x, z, heading) {
   let seat = { position: V(x, 0, z), heading, height: 0.46 };

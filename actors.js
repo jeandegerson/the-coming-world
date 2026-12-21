@@ -179,7 +179,8 @@ export function actors(dt, now,viewer) {
     r.position = reset?v:Vec.Lerp(prev,v,1-Math.exp(-dt*19));
     peer.rejoined=false;
     r.rotation.y = turn(r.rotation.y, p.yaw, dt * 14);
-    f.sprint=Number.isFinite(p.sprint)&&!p.mount&&!p.aboard?clamp(p.sprint):0;
+    const pace=Number.isFinite(p.sprint)?clamp(p.sprint):0;
+    f.sprint=p.mount||p.aboard?0:reset?pace:(f.sprint||0)+(pace-(f.sprint||0))*(1-Math.exp(-dt*18));
     T.Animate(f, reset||p.aboard ? 0 : clamp(Vec.Distance(prev,r.position)/dt/2.25),!reset&&!p.mount&&p.item?.sku==="sword"&&backstep(prev,r.position,p.yaw));
     if(p.seat)peer.seatHeight=p.seat;
     peer.sitting=reset?+!!p.seat:clamp((peer.sitting||0)+(p.seat?1:-1)*dt*2.2);

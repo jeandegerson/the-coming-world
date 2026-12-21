@@ -161,10 +161,10 @@ const passive={mode:"guard",auto:true,at:1000};
 think(veteran,1800,1.6,passive);think(veteran,2250,1.6,passive);
 assert(veteran.release-2250>900);
 console.log("Riposte and sustained guard counter passed");
-for(const fps of [30,60]){
+for(const pace of [.5,1])for(const fps of [30,60]){
  const runner=traveler("adced123");
  T.Time.deltaTime=1/fps;
- runner.sprint=runner.stride=1;
+ runner.sprint=pace;runner.stride=1;
  let min=1,max=-1;
  for(let i=0;i<fps;i++){
   T.Animate(runner,1);
@@ -173,6 +173,6 @@ for(const fps of [30,60]){
    min=Math.min(min,y);max=Math.max(max,y);
   }
  }
- console.log("Sprint clearance",fps,min,max);
- assert(min>-.05&&min<.045&&max>.18);
+ console.log("Gait clearance",pace,fps,min,max);
+ assert(min>-.05&&min<.045&&(pace===1?max>.22:max>.11&&max<.21));
 }
