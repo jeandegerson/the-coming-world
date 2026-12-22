@@ -1394,7 +1394,7 @@ function deckAt(x, z) {
   return null;
 }
 const EastBankPath = (z) => RiverCenter(z) + 13.6;
-const OnRiverWalk = (x, z) =>
+export const OnRiverWalk = (x, z) =>
   crossings.some((b) => Math.abs(z - b.z) < b.half + 1.1 && x > 7 && x < 42) ||
   (z > 34 &&
     z < 94 &&
@@ -2505,6 +2505,7 @@ export function PoseSeated(figure, seatHeight, blend = 1) {
   const knee=Math.acos(Math.min(1,Math.max(0,(figure.body.position.y-.06*Math.cos(pitch)-.436)/.364)));
   figure.leftLeg.rotation = figure.rightLeg.rotation = V(-knee-pitch,0,0);
   figure.leftKnee.rotation = figure.rightKnee.rotation = V(knee,0,0);
+  if(seatHeight<.2)figure.leftKnee.rotation=figure.rightKnee.rotation=V(knee-1.06*blend,0,0);
   figure.leftArm.rotation = rot(-31 * blend, 0, -8+12*blend);
   figure.rightArm.rotation = rot(-31 * blend, 0, 8-12*blend);
   figure.cape.rotation = V(0, 0, 0);

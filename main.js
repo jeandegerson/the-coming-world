@@ -9,6 +9,7 @@ import {sendAnimal,sendLesson} from "./network.js";
 import {berryPlants} from "./gather.js";
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
+import * as Camp from "./camp.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
@@ -277,6 +278,7 @@ function inventory(s) {
     o.mesh.isPickable=false;
     o.mesh.setEnabled(s.stock.includes(o.action.id));
   }
+  Camp.sync(s.camps||[]);
   refreshDrops(s);
   draw();
 }
@@ -316,7 +318,7 @@ function panAction(o){
 function refreshDrops(s){
   lastPatch=pos.clone();
   nextRoast=Infinity;
-  for(const id of pans.keys())T.fires[id].rack.setEnabled(false);
+  for(const id of pans.keys())(id>=1000?Camp.camps.get(id):T.fires[id])?.rack.setEnabled(false);
   pans.clear();
   const visible=s.floor.concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
   const ids=new Set(visible.map(i=>i.id));
@@ -330,7 +332,7 @@ function refreshDrops(s){
     if(T.InRiver(i))continue;
     let o=drops.get(i.id);
     const y=T.indoorHeight(i.x,i.z,i.loft?2.2:0);
-    const hearth=i.hearth==null?null:T.fires[i.hearth];
+    const hearth=i.hearth==null?null:i.hearth>=1000?Camp.camps.get(i.hearth):T.fires[i.hearth];
     const cooking=!!hearth&&i.ready>world.now();
     if(cooking)nextRoast=Math.min(nextRoast,i.ready);
     if(o&&(o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.metadata.ready!==i.ready)){
@@ -719,6 +721,8 @@ function highlightTarget(a){
   if(a){
     if(a.tree)root=a.tree;
     else if(a.floor||a.food)root=drops.get(a.id);
+    else if(a.camp!=null)root=Camp.camps.get(a.camp)?.root;
+    else if(a.build)return highlightTarget(null);
     else if(a.fire!=null)root=T.fires[a.fire]?.rack;
     else if(a.person!=null)root=a.person===60?smith.root:homes[a.person]?.worker?.f.root;
     else if(a.practice)root=activity.tutor?.f.root;
@@ -751,7 +755,7 @@ function pick(x,y){
   for(const o of drops.values()){
     if(!o.isEnabled())continue;
     const a=o.topLog||o.metadata;
-    if(Math.hypot(a.x-pos.x,a.z-pos.z)>3.59||Math.abs(o.position.y-pos.y)>1.95)continue;
+    if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
     const samples=a.sku==="log"?[-.5,-.25,0,.25,.5]:[0];
     for(const t of samples){
       const p=o.position.add(V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
@@ -836,6 +840,10 @@ function updateFocus(time){
   if(tutor&&!tutor.b&&!tutor.watching&&world.now()>=tutor.until&&inWard(pos))
     for(const h of [.72,1.18,1.58])test(tutor.f.root.position.add(V(0,h,0)),{practice:true});
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
+  for(const c of activity.camps?.values()||[]){
+    const d=B.Vector3.Distance(pos,c.p);
+    if(d<=2.6)test(c.p,pans.has(c.id)?{fire:c.id}:{camp:c.id,phase:Camp.phase(c,world.now()),sit:d>.95});
+  }
   nearby(test);
   for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
     test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
@@ -847,6 +855,7 @@ function updateFocus(time){
   for (let o of targets) if (o.mesh.isEnabled() && !o.action.door && !o.action.sku) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
 
+  if(!action&&!seat&&pitch>.14&&held()?.sku==="log"&&Camp.site(pos,yaw,free))action={build:true};
   focusAction(action);
 }
 function obstructed(from, to, a) {
@@ -1158,6 +1167,50 @@ function chopFrame(now){
     request("chop",id);
   }
  }
+}
+activity.camps=Camp.camps;
+activity.campSeat=id=>{
+  const p=Camp.camps.get(id).p;
+  return {position:pos.clone(),height:.12,heading:Math.atan2(p.x-pos.x,p.z-pos.z)/degree};
+};
+let task=null;
+activity.cancelCamp=()=>{task=null;activity.campTask=null;choose(null)};
+activity.startCamp=async(op,id)=>{
+  if(task||mounted||seat||f.jumpState)return;
+  const build=op==="build",target=build?Camp.site(pos,yaw,free):String(id);
+  if(!target)return note("Find clear, level ground");
+  const job=task={op,id,target,hand:world.state.hand,origin:pos.clone(),angle:build?yaw:activity.campSeat(id).heading*degree,
+    duration:build?10000:op==="ignite"?2400:7000};
+  activity.campTask=build?"Building":op==="ignite"?"Lighting":"Warming hands";
+  choose(null);
+  if(build&&!await request("plan",target)){if(task===job)activity.cancelCamp();return}
+  job.start=performance.now();
+};
+function campFrame(dt,now){
+  Camp.tick(now,pos,task?.op==="ignite"?task.id:null);
+  if(!task||task.pending)return;
+  const {op,target,origin,angle,hand,start,duration,id}=task;
+  if(keys.moving||f.jumpState||mounted||seat||sleeping||activity.down||hand!==world.state.hand||
+      B.Vector3.Distance(pos,origin)>.19||id!=null&&!Camp.camps.has(id))return activity.cancelCamp();
+  if(!start)return;
+  const ms=performance.now()-start;
+  if(ms>=duration){
+    task.pending=true;
+    if(op==="warm")return activity.cancelCamp();
+    request(op,target).then(ok=>{if(ok)audio.cue(op==="ignite"?"embers":"wood")}).finally(activity.cancelCamp);
+    return;
+  }
+  facing=turn(facing,angle,dt*9);
+  f.root.rotation.y=facing;
+  const warm=op==="warm",strike=op==="ignite",beat=ms/(strike?670:1070),wave=Math.sin(beat*Math.PI*2);
+  const w=smooth(Math.min(1,ms/370,(duration-ms)/360));
+  T.bend(f,w*(warm?.38:.76+.105*wave),w*(warm?1.77:2.19));
+  for(const [arm,elbow,s] of [[f.leftArm,f.leftElbow,-1],[f.rightArm,f.rightElbow,1]]){
+    arm.rotationQuaternion=elbow.rotationQuaternion=null;
+    arm.rotation.set(w*(warm?-1.27:-.58+.29*s*wave),0,-s*w*.23);
+    elbow.rotation.x=-w*(warm?.49:strike?.55+.38*wave:.23);
+  }
+  if(!warm&&Math.floor(beat)!==task.last){task.last=Math.floor(beat);audio.cue(strike?"slideSteel":"wood",.44)}
 }
 let feeding=false;
 activity.feed=async id=>{
@@ -1563,7 +1616,8 @@ function frame() {
   }
   f.reading=reading;
   f.inSaddle=!!mounted;
-  if(!mounted)hold(f, f.downAt?null:held(), world.state.started, now, true);
+  if(!mounted)hold(f, f.downAt||task?null:held(), world.state.started, now, true);
+  campFrame(dt,now);
   jumpSupport(dt);
   if(f.jumpState)jumpPose(f,f.jump,f.jumpState);
   if(f.support)f.body.position.y+=Math.max(0,f.support-(f.jumpState?.height||0));

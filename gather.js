@@ -16,12 +16,12 @@ export function specimen(root,k,wild){
   if(k==="branch"){
     stick(0,0,0,.04,.61,wood);
     stick(.065,.095,0,.029,.25,wood).rotation.z=-.62;
-    if(wild)root.rotation.x=1.55;
+    if(wild){root.rotation.x=1.55;root.scaling.set(1.7,1.42,1.7);for(const end of [-.31,.31])stick(0,end,0,.041,.025,cream)}
   }else if(k==="feather"){
     stick(0,0,0,.009,.29,cream);
     for(let s of [-1,1])oval(s*.019,.025,0,.039,.21,.014,s>0?cream:gold).rotation.z=-s*.12;
     if(wild)root.rotation.x=1.53;
-  }else if(k==="stone") oval(0,0,0,.21,.104,.157,dye(158,152,139));
+  }else if(k==="stone") oval(0,0,0,wild?.32:.21,wild?.16:.104,wild?.26:.157,dye(184,174,152));
   else if(k==="mushroom"){
     Form(root,"Stem",cream,[-.11,.042,.042],[.02,.027,.027]);
     Form(root,"Cap",nut,[.005,.1,.1],[.066,.078,.078],[.088,.026,.026]);

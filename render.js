@@ -1,3 +1,4 @@
+export const campLight={x:0,y:0,z:0,w:0};
 const B = BABYLON,
   { Vector3: Vec, Quaternion: Q, VertexData: D } = B;
 export const V = (...v) => new Vec(...v),
@@ -658,7 +659,7 @@ export function renderer(s) {
       attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
-      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock"],
+      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight"],
       samplers: ["grain","lightMap","westMap"],
     },
   );
@@ -694,7 +695,7 @@ export function renderer(s) {
     for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
-      .setFloat("clock", time);
+      .setFloat("clock", time).setFloat4("campLight",campLight.x,campLight.y,campLight.z,campLight.w);
     return mat;
   };
 }
@@ -727,7 +728,7 @@ void main(){
 #endif
 }`;
 const fragment = `precision highp float;
-varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform sampler2D grain;
+varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight;uniform sampler2D grain;
 uniform sampler2D lightMap,westMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
@@ -791,6 +792,7 @@ if(p.x>64. && p.x<1023. && p.z>224. && p.z<1023.){
 vec3 amberSpill=vec3(1.87,.94,.38);
 // Retain blue skylight even on back-facing surfaces in the woods.
 vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
+if(campLight.w>0.)warmth+=campLight.w*(1.-smoothstep(.25,5.,distance(p,campLight.xyz)));
 vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.),glow);
 if(coords.w<0.){
  // Two advected, differently scaled ripple fields, broken sky and bank reflections.

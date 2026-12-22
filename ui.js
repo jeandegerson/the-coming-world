@@ -17,6 +17,7 @@ activity.canTrade=id=>!!shops[id];
 let trading=null;
 const sprig=color=>'<g transform="rotate(23 32 32)"><path stroke="#9a9d61" stroke-width="3" d="M32 59V9"/><path fill="'+color+'" d="M31 46Q8 46 7 26Q27 25 31 46M33 40Q35 19 55 21Q56 39 33 40M31 29Q12 24 15 10Q31 11 31 29M32 23Q28 7 42 3Q47 17 32 23"/><path stroke="#e4b76e" stroke-width="4" d="M26 48H38"/></g>';
 const icons = {
+  flint:'<path fill="#525667" stroke="#aaa69a" d="M4 41L13 20 32 14 45 32 28 55 11 51Z"/><path fill="#969789" d="M13 20L31 15 20 37 5 41Z"/><path fill="none" stroke="#d6c9ad" stroke-width="6" d="M33 25Q22 18 34 10L56 16 49 47Q38 57 35 44"/>',
   egg:'<path fill="#c59464" d="M32 4C18 4 9 30 11 43C15 65 49 65 53 43C55 30 46 4 32 4"/><path fill="#f2dab0" d="M31 4C19 4 11 29 12 41Q18 57 39 48Q55 32 38 7Z"/><ellipse fill="#fff3d8" cx="24" cy="23" rx="4" ry="8" transform="rotate(20 24 23)"/><path stroke="#a27553" stroke-width="2" d="M19 39h2m6 5h2m10-12h2"/>',
   mint:sprig("#83ae65"),sage:sprig("#93a69a"),
   liqueur:'<path fill="#496034" stroke="#94a86c" stroke-width="2" d="M26 9H38V22Q57 33 49 55Q32 62 15 55Q7 33 26 22Z"/><path fill="#b48852" d="M25 4H39V12H25Z"/><path stroke="#ebbf65" stroke-width="3" d="M24 14H40M14 36H50"/><circle cx="32" cy="41" r="9" fill="#9c3524" stroke="#d79555"/><path fill="#ffe3a4" d="M32 35L35 41 32 47 29 41Z"/>',
@@ -97,7 +98,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",flint:"Flint and steel",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -191,7 +192,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
-  const key = JSON.stringify([a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([activity.campTask,a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -199,6 +200,11 @@ export function draw() {
   lastBar = key;
   bar.replaceChildren();
 
+  if(activity.campTask){
+    part(bar,"small","",activity.campTask+"…");
+    button(bar,"Cancel",activity.cancelCamp);
+    return;
+  }
   if(s.sleeping){
     button(bar,"Wake up",()=>act("wake"));
     return;
@@ -249,6 +255,25 @@ export function draw() {
     if(!s.started&&food.includes(i?.sku))button(bar,"Feed",()=>touch("offer"));
     else if(!pet)a=choice=null;
   }
+  else if(a?.build){
+    const count=k=>s.bag.filter(o=>o.sku===k).length;
+    if(count("log")>=2&&count("branch")>=3&&count("stone")>=5)
+      button(bar,"Build campfire",()=>activity.startCamp("build"));
+    else part(bar,"small","","Logs "+count("log")+"/2 · Branches "+count("branch")+"/3 · Stones "+count("stone")+"/5");
+  }
+  else if(a?.camp!=null&&!currentSeat()&&!s.started){
+    const id=a.camp,run=op=>act(op,String(id)),hot=a.phase==="burning"||a.phase==="embers";
+    if(a.phase==="wood"){
+      if(i?.sku==="flint")button(bar,"Light fire",()=>activity.startCamp("ignite",id));
+      else part(bar,"small","","Hold flint and steel to light");
+    }else if(i?.sku==="log")button(bar,"Add log",()=>run("fuel"));
+    if(a.phase==="burning"&&["fish","meat"].includes(i?.sku))button(bar,"Cook "+i.sku,()=>run("cook"));
+    if(hot&&!i){
+      button(bar,"Warm hands",()=>activity.startCamp("warm",id));
+      if(a.sit)button(bar,"Sit",()=>sit(activity.campSeat(id)));
+      button(bar,"Extinguish",()=>run("douse"));
+    }else if(!hot&&!i)button(bar,"Dismantle",()=>run("clearcamp"));
+  }
   else if(a?.fire!=null){
     if(a.food){
       if(a.seconds>0)part(bar,"small","cooking","Cooking "+(a.food==="cookedFish"?"fish":"meat")+" · "+a.seconds+" s");
@@ -290,7 +315,7 @@ export function draw() {
     });
   else if(a?.sku && a.floor)
     button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>act("pickup",a.id));
-  else if (a && !home)
+  else if (a && !home && a.camp==null)
     button(bar, "Sit down", () => {
       choice = null;
       sit(a);
@@ -341,7 +366,7 @@ export function draw() {
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["egg","mint","sage","meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+    } else if (!["flint","egg","mint","sage","meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale"||i.sku==="liqueur",
         text = document.createElement("small");
       text.id = "timer";
@@ -362,7 +387,7 @@ export function draw() {
     button(bar, "Stow", () => act("stow", i.id));
     if(!s.mount&&!activity.inTower)button(bar, "Drop", () => act("drop", i.id));
   }
-  if (currentSeat() && !a)
+  if (currentSeat() && (!a||a.camp!=null||a.fire>=1000))
     button(nextRow(), "Stand", () => {
       stand();
       audio.cue("cloth");

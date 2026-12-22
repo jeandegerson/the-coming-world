@@ -551,5 +551,11 @@ for(const [raw,sku,vendor,x,z] of [["fish","cookedFish",17,46,19],["meat","cooke
  await camp("stop",id,2);
 }
 console.log("Cooking range, time, exclusivity, multiplayer pickup, storage and eating passed");
+await reset();await db.exec(readFileSync(new URL("../db/campfires.sql",import.meta.url),"utf8"));
+const kit=(await play(1,"trade","60:flint",13,42)).bag.find(o=>o.sku==="flint");
+await reset();await db.exec("insert into tcw.objects(id,sku,place,owner,remaining) select gen_random_uuid()::text,k,'bag',o.owner,1 from tcw.objects o cross join (values ('log'),('log'),('log'),('stone'),('stone'),('stone'),('stone'),('stone'),('branch'),('branch'),('branch'),('meat')) r(k) where o.sku='flint'");
+const field=(op,target)=>play(1,op,target,-75,60), equip=async k=>field("hold",(await field("read","")).bag.find(o=>o.sku===k).id);
+await equip("log");await field("plan","-74:60");await assert.rejects(field("build",""),/again/);await db.exec("reset role;update tcw.camp_build set started=started-11000");
+const cid=String((await field("build","")).camps[0].id);await equip("flint");await field("ignite",cid);await field("stow",kit.id);await equip("log");await field("fuel",cid);await equip("meat");const campMeal=(await field("cook",cid)).floor.find(o=>o.hearth==cid);await assert.rejects(field("douse",cid),/Collect/);await db.exec("reset role;update tcw.objects set ready_ms=0 where hearth_id>=1000");await field("pickup",campMeal.id);await field("douse",cid);assert.equal((await field("clearcamp",cid)).camps.length,0);
 await db.close();
 }
