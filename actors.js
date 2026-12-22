@@ -290,6 +290,12 @@ export function prop(item, parent, p, fraction) {
     for(let j=-1;j<=1;j++)
       Block("Steam slit",V(j*.035,.053-Math.abs(j)*.005,0),V(.009,.005,.041),T.leather,false,root).rotation.y=.42;
     root.scaling.x=.22+.78*fraction;
+  } else if(sku==="cookedMeat"){
+    Oval("Roast",root,V(),V(.27,.105,.18),T.leather);
+    Oval("Crust",root,V(0,.026,0),V(.26,.068,.17),T.timber);
+    for(const x of [-.065,0,.065])
+      Block("Char",V(x,.057-Math.abs(x)*.09,0),V(.012,.01,.10),T.iron,false,root).rotation.y=.32;
+    root.scaling.x=.22+.78*fraction;
   } else if(sku==="meat"){
     Oval("Venison",root,V(),V(.27,.105,.18),T.madder);
     Oval("Fat",root,V(.012,-.025,0),V(.28,.061,.19),T.linen);
@@ -331,11 +337,13 @@ export function prop(item, parent, p, fraction) {
       root.line.setEnabled(false);
       root.float.setEnabled(false);
     }
-  } else if (sku === "fish") {
-    Oval("Trout",root,V(),V(.094,.164,.38),T.sage);
-    Oval("Belly",root,V(0,-.034,.01),V(.088,.107,.31),T.linen);
+  } else if (sku === "fish" || sku==="cookedFish") {
+    const roasted=sku==="cookedFish";
+    if(roasted)root.scaling.z=.22+.78*fraction;
+    Oval("Trout",root,V(),V(.094,.164,.38),roasted?T.timber:T.sage);
+    Oval("Belly",root,V(0,-.034,.01),V(.088,.107,.31),roasted?T.grain:T.linen);
     for (const side of [-1,1]) {
-      Oval("Tail",root,V(0,side*.04,-.205),V(.034,.072,.137),T.madder).rotation.x=side*.52;
+      Oval("Tail",root,V(0,side*.04,-.205),V(.034,.072,.137),roasted?T.leather:T.madder).rotation.x=side*.52;
       Oval("Eye",root,V(.033*side,.019,.127),V(.019,.021,.021),T.iron);
     }
   } else if (sku === "ale") {
@@ -760,6 +768,7 @@ function animateItem(f, item, start, now, local) {
   f.prop.position = V(0, -0.308, 0).subtract(rotate(offset, inverse));
   f.prop.rotationQuaternion = inverse.multiply(orientation);
   if (drink) f.prop.liquid.position.y = -0.04 + 0.1 * frac;
+  else if(item.sku==="cookedFish")f.prop.scaling.z=.22+.78*frac;
   else if (item.sku !== "gold") f.prop.scaling.x = 0.22 + 0.78 * frac;
   f.lastArm = f.rightArm.rotationQuaternion;
   f.lastElbow = f.rightElbow.rotationQuaternion;

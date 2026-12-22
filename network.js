@@ -114,7 +114,7 @@ export async function connect(current, callbacks) {
         peer.samples.length=0;
         peer.rejoined=true;
       }
-      if (!Object.hasOwn(finds,p.item?.sku) && !["egg","mint","sage","stew","liqueur","pie","meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
+      if (!Object.hasOwn(finds,p.item?.sku) && !["cookedMeat","cookedFish","egg","mint","sage","stew","liqueur","pie","meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.downAt=Number.isFinite(p.downAt)&&p.downAt<=p.t+100&&p.downAt>p.t-5400?p.downAt:0;
       p.engaged=p.engaged===true&&p.item?.sku==="sword";
@@ -286,7 +286,7 @@ async function rpc(op, target = "", retried=false) {
   events.inventory(data);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if ((op==="contact"&&data.accepted)||["scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
+    if ((op==="contact"&&data.accepted)||["cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 // Keep one unsent checkpoint and one pending refresh. Always capture the

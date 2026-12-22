@@ -935,3 +935,23 @@ export function fallTrees(now){
   }
   for(const [mesh,data] of changed)mesh.setVerticesData("position",data,true,3);
 }
+
+// Tree meshes contain many trees. Change just the selected vertex range
+// on entry and restore its exact original colours on exit.
+export function lightTree(key){
+  const tree=standing.get(key),mesh=tree?.batch?.mesh;
+  if(!mesh||mesh.isDisposed())return;
+  const start=tree.start*4,end=tree.end*4;
+  const colors=mesh.getVerticesData("color"),before=colors.slice(start,end);
+  for(let i=start;i<end;i+=4){
+    colors[i]=colors[i]*.8+.2;
+    colors[i+1]=colors[i+1]*.8+.16;
+    colors[i+2]=colors[i+2]*.8+.096;
+  }
+  mesh.setVerticesData("color",colors,true,4);
+  return ()=>{
+    if(mesh.isDisposed())return;
+    for(let j=0;j<before.length;j++)colors[start+j]=before[j];
+    mesh.setVerticesData("color",colors,true,4);
+  };
+}

@@ -44,6 +44,10 @@ const icons = {
   cheese:'<path fill="#c78c3b" d="M5 22L38 14 59 23V43L26 53 5 43Z"/><path fill="#f4cf79" d="M5 22L38 14 59 23 26 33Z"/><path fill="#dfa84d" d="M26 33L59 23V43L26 53Z"/><path stroke="#ffe7a3" d="M6 23L26 33 58 24M26 33V51"/>',
   ale: '<path fill="none" stroke="#c19869" stroke-width="5" d="M44 21Q70 22 44 46"/><path fill="#91512b" d="M10 14H46V54H10Z"/><path stroke="#dfa967" stroke-width="2" d="M18 17V51M31 17V51"/><path stroke="#b4a287" stroke-width="5" d="M9 18H47M9 49H47"/><ellipse fill="#f8dda7" cx="28" cy="14" rx="19" ry="6"/>',
 };
+icons.cookedMeat=icons.meat.replace("#9c4840","#97552a").replace("#efddbc","#dfaf72")+
+  '<path stroke="#4b291d" stroke-width="3" d="M29 17L17 35M41 19L24 44M51 25L37 45"/>';
+icons.cookedFish=icons.fish.replace("#86a08a","#ba7c39").replace("#9d4b39","#794127")+
+  '<path stroke="#583322" stroke-width="2" d="M30 23l-5 11m13-13-6 14m13-14-6 14"/>';
 function botanical(k){
   const leaves='<path fill="#7e9647" d="M32 18Q7 25 6 6Q21 4 32 18Q44 2 57 8Q52 24 32 18"/>';
   if(["blackberry","grapes","strawberry"].includes(k)){
@@ -93,7 +97,7 @@ function label(i) {
     k = i.sku;
   return f === 1
     ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
         gold: "Gold × " + i.count,
@@ -105,7 +109,7 @@ function label(i) {
           : "Half-eaten "
         : (k === "ale"||k==="liqueur")
           ? "Partly drunk "
-          : "Partly eaten ") + (k==="liqueur"?"herbal liqueur":k==="stew"?"garden stew":k==="pie"?"meat pie":finds[k]?.[0] || k);
+          : "Partly eaten ") + (k==="cookedFish"?"cooked fish":k==="cookedMeat"?"cooked meat":k==="liqueur"?"herbal liqueur":k==="stew"?"garden stew":k==="pie"?"meat pie":finds[k]?.[0] || k);
 }
 function button(parent, text, click) {
   let b = document.createElement("button");
@@ -133,6 +137,7 @@ async function act(op, id) {
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? s.bag.length>old.bag.length :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
+    if(ok&&op==="cook")note("Cooking · 10 seconds");
     if(ok&&op==="store")note("Log stored in chest");
     if(ok&&op==="take")note("Carrying a log");
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
@@ -153,6 +158,9 @@ async function act(op, id) {
   }
 }
 let sit, stand, currentSeat;
+export function selectedTarget(){
+  return busy||activity.down||!$("items").hidden||document.activeElement===$("message")?null:choice;
+}
 export function focusAction(a){
   if(busy || !$("items").hidden || trading!=null)return;
   if(a?.person!=null&&!shops[a.person])a=null;
@@ -242,7 +250,12 @@ export function draw() {
     else if(!pet)a=choice=null;
   }
   else if(a?.fire!=null){
-    if(i?.sku==="log" && !currentSeat())button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
+    if(a.food){
+      if(a.seconds>0)part(bar,"small","cooking","Cooking "+(a.food==="cookedFish"?"fish":"meat")+" · "+a.seconds+" s");
+      else button(bar,"Pick up "+(a.food==="cookedFish"?"cooked fish":"cooked meat"),()=>act("pickup",a.id));
+    }else if((i?.sku==="fish"||i?.sku==="meat")&&!currentSeat())
+      button(bar,"Cook "+i.sku,()=>act("cook",String(a.fire)));
+    else if(i?.sku==="log" && !currentSeat())button(bar,"Add log",()=>{activity.feed(a.fire);choose(null);});
     else a=choice=null;
   }
   else if(a?.ferry){

@@ -34,6 +34,16 @@ const timer=globalThis.setInterval;globalThis.setInterval=()=>{};
 ui({currentSeat:()=>null});
 globalThis.setInterval=timer;
 activity.atShop=()=>true;
+for(const sku of ["fish","meat"]){
+ world.state={stock:[],floor:[],bag:[{sku,id:"test-"+sku,remaining:1}],hand:"test-"+sku};
+ choose({fire:0});
+ assert.equal(elements.actions.children[0].children[0].textContent,"Cook "+sku);
+}
+world.state.hand=null;
+choose({fire:0,food:"cookedFish",seconds:6,id:"meal"});
+assert.equal(elements.actions.children[0].textContent,"Cooking fish · 6 s");
+choose({fire:0,food:"cookedFish",seconds:0,id:"meal"});
+assert.equal(elements.actions.children[0].textContent,"Pick up cooked fish");
 const cards=()=>elements.items.children[1].children.flatMap(section=>section.children[1].children);
 const confirmTrade=()=>elements.items.children[2].children[1];
 world.state={offers:[[60,"axe",10,5,12],[60,"sword",20,10,12],[1,"map",5,null,40],[2,"bread",2,null,null],[17,"fish",5,3,8]],stock:["bread-0"],bag:[{id:"gold",sku:"gold",count:20}]};

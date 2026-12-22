@@ -354,7 +354,14 @@ function logFire(x,y,z,side,scale=1){
   Block("Oak billet",V(),V(.69*scale,.096,.1),timber,false,log);
   for(const s of [-1,1])Block("Cut end",V(s*.345*scale,0,0),V(.005,.078,.082),grain,false,log);
   log.setEnabled(false);
-  fires.push({log,p});
+  const rack=Joint(null,"Cooking grate",p.add(V(0,.069,0)));
+  rack.rotation.y=side?Math.PI/2:0;
+  for(const dz of [-.106,0,.106])
+    Block("Iron rail",V(0,0,dz),V(.61,.021,.023),iron,false,rack);
+  for(const dx of [-.26,.26])
+    Block("Grate support",V(dx,-.022,0),V(.029,.039,.32),iron,false,rack);
+  rack.setEnabled(false);
+  fires.push({log,p,rack});
   const grate=Block("Grate",at(0,.04,.008),side?V(.32,.027,.66):V(.66,.027,.32),iron);
   grate.action={fire:id};
   for(let i=0;i<5;i++){

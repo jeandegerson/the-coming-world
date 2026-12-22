@@ -1,0 +1,41 @@
+import {R,T,L} from "../tools/scene.mjs";
+import {trips} from "../routes.js";
+import {prop,portion,traveler,hold} from "../actors.js";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+import assert from "node:assert/strict";
+L.populate(trips);
+const src=readFileSync("main.js","utf8"),drops=new Map(),fire=T.fires[0];
+let clock=100;
+const V=R.V,ctx={V,T,B:BABYLON,drops,prop,portion,pos:fire.p.clone(),world:{now:()=>clock},homes:L.homes,targets:R.targets,lightTree:R.lightTree};
+runInNewContext(src.slice(src.indexOf("function stackLogs"),src.indexOf("const grid ="))+src.slice(src.indexOf("let litTarget"),src.indexOf("let tapped")),ctx);
+const f=traveler("01020304");
+T.Time.deltaTime=.033;
+for(const sku of ["cookedFish","cookedMeat"]){
+  clock=100;
+  const food={id:sku,sku,x:fire.p.x,z:fire.p.z,remaining:40000,hearth:0,ready:10100};
+  const state={floor:[food]};
+  ctx.highlightTarget({fire:0});
+  assert(fire.rack.isEnabled());
+  ctx.refreshDrops(state);
+  const raw=drops.get(sku);
+  assert.equal(ctx.panAction(raw).seconds,10);
+  assert(raw.cooking&&raw.position.y>fire.p.y);
+  ctx.highlightTarget(ctx.panAction(raw));
+  assert(raw.getChildMeshes().some(m=>m.renderOverlay));
+  clock=10100;ctx.refreshDrops(state);
+  assert(raw.isDisposed());
+  const ready=drops.get(sku);
+  assert(!ready.cooking&&ctx.panAction(ready).seconds===0);
+  ctx.highlightTarget(ctx.panAction(ready));
+  ctx.highlightTarget(null);
+  assert(!ready.getChildMeshes().some(m=>m.renderOverlay));
+  ctx.refreshDrops({floor:[]});assert(!fire.rack.isEnabled());
+  for(let ms=1;ms<5000;ms+=33){T.Animate(f,0);hold(f,food,1,ms,false);assert(!f.failedAction&&f.prop)}
+}
+const actor=L.homes[0].worker.f.root;
+ctx.highlightTarget({person:0});assert(actor.getChildMeshes().some(m=>m.renderOverlay));
+ctx.highlightTarget(null);assert(!actor.getChildMeshes().some(m=>m.renderOverlay));
+const trunk=R.solids.find(b=>b.tree&&b.name==="Ash trunk");
+const restore=R.lightTree(R.treeKey(trunk.p));assert(restore);restore();
+console.log("Fire placement, timed mesh change, eating, actor, food and tree selection passed",T.fires.length);

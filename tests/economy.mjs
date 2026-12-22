@@ -523,5 +523,33 @@ for(const row of samples.rows){
 console.log("Shared sleep and tool states agree across",samples.rows.length,"samples");
 
 console.log("Six shared eggs, pickup, cooldown, replacement and raw egg rejection passed");
+await db.exec(readFileSync(new URL("../db/cooking.sql",import.meta.url),"utf8"));
+await reset();
+const camp=(op,target,n=1)=>play(n,op,target,8.14,14);
+await assert.rejects(camp("cook","0"),/Hold raw/);
+for(const [raw,sku,vendor,x,z] of [["fish","cookedFish",17,46,19],["meat","cookedMeat",0,5,14]]){
+ await reset();
+ const stock=await trade(vendor+":"+raw,x,z);
+ const id=stock.bag.find(i=>i.sku===raw).id;
+ await play(1,"hold",id,x,z);
+ await assert.rejects(play(1,"cook","54",x,z),/closer/);
+ await db.exec("reset role;update tcw.players set stamp=0");
+ const result=await camp("cook","0");
+ assert(!result.hand&&!result.bag.some(i=>i.id===id));
+ const pan=result.floor.find(o=>o.id===id);
+ assert.equal(pan.hearth,0);assert.equal(pan.ready-pan.dropped,10000);
+ await assert.rejects(camp("pickup",id),/Still cooking/);
+ const extra=(await camp("trade","0:meat")).bag.find(i=>i.sku==="meat");
+ await camp("hold",extra.id);
+ await assert.rejects(camp("cook","0"),/occupied/);
+ await db.exec("reset role;update tcw.objects set ready_ms=0 where hearth_id=0;update tcw.players set stamp=0");
+ const food=await camp("pickup",id,2);
+ assert(food.bag.some(o=>o.sku===sku&&o.id===id&&o.remaining===40000));
+ await assert.rejects(camp("pickup",id),/available/);
+ await camp("stow",id,2);await camp("hold",id,2);
+ assert((await camp("start",id,2)).started);
+ await camp("stop",id,2);
+}
+console.log("Cooking range, time, exclusivity, multiplayer pickup, storage and eating passed");
 await db.close();
 }

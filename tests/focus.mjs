@@ -6,7 +6,7 @@ globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -22,6 +22,14 @@ ctx.yaw=0;ctx.smith.root.position.x=1;assert.equal(aim(),null);
 ctx.smith.root.position=V(0,0,5);assert.equal(aim(),null);
 ctx.smith.root.position=V(0,0,2);ctx.obstructed=()=>true;assert.equal(aim(),null);
 ctx.obstructed=()=>false;ctx.height=.1;
+ctx.T.fires=[{p:V(0,.2,2)}];
+assert.equal(aim(),null);
+for(const sku of ["fish","meat","log"]){
+ ctx.held=()=>({sku});assert.equal(aim().fire,0);
+ ctx.yaw=Math.PI;assert.equal(aim(),null);ctx.yaw=0;
+ ctx.T.fires[0].p.z=3;assert.equal(aim(),null);ctx.T.fires[0].p.z=2;
+}
+ctx.held=()=>null;ctx.T.fires=[];
 const log=(x,id,y=0)=>({x,y,z:2,id,angle:0,root:{position:V(),rotation:V(),metadata:{sku:"log",id,x,z:2,floor:true},isEnabled:()=>true}});
 const wood=Array.from({length:6},(_,i)=>log((i-2.5)*.36,String(i)));
 ctx.stackLogs([...wood].reverse().concat(log(5,"far"),log(0,"loft",2.2)));

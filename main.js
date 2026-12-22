@@ -12,7 +12,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { partition,treeKey,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { partition,treeKey,lightTree,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
@@ -24,7 +24,7 @@ import {
   smooth,
 } from "./actors.js";
 import { audio } from "./audio.js";
-import { $, speech, bubbles, held, ui, choose, focusAction, draw, note } from "./ui.js";
+import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note } from "./ui.js";
 if (!window.BABYLON?.Engine.isSupported()) {
   audio.PaintTownMenu();
   $("warning").textContent =
@@ -307,9 +307,17 @@ function stackLogs(logs){
     }
   }
 }
-let lastPatch;
+let lastPatch,nextRoast=Infinity;
+const pans=new Map();
+function panAction(o){
+  const i=o.metadata;
+  return i.hearth==null?i:{fire:i.hearth,id:i.id,food:i.sku,seconds:Math.max(0,Math.ceil((i.ready-world.now())/1000))};
+}
 function refreshDrops(s){
   lastPatch=pos.clone();
+  nextRoast=Infinity;
+  for(const id of pans.keys())T.fires[id].rack.setEnabled(false);
+  pans.clear();
   const visible=s.floor.concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
   const ids=new Set(visible.map(i=>i.id));
   for (let [id, root] of drops)
@@ -322,8 +330,21 @@ function refreshDrops(s){
     if(T.InRiver(i))continue;
     let o=drops.get(i.id);
     const y=T.indoorHeight(i.x,i.z,i.loft?2.2:0);
+    const hearth=i.hearth==null?null:T.fires[i.hearth];
+    const cooking=!!hearth&&i.ready>world.now();
+    if(cooking)nextRoast=Math.min(nextRoast,i.ready);
+    if(o&&(o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.metadata.ready!==i.ready)){
+      o.dispose();drops.delete(i.id);o=null;
+    }
     if(!o){
-      o=prop(i,null,V(i.x,y+(i.height??(i.sku==="gold"?.025:.087)),i.z),portion(i,null,world.now()));
+      const appearance=cooking?{sku:i.sku==="cookedFish"?"fish":"meat",remaining:1}:i;
+      const where=hearth?hearth.p.add(V(0,.15,0)):V(i.x,y+(i.height??(i.sku==="gold"?.025:.087)),i.z);
+      o=prop(appearance,null,where,portion(appearance,null,world.now()));
+      o.cooking=cooking;
+      if(hearth){
+        o.rotation.y=hearth.log.rotation.y-.22;
+        if(i.sku==="cookedFish"){o.rotation.y+=Math.PI/2;o.rotation.z=Math.PI/2}
+      }
       o.metadata={...i,floor:true};
       if(i.sku==="sword"&&world.now()-i.dropped<950){
         o.fall={start:performance.now(),ground:o.position.y};
@@ -331,6 +352,7 @@ function refreshDrops(s){
       }
       drops.set(i.id,o);
     }
+    if(hearth){pans.set(i.hearth,o);hearth.rack.setEnabled(true)}
     if(i.pecks){
       o.scaling.setAll(Math.pow(1-i.pecks/5,.55));
       o.position.y=y+.087*o.scaling.y;
@@ -690,6 +712,44 @@ activity.touchAnimal=async(id,event)=>{
   sendAnimal(id,event);
   audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
 };
+// Only the current target gets an overlay. Never recolor shared materials.
+let litTarget=null,clearLight=null;
+function highlightTarget(a){
+  let root=null;
+  if(a){
+    if(a.tree)root=a.tree;
+    else if(a.floor||a.food)root=drops.get(a.id);
+    else if(a.fire!=null)root=T.fires[a.fire]?.rack;
+    else if(a.person!=null)root=a.person===60?smith.root:homes[a.person]?.worker?.f.root;
+    else if(a.practice)root=activity.tutor?.f.root;
+    else if(a.animal!=null)root=animals[a.animal]?.root;
+    else if(a.horse)root=horses.find(h=>h.name===a.horse)?.root;
+    else if(a.board)root=boat.root;
+    else if(a.door)root=T.doors.find(d=>d.id===a.door)?.hinge;
+    else if(a.ring)root=T.bells.get(activity.bell)?.rope;
+    else root=a;
+  }
+  if(root===litTarget)return;
+  clearLight?.();clearLight=null;litTarget=root;
+  if(!root)return;
+  if(a.tree){clearLight=lightTree(a.tree);return}
+  const rack=a.fire!=null&&!a.food?T.fires[a.fire].rack:null;
+  if(rack)rack.setEnabled(true);
+  const meshes=root===a?targets.filter(o=>o.action===a).map(o=>o.mesh):root.getChildMeshes();
+  const old=meshes.map(m=>[m,m.renderOverlay,m.overlayColor,m.overlayAlpha]);
+  for(const m of meshes){
+    m.overlayColor=new B.Color3(1,.81,.48);
+    m.overlayAlpha=.16;
+    m.renderOverlay=true;
+  }
+  clearLight=()=>{
+    if(rack&&!pans.has(a.fire))rack.setEnabled(false);
+    for(const [m,on,color,alpha] of old)if(!m.isDisposed()){
+      m.renderOverlay=on;m.overlayColor=color;m.overlayAlpha=alpha;
+    }
+  };
+}
+
 let tapped=null;
 function pick(x,y){
   if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
@@ -707,7 +767,7 @@ function pick(x,y){
       best=d;tapped={id:a.id,yaw,pitch};
     }
   }
-  focusAction(tapped?drops.get(tapped.id).metadata:null);
+  focusAction(tapped?panAction(drops.get(tapped.id)):null);
 }
 let nextFocus=0;
 function updateFocus(time){
@@ -722,7 +782,7 @@ function updateFocus(time){
     if(o?.isEnabled()&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
        Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=3.59&&
        Math.abs(o.position.y-pos.y)<1.95&&!obstructed(pos.add(V(0,1.25,0)),o.position,o.metadata))
-      return focusAction(o.metadata);
+      return focusAction(panAction(o));
     tapped=null;
   }
   const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
@@ -735,7 +795,13 @@ function updateFocus(time){
       !T.crossings.some(b=>Math.abs(pos.z-b.z)<=b.half))
   );
   function test(p, a) {
-    if(!a || a.fisher && a.person==null || a.fire!=null && held()?.sku!=="log")return;
+    if(!a || a.fisher && a.person==null)return;
+    if(a.fire!=null){
+      if(B.Vector3.Distance(pos,p)>2.6)return;
+      const pan=pans.get(a.fire);
+      if(pan)a=panAction(pan);
+      else if(seat||!["log","fish","meat"].includes(held()?.sku))return;
+    }
     const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
     if(dx*forwardX+dz*forwardZ<d*.55 || d<.05)return;
     if(a.position && (seat===a||B.Vector3.Distance(a.position,pos)>1.05))return;
@@ -1536,7 +1602,9 @@ function frame() {
   publish(performance.now());
   stream(pos);pineStream(pos);
   scene.render();
+  if(now>=nextRoast)refreshDrops(world.state);
   updateFocus(performance.now());
+  highlightTarget(selectedTarget());
 }
 async function run() {
   T.town();
