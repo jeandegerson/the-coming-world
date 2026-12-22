@@ -34,9 +34,14 @@ if (!window.BABYLON?.Engine.isSupported()) {
   throw new Error("WebGL unavailable");
 }
 const touchDisplay = matchMedia("(pointer: coarse)").matches;
+const iphone = /iPhone|iPod/.test(navigator.userAgent);
+const mobile = touchDisplay || iphone;
+let smoothGraphics = !mobile;
+try{if(mobile)smoothGraphics=localStorage.getItem("tcw.graphics")==="smooth"}catch{}
+const frameTarget=()=>smoothGraphics?60:30;
 const B = BABYLON,
   canvas = $("view"),
-  engine = new B.Engine(canvas, !touchDisplay, {
+  engine = new B.Engine(canvas, !mobile, {
     stencil: false,
     preserveDrawingBuffer: false,
   }),
@@ -52,11 +57,27 @@ camera.minZ = 0.065;
 camera.maxZ = 170;
 camera.inputs.clear();
 partition(scene);
-if (touchDisplay) engine.maxFPS = 60;
+// One FPS of tolerance prevents 60 Hz vsync rounding from skipping an extra refresh.
+if (mobile) engine.maxFPS = frameTarget()+1;
+const graphicsButton = $("graphicsMode");
+graphicsButton.hidden = !mobile;
+function syncGraphics(){
+  graphicsButton.textContent=smoothGraphics?"Frame rate: Smooth (60 FPS)":"Frame rate: Balanced (30 FPS)";
+  graphicsButton.setAttribute("aria-pressed",String(smoothGraphics));
+  if(mobile)engine.maxFPS=frameTarget()+1;
+}
+graphicsButton.onclick=()=>{
+  smoothGraphics=!smoothGraphics;
+  try{localStorage.setItem("tcw.graphics",smoothGraphics?"smooth":"balanced")}catch{}
+  syncGraphics();
+  resolution=pixelLimit();
+  resize();
+};
+syncGraphics();
 const pixelLimit = () => Math.min(
   devicePixelRatio,
-  touchDisplay ? 1.35 : 1.55,
-  Math.sqrt((touchDisplay ? 1250000 : 1800000) / Math.max(1,innerWidth * innerHeight)),
+  mobile ? (smoothGraphics?1.35:1.2) : 1.55,
+  Math.sqrt((mobile ? 1000000 : 1800000) / Math.max(1,innerWidth * innerHeight)),
 );
 let ceiling=pixelLimit(),resolution=ceiling;
 function resize() {
@@ -71,7 +92,6 @@ new ResizeObserver(resize).observe(canvas);
 const page = document.documentElement;
 const modeButton = $("screenMode");
 const installed = matchMedia("(display-mode: standalone)");
-const iphone = /iPhone|iPod/.test(navigator.userAgent);
 function syncMode() {
   const active = document.fullscreenElement || document.webkitFullscreenElement;
   modeButton.hidden = !!(
@@ -860,7 +880,7 @@ function updateFocus(time){
     if(!h.worker.asleep)person(r);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
-  for (let o of targets) if (o.mesh.isEnabled() && !o.action.door && !o.action.sku) test(o.position, o.action);
+  for (let o of targets) if (!o.action.door && !o.action.sku && Math.abs(o.position.x-pos.x)<=4.1 && Math.abs(o.position.z-pos.z)<=4.1 && o.mesh.isEnabled()) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
 
   if(!action&&!seat&&pitch>.14&&held()?.sku==="log"&&Camp.site(pos,yaw,free))action={build:true};
@@ -1444,7 +1464,7 @@ function walk(dt) {
   }
   f.root.rotation.y = facing;
 }
-let followHeight,followRange;
+let followHeight,followRange,boomProbe;
 function view(dt) {
   if(boat.mine && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
@@ -1462,16 +1482,25 @@ function view(dt) {
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
   followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
+  if(Math.abs(followRange-range)<.0001)followRange=range;
+  if(Math.abs(followHeight-height)<.0001)followHeight=height;
   const pivot=(seat&&startSeat?startSeat:pos).add(V(0,followHeight,0));
   const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
   let desired=followRange;
-  for (let d = 0.06; !boat.mine && d <= desired; d += 0.08) {
-    const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
-    if (pivot.y+back.y*d < T.floorHeight(px,pz) + 0.15) {
-      desired = Math.max(0, d - 0.12);
-      break;
+  if(!boat.mine){
+    const probe=[pivot.x,pivot.y,pivot.z,back.x,back.y,back.z,followRange];
+    if(boomProbe && probe.every((v,i)=>v===boomProbe[i]))desired=boomProbe[7];
+    else {
+      for (let d = 0.06; d <= desired; d += 0.08) {
+        const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
+        if (pivot.y+back.y*d < T.floorHeight(px,pz) + 0.15) {
+          desired = Math.max(0, d - 0.12);
+          break;
+        }
+      }
+      boomProbe=[...probe,desired];
     }
-  }
+  } else boomProbe=null;
   boom = Math.min(desired, boom + dt * 6);
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
   camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
@@ -1511,36 +1540,39 @@ window.addEventListener("item-animation-error", () =>
   note("Item animation paused. Stow the item to reset it."),
 );
 // Lower only the 3D buffer under sustained load. Keep the interface sharp.
-const mobile = touchDisplay;
-// Measure delivered frames, without changing the render-loop target.
+// Measure delivered frames against the current frame budget.
 const meter=new URLSearchParams(location.search).get("fps")==="1"?document.createElement("output"):null;
 if(meter){
-  meter.style.cssText="position:fixed;bottom:calc(34px + env(safe-area-inset-bottom));right:12px;background:#16120ddd;color:#ffe7bd;padding:4px 7px;font:12px monospace;pointer-events:none;z-index:10";
+  meter.style.cssText="position:fixed;top:calc(85px + env(safe-area-inset-top));left:12px;max-width:calc(100vw - 24px);background:#16120ddd;color:#ffe7bd;padding:4px 7px;font:12px monospace;pointer-events:none;z-index:10";
   document.body.append(meter);
 }
-let frameTime=0,count=0,stableSamples=0,lastResize=0;
+let frameTime=0,actualTime=0,count=0,stableSamples=0,lastResize=0;
 function tune(){
   if(!mobile&&!meter)return;
   const ms=engine.getDeltaTime();
-  if(document.hidden||ms<=0||ms>250){frameTime=count=stableSamples=0;return}
-  frameTime+=ms;
+  if(document.hidden||ms<=0){frameTime=actualTime=count=stableSamples=0;return}
+  // Long stalls must count as load, not be discarded as if they were healthy frames.
+  frameTime+=Math.min(ms,250);
+  actualTime+=ms;
   count++;
   if(frameTime<1000)return;
-  const average=frameTime/count,now=performance.now();
-  frameTime=count=0;
-  if(meter)meter.textContent=Math.round(1000/average)+" FPS · "+engine.getRenderWidth()+"×"+engine.getRenderHeight()+" · "+scene.getActiveMeshes().length+" meshes";
+  const average=frameTime/count,delivered=1000*count/actualTime,now=performance.now();
+  frameTime=actualTime=count=0;
+  if(meter)meter.textContent=Math.round(delivered)+" FPS · "+engine.getRenderWidth()+"×"+engine.getRenderHeight()+" · "+scene.getActiveMeshes().length+" meshes"+(mobile?" · "+frameTarget()+" target":"");
   if(!mobile)return;
-  stableSamples=average<18?stableSamples+1:0;
+  const budget=1000/frameTarget();
+  stableSamples=average<budget*1.09?stableSamples+1:0;
   // Step down sooner under load. Require sustained headroom before raising
   // resolution, so a brief quiet view does not undo a thermal saving.
-  const floor=Math.min(ceiling,.93);
-  const next=average>22&&now-lastResize>1800
-    ?Math.max(floor,resolution-(average>32?.15:.08))
+  const floor=Math.min(ceiling,.88);
+  const next=average>budget*1.28&&now-lastResize>1800
+    ?Math.max(floor,resolution-(average>budget*1.8?.15:.08))
     :stableSamples>=10&&now-lastResize>12000?Math.min(ceiling,resolution+.055):resolution;
   if(Math.abs(next-resolution)>.01){
     resolution=next;lastResize=now;stableSamples=0;resize();
   }
 }
+document.addEventListener("visibilitychange",()=>{frameTime=actualTime=count=stableSamples=0});
 let failures = 0,
   contextLost = false;
 canvas.addEventListener("webglcontextlost", (event) => {

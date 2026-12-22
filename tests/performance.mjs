@@ -19,7 +19,15 @@ for(const [x,z] of [[2.7,6.6],[39,136],[-622,68],[110,620]]){
   const data=scene.getActiveMeshCandidates().data;
   const missing=m.filter(o=>o.isWorldMatrixFrozen&&o.getBoundingInfo().boundingBox.isInFrustum(scene.frustumPlanes)&&o.getLOD(camera)&&!data.includes(o));
   assert.equal(missing.length,0);
-  assert(data.length<m.length*.65);
+  assert(data.length<m.length*.40);
+  // Check every enabled rig that a camera can actually see, not just fixed meshes.
+  const missingRig=m.filter(o=>{
+   let root=o;while(root.parent)root=root.parent;
+   if(!root.renderRadius||!o.isEnabled()||root.renderRange&&BABYLON.Vector3.DistanceSquared(camera.position,root.position)>root.renderRange**2)return false;
+   o.computeWorldMatrix(true);
+   return o.getBoundingInfo().boundingBox.isInFrustum(scene.frustumPlanes)&&!data.includes(o);
+  });
+  assert.equal(missingRig.length,0);
   if(!yaw)console.log(x,z,data.length,"of",m.length);
  }
 }
@@ -40,12 +48,20 @@ console.log(stands.length,"instanced stands",stands.reduce((n,o)=>n+o.thinInstan
 pineStream(R.V(0,0,0));
 assert(stands.every(o=>o.isDisposed()));
 const source=readFileSync("main.js","utf8");
-assert.match(source,/engine.maxFPS = 60/);
-const ctx={engine:{getDeltaTime:()=>ctx.ms},performance:{now:()=>ctx.clock},meter:null,document:{hidden:false},resize(){},mobile:true,ceiling:1.35,resolution:1.35,clock:0};
-runInNewContext(source.slice(source.indexOf("let frameTime="),source.indexOf("let failures")),ctx);
-function frames(n,ms){ctx.ms=ms;while(n--){ctx.clock+=ms;ctx.tune()}}
-frames(240,34);assert(ctx.resolution>=.93&&ctx.resolution<1.2);
-const slow=ctx.resolution;
-frames(360,16.7);assert.equal(ctx.resolution,slow);
-frames(600,16.7);assert(ctx.resolution>slow);
-console.log("Adaptive resolution and 60 FPS target passed");
+assert.match(source,/const frameTarget=\(\)=>smoothGraphics\?60:30/);
+assert.match(source,/engine.maxFPS = frameTarget\(\)\+1/);
+function profile(target,ceiling){
+ const ctx={engine:{getDeltaTime:()=>ctx.ms},performance:{now:()=>ctx.clock},meter:null,document:{hidden:false,addEventListener(){}},resize(){},mobile:true,ceiling,resolution:ceiling,clock:0,frameTarget:()=>target};
+ runInNewContext(source.slice(source.indexOf("let frameTime="),source.indexOf("let failures")),ctx);
+ const frames=(n,ms)=>{ctx.ms=ms;while(n--){ctx.clock+=ms;ctx.tune()}};
+ frames(240,1000/target*2.0);
+ assert(ctx.resolution>=.88&&ctx.resolution<ceiling);
+ const slow=ctx.resolution;
+ frames(target*6,1000/target);assert.equal(ctx.resolution,slow);
+ frames(target*15,1000/target);assert(ctx.resolution>slow);
+ const fast=ctx.resolution;
+ frames(16,400);assert(ctx.resolution<fast,"long frames must lower resolution");
+}
+profile(60,1.35);
+profile(30,1.2);
+console.log("Adaptive resolution, balanced/smooth targets and severe stall recovery passed");

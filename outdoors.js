@@ -55,6 +55,7 @@ export function stable() {
 
 function horse(name,coat,ink,cloth,z) {
   const root=Joint(null,name,V(14,0,z)), body=Joint(root,"Barrel",V());
+  root.renderRadius=8;
   root.rotation.y=-Math.PI/2;
   Oval("Rib cage",body,V(0,1.13,0),V(.69,.74,1.65),coat);
   Oval("Chest",body,V(0,1.17,.48),V(.61,.77,.67),coat);

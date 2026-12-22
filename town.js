@@ -280,6 +280,7 @@ function door(id,x,y,z,side,home=null){
   // Keep the stair-side jamb clear throughout the swing.
   const reverse=!!side && !cell;
   const hinge=Joint(null,"Oak door",V(x-(side?0:width/2),y,z+(side?(reverse?1:-1)*width/2:0)));
+  hinge.renderRadius=width+height+1;
   const leaf=Block("Plank door",V(width/2,height/2,0),V(width,height,.09),timber,false,hinge);
   if(id)leaf.action={door:id};
   for(const s of [-1,1]){
@@ -2112,6 +2113,7 @@ export function CreateFigure(label, wool, identity = 0) {
     phase: 0,
     stride: 0, breath:Math.abs(portrait)*2.39,
   };
+  f.root.renderRadius=6;
   let monk = label == "Sacristan" || label.endsWith("monk");
   const npc=label!=="Traveler", variant=Math.abs(portrait);
   const longDress=["Innkeeper","Seamstress","Fruit seller","Farmer","Weaver"].includes(label);

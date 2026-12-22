@@ -499,3 +499,5 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 #items .slider {width:96%;margin:auto;accent-color:#d0a163;touch-action:none;height:32px}
 #items.amount .deal {padding-top:8px}
 @media(max-height:480px){#items .goods .portrait {width:42px;height:42px}}
+
+#graphicsMode {display:block;margin:12px auto 0;font-size:14px;min-height:40px;padding:6px 12px}

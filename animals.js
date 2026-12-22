@@ -150,7 +150,7 @@ export function populateAnimals(){
   add("crow",44,19,-8,1,ink,.76,3,29,1.28,-.85);
   routes();
   bake();
-  for(const a of animals){a.root.renderRange=95;a.root.setEnabled(false)}
+  for(const a of animals){a.root.renderRange=95;a.root.renderRadius=6;a.root.setEnabled(false)}
 }
 export function react(id,event,now){
   const a=animals[id];

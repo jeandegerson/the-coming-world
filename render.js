@@ -571,7 +571,11 @@ export function bake(tile=false) {
       const limit=typeof key==="string"&&!key.endsWith("far")?(key.endsWith("detail")?32:93):0;
       if(limit)mesh.addLODLevel(limit,null);
       // Harvestable trees can change bounds during a fall.
-      if(!g.parts.some(p=>p.tree))fixed.set(mesh,limit);
+      const hasTree=g.parts.some(p=>p.tree);
+      // The crown can sweep sideways during felling. Keep a conservative
+      // padded bound for the coarse spatial test, then let Babylon test the mesh.
+      const pad=hasTree?mesh.getBoundingInfo().boundingBox.extendSizeWorld.y*2+2:0;
+      fixed.set(mesh,{limit,pad});
     }
   }
   if(lamps.length!==before){
@@ -605,18 +609,20 @@ export function partition(s){
     cells.clear();rigs.clear();loose.length=0;
     count=s.meshes.length;
     for(const m of s.meshes){
-      const limit=fixed.get(m);
-      if(limit!==undefined&&!m.parent&&m.isWorldMatrixFrozen){
+      const record=fixed.get(m);
+      if(record!==undefined&&!m.parent&&m.isWorldMatrixFrozen){
+        const {limit,pad}=record;
         const box=m.getBoundingInfo().boundingBox,c=box.centerWorld;
         const key=Math.floor(c.x/32)*65536+Math.floor(c.z/32);
         let cell=cells.get(key);
         if(!cell)cells.set(key,cell={lo:box.minimumWorld.clone(),hi:box.maximumWorld.clone(),list:[]});
-        cell.lo.minimizeInPlace(box.minimumWorld);cell.hi.maximizeInPlace(box.maximumWorld);
+        cell.lo.minimizeInPlace(pad?box.minimumWorld.subtractFromFloats(pad,pad,pad):box.minimumWorld);
+        cell.hi.maximizeInPlace(pad?box.maximumWorld.add(V(pad,pad,pad)):box.maximumWorld);
         cell.list.push({m,c,limit});
       }else{
         let root=m;
         while(root.parent)root=root.parent;
-        if(!root.renderRange){loose.push(m);continue}
+        if(!root.renderRange&&!root.renderRadius){loose.push(m);continue}
         if(!rigs.has(root))rigs.set(root,[]);
         rigs.get(root).push(m);
       }
@@ -630,7 +636,10 @@ export function partition(s){
     list.length=0;
     for(const m of loose)list.push(m);
     for(const [root,parts] of rigs){
-      if(!root.isEnabled()||Vec.DistanceSquared(eye,root.position)>root.renderRange**2)continue;
+      if(!root.isEnabled()||(root.renderRange&&Vec.DistanceSquared(eye,root.position)>root.renderRange**2))continue;
+      // Cull articulated characters as a whole before updating individual
+      // mesh matrices. Bounds include all poses, held tools and dismounts.
+      if(root.renderRadius&&planes.some(p=>p.dotCoordinate(root.position)<-root.renderRadius))continue;
       for(const m of parts)list.push(m);
     }
     cells:for(const {lo,hi,list:parts} of cells.values()){
@@ -738,13 +747,15 @@ varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float 
 uniform sampler2D lightMap,westMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
- vec4 t=texture2D(grain,uv)*1.635;float l=coords.w;
- return tint.rgb*(l<.5?1.:l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
+ float l=coords.w;if(l<.5)return tint.rgb;
+ vec4 t=texture2D(grain,uv)*1.635;
+ return tint.rgb*(l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
 void main(){
  vec3 normal=normalize(N),axis=abs(normal);float scale=coords.z,glow=max(0.,tint.a);
  vec2 uv=scale>0.?(axis.y>max(axis.x,axis.z)?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
- vec3 color=sampleTint(uv);
-if(scale>0.) {
+ vec3 color=vec3(0.);
+if(coords.w>=0.)color=sampleTint(uv);
+if(scale>0. && coords.w>=0.) {
 vec2 plane = P.xz + P.y * vec2(.3,.73);
                 vec3 weather = sampleTint( plane * .063).rgb;
                 float value = dot(weather,vec3(.3,.55,.15));
