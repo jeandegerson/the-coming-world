@@ -6,7 +6,7 @@ import {pineStream} from "./marches.js";
 import {stream,inChapel} from "./longwood.js";
 import {animals,populateAnimals,updateAnimals,react} from "./animals.js";
 import {sendAnimal,sendLesson} from "./network.js";
-import {berryPlants} from "./gather.js";
+import {berryPlants,distantResource,resourceDistance,makeResourceBatches} from "./gather.js";
 import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import * as Camp from "./camp.js";
@@ -38,7 +38,14 @@ const iphone = /iPhone|iPod/.test(navigator.userAgent);
 const mobile = touchDisplay || iphone;
 let smoothGraphics = !mobile;
 try{if(mobile)smoothGraphics=localStorage.getItem("tcw.graphics")==="smooth"}catch{}
-const frameTarget=()=>smoothGraphics?60:30;
+let idleGraphics=false,lastGraphicsMotion=performance.now(),graphicsPose=null;
+const frameTarget=()=>smoothGraphics?60:idleGraphics?20:30;
+function wakeGraphics(){
+  lastGraphicsMotion=performance.now();
+  if(idleGraphics){idleGraphics=false;if(mobile)engine.maxFPS=frameTarget()+1;frameTime=actualTime=count=stableSamples=0;}
+}
+for(const event of ["pointerdown","keydown","wheel"])window.addEventListener(event,wakeGraphics,{passive:true});
+window.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch")wakeGraphics()},{passive:true});
 const B = BABYLON,
   canvas = $("view"),
   engine = new B.Engine(canvas, !mobile, {
@@ -67,6 +74,7 @@ function syncGraphics(){
   if(mobile)engine.maxFPS=frameTarget()+1;
 }
 graphicsButton.onclick=()=>{
+  wakeGraphics();
   smoothGraphics=!smoothGraphics;
   try{localStorage.setItem("tcw.graphics",smoothGraphics?"smooth":"balanced")}catch{}
   syncGraphics();
@@ -76,7 +84,7 @@ graphicsButton.onclick=()=>{
 syncGraphics();
 const pixelLimit = () => Math.min(
   devicePixelRatio,
-  mobile ? (smoothGraphics?1.35:1.2) : 1.55,
+  mobile ? (smoothGraphics?1.35:1.05) : 1.55,
   Math.sqrt((mobile ? 1000000 : 1800000) / Math.max(1,innerWidth * innerHeight)),
 );
 let ceiling=pixelLimit(),resolution=ceiling;
@@ -330,6 +338,7 @@ function stackLogs(logs){
   }
 }
 let lastPatch,nextRoast=Infinity;
+const resourceBatches=makeResourceBatches((x,z)=>T.indoorHeight(x,z,0));
 const pans=new Map();
 function panAction(o){
   const i=o.metadata;
@@ -340,13 +349,21 @@ function refreshDrops(s){
   nextRoast=Infinity;
   for(const id of pans.keys())(id>=1000?Camp.camps.get(id):T.fires[id])?.rack.setEnabled(false);
   pans.clear();
-  const stacks=new Set();
+  const stacks=new Set(),farFinds=[];
+  const wild=(s.wild||[]).filter(i=>{
+    if(!distantResource(i))return Math.hypot(i.x-pos.x,i.z-pos.z)<18;
+    if(T.InRiver(i))return false;
+    if(resourceDistance(i,pos,drops.has(i.id)))return true;
+    // The server keeps an 82m buffer; even objects near the edge of this
+    // window are real geometry, not placeholder symbols or late discoveries.
+    farFinds.push(i);return false;
+  });
   const visible=s.floor.filter(i=>{
     if(i.hearth!=null||i.sku==="log")return true;
     const key=[i.sku,i.x,i.z,!!i.loft].join("/");
     if(stacks.has(key))return false;
     stacks.add(key);return true;
-  }).concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
+  }).concat(wild.map(i=>({...i,wild:true,remaining:40000})));
   const ids=new Set(visible.map(i=>i.id));
   for (let [id, root] of drops)
     if (!ids.has(id)) {
@@ -395,6 +412,7 @@ function refreshDrops(s){
     logs.push({...i,y,root:o,angle:cut?cut[1]+Math.PI/2:0});
   }
   stackLogs(logs);
+  resourceBatches.sync(farFinds);
 }
 const grid = new Map(),
   key = (x, z) => Math.floor(x / 5) + 4096 * Math.floor(z / 5);
@@ -1572,7 +1590,7 @@ function tune(){
     resolution=next;lastResize=now;stableSamples=0;resize();
   }
 }
-document.addEventListener("visibilitychange",()=>{frameTime=actualTime=count=stableSamples=0});
+document.addEventListener("visibilitychange",()=>{frameTime=actualTime=count=stableSamples=0;if(!document.hidden)wakeGraphics()});
 let failures = 0,
   contextLost = false;
 canvas.addEventListener("webglcontextlost", (event) => {
@@ -1688,6 +1706,16 @@ function frame() {
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
   publish(performance.now());
   stream(pos);pineStream(pos);
+  if(mobile&&!smoothGraphics){
+    const sample=[pos.x,pos.y,pos.z,yaw,pitch];
+    if(!graphicsPose||sample.some((v,i)=>Math.abs(v-graphicsPose[i])>.0005)||f.blade||f.jumpState||f.chopping||task||boat.mine||mounted){
+      wakeGraphics();
+      graphicsPose=sample;
+    }else if(!idleGraphics&&performance.now()-lastGraphicsMotion>6000){
+      idleGraphics=true;engine.maxFPS=frameTarget()+1;
+      frameTime=actualTime=count=stableSamples=0;
+    }
+  }
   scene.render();
   if(now>=nextRoast)refreshDrops(world.state);
   updateFocus(performance.now());

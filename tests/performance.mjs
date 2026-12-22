@@ -48,10 +48,10 @@ console.log(stands.length,"instanced stands",stands.reduce((n,o)=>n+o.thinInstan
 pineStream(R.V(0,0,0));
 assert(stands.every(o=>o.isDisposed()));
 const source=readFileSync("main.js","utf8");
-assert.match(source,/const frameTarget=\(\)=>smoothGraphics\?60:30/);
+assert.match(source,/const frameTarget=\(\)=>smoothGraphics\?60:idleGraphics\?20:30/);
 assert.match(source,/engine.maxFPS = frameTarget\(\)\+1/);
 function profile(target,ceiling){
- const ctx={engine:{getDeltaTime:()=>ctx.ms},performance:{now:()=>ctx.clock},meter:null,document:{hidden:false,addEventListener(){}},resize(){},mobile:true,ceiling,resolution:ceiling,clock:0,frameTarget:()=>target};
+ const ctx={engine:{getDeltaTime:()=>ctx.ms},performance:{now:()=>ctx.clock},meter:null,document:{hidden:false,addEventListener(){}},wakeGraphics(){},resize(){},mobile:true,ceiling,resolution:ceiling,clock:0,frameTarget:()=>target};
  runInNewContext(source.slice(source.indexOf("let frameTime="),source.indexOf("let failures")),ctx);
  const frames=(n,ms)=>{ctx.ms=ms;while(n--){ctx.clock+=ms;ctx.tune()}};
  frames(240,1000/target*2.0);
@@ -63,5 +63,6 @@ function profile(target,ceiling){
  frames(16,400);assert(ctx.resolution<fast,"long frames must lower resolution");
 }
 profile(60,1.35);
-profile(30,1.2);
+profile(30,1.05);
+profile(20,1.05);
 console.log("Adaptive resolution, balanced/smooth targets and severe stall recovery passed");

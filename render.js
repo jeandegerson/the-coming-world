@@ -598,6 +598,29 @@ export function bake(tile=false) {
   pending = [];
   return ()=>built.forEach(m=>m.dispose());
 }
+// Merge stationary ground finds into a spatial tile without making a mesh
+// for each item. Use the very same authored pieces and transforms as prop().
+export function groundFindBatch(rows,build){
+  if(pending.length)throw new Error("Ground-find batch requires an empty geometry queue");
+  for(const row of rows){
+    const start=pending.length,root=Joint(null,row.sku,row.position);
+    build(root,row);
+    const q=Q.FromEulerVector(root.rotation);
+    for(let j=start;j<pending.length;j++){
+      const o=pending[j];
+      const local=o.position.multiply(root.scaling),rotated=V();
+      local.rotateByQuaternionToRef(q,rotated);
+      o.position=rotated.add(root.position);
+      o.rotation=q.multiply(Q.FromEulerVector(o.rotation)).toEulerAngles();
+      o.scaling=o.scaling.multiply(root.scaling);
+      o.parent=null;
+      // This ground decoration is never a wall, roof or camera obstruction.
+      o.landscape=true;
+    }
+    root.dispose();
+  }
+  return bake(true);
+}
 // Babylon still handles per-mesh frustum and LOD checks. Reject whole groups
 // of fixed geometry before walking their meshes or evaluating character rigs.
 const fixed=new WeakMap();

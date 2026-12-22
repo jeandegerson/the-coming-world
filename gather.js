@@ -1,4 +1,4 @@
-import {V,Block,custom,Oval,Form,Surface} from "./render.js";
+import {V,Block,custom,Oval,Form,Surface,groundFindBatch} from "./render.js";
 export const finds={
   acorn:["Acorn","🌰"],hazelnut:["Hazelnut","🌰"],
   apples:["Apple","🍎",true],pear:["Pear","🍐",true],blackberry:["Blackberries","🫐",true],
@@ -98,6 +98,39 @@ export function specimen(root,k,wild,id=""){
     stick(0,.10,0,.013,.082,wood);
     oval(.034,.119,0,.085,.02,.047,leaf);
   }
+}
+// Only natural branches and stones use the extended view. Nearby ones are
+// ordinary pickable props; the exact same models are merged farther away.
+export const distantResource=i=>i.sku==="branch"||i.sku==="stone";
+export function resourceDistance(i,pos,near=false){
+  const d2=(i.x-pos.x)**2+(i.z-pos.z)**2;
+  return d2<(near?12:9)**2;
+}
+export function makeResourceBatches(ground){
+  const tiles=new Map();
+  function sync(rows){
+    const groups=new Map();
+    for(const i of rows){
+      const key=Math.floor(i.x/48)+":"+Math.floor(i.z/48);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(i);
+    }
+    for(const [key,tile] of tiles)if(!groups.has(key)){tile.free();tiles.delete(key)}
+    let rebuilt=0;
+    for(const [key,items] of groups){
+      items.sort((a,b)=>a.id.localeCompare(b.id));
+      const signature=items.map(i=>i.id+":"+i.x+":"+i.z).join("|");
+      const old=tiles.get(key);
+      if(old?.signature===signature)continue;
+      old?.free();
+      const rows=items.map(i=>({...i,position:V(i.x,ground(i.x,i.z)+(i.sku==="branch"?.038:.066),i.z)}));
+      const free=groundFindBatch(rows,(root,row)=>specimen(root,row.sku,true,row.id));
+      tiles.set(key,{signature,free});
+      rebuilt++;
+    }
+    return {tiles:tiles.size,rebuilt};
+  }
+  return {sync,tiles};
 }
 const berry=dye(106,71,132);
 // These plants stay rooted after their fruit is picked.

@@ -586,5 +586,27 @@ assert.equal(stackCoins.bag.find(i=>i.sku==='gold').count,43);
 const stackCoin=stackCoins.floor.find(i=>i.sku==='gold'&&Math.abs(i.x-12)<.1&&Math.abs(i.z-41.62)<.1);
 assert.equal((await smithTest('pickup','5|'+stackCoin.id)).bag.find(i=>i.sku==='gold').count,48);
 console.log("Partial drops, pickups, portions, gold and log limits passed");
+await reset();
+const before=(await db.query("select sku,count(*)::int n from tcw.gathering where sku in ('branch','stone') group by sku order by sku")).rows;
+await db.exec(readFileSync(new URL("../db/resource-scarcity.sql",import.meta.url),"utf8"));
+const after=(await db.query("select sku,count(*) filter(where enabled)::int n,count(*)::int total from tcw.gathering where sku in ('branch','stone') group by sku order by sku")).rows;
+for(let j=0;j<before.length;j++){
+ assert.equal(after[j].n,Math.ceil(before[j].n/5));assert.equal(after[j].total,before[j].n);
+}
+assert.equal((await db.query("select count(*)::int n from tcw.gathering where sku not in ('branch','stone') and not enabled")).rows[0].n,0);
+const disabled=(await db.query("select id,x,z from tcw.gathering where sku='branch' and not enabled and x between -150 and 140 and z between -120 and 200 limit 1")).rows[0];
+const enabled=(await db.query("select id,x,z from tcw.gathering where sku='stone' and enabled and x between -150 and 140 and z between -120 and 200 limit 1")).rows[0];
+await reset();
+assert(!(await play(1,"save","",disabled.x,disabled.z)).wild.some(i=>i.id===disabled.id));
+await assert.rejects(play(1,"pickup",disabled.id,disabled.x,disabled.z),/another/);
+await reset();
+const seen=await play(1,"save","",enabled.x+55,enabled.z);
+assert(seen.wild.some(i=>i.id===enabled.id),"eligible stone visible from 55m");
+await assert.rejects(play(1,"pickup",enabled.id,enabled.x+55,enabled.z),/another/);
+await reset();
+const collected=await play(1,"pickup",enabled.id,enabled.x,enabled.z);
+assert(collected.bag.some(i=>i.sku==="stone"));
+assert(!collected.wild.some(i=>i.id===enabled.id));
+console.log("Resource density, far visibility and authoritative pickup validated",after);
 await db.close();
 }
