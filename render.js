@@ -1,4 +1,4 @@
-export const campLight={x:0,y:0,z:0,w:0};
+export const campLight=new BABYLON.Vector4(0,0,0,0);
 const B = BABYLON,
   { Vector3: Vec, Quaternion: Q, VertexData: D } = B;
 export const V = (...v) => new Vec(...v),
@@ -695,7 +695,8 @@ export function renderer(s) {
     for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
-      .setFloat("clock", time).setFloat4("campLight",campLight.x,campLight.y,campLight.z,campLight.w);
+      .setFloat("clock", time)
+      .setVector4("campLight",campLight);
     return mat;
   };
 }
