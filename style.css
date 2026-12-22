@@ -390,16 +390,21 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
   background:#20171061;border-color:#d3af7847;box-shadow:none;
   text-shadow:0 1px 3px #000;
 }
-#hud #actions .actionRow {justify-content:flex-end;gap:3px}
-#hud #actions .actionRow + .actionRow {padding-top:2px;border:0}
+#hud #actions .actionRow {justify-content:flex-end;align-items:center;gap:3px;max-width:100%}
+#hud #actions .actionSubject {
+  font-size:14px;line-height:1.25;color:#f5ddad;font-weight:bold;padding:2px 5px;
+  max-width:100%;overflow-wrap:anywhere;pointer-events:none;
+}
+#hud #actions .actionRow + .actionRow {border-top:1px solid #be9b6247}
+#hud #actions .actionRow + .actionRow {padding-top:3px}
 #hud #actions button {
   font-size:14px;padding:5px 9px;min-height:38px;
   background:#21191191;border-color:#dfbc8473;text-shadow:0 1px 3px #000;box-shadow:none;
 }
 #hud #actions button:active,#hud #actions button.selected {background:#74512dda}
 #hud #actions button[data-blade] {min-height:44px}
-#hud #actions:has(#timer) {width:244px}
-#hud #actions #timer {font-size:13px;text-align:right;padding:1px 4px}
+#hud #actions:has(#timer) {width:max-content}
+#hud #actions #timer {font-size:12px;text-align:right;padding:1px 4px;width:auto;color:#dfc8a0}
 @media (orientation:landscape) and (min-width:600px) {
   #hud:has(#jump[hidden]) #actions {bottom:var(--low);max-width:calc(55% - var(--right) - 8px)}
 }

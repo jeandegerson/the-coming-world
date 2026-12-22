@@ -30,6 +30,8 @@ const {world}=await import("../network.js"),{activity}=await import("../outdoors
 const elements={};
 function el(){return {hidden:true,dataset:{},style:{},children:[],addEventListener(){},setAttribute(){},querySelector:el,replaceChildren(){this.children=[]},append(c){this.children.push(c)},insertAdjacentHTML(){},set innerHTML(value){this.children=[];this.heading=value}}}
 globalThis.document={getElementById:id=>elements[id]??=el(),createElement:el};
+const controls=()=>elements.actions.children.flatMap(row=>row.children).filter(b=>b.className!=="actionSubject");
+const subjects=()=>elements.actions.children.map(row=>row.children.find(b=>b.className==="actionSubject")?.textContent);
 const timer=globalThis.setInterval;globalThis.setInterval=()=>{};
 ui({currentSeat:()=>null});
 globalThis.setInterval=timer;
@@ -37,19 +39,19 @@ activity.atShop=()=>true;
 for(const sku of ["fish","meat"]){
  world.state={stock:[],floor:[],bag:[{sku,id:"test-"+sku,remaining:1}],hand:"test-"+sku};
  choose({fire:0});
- assert.equal(elements.actions.children[0].children[0].textContent,"Cook "+sku);
+ assert.equal(controls()[0].textContent,"Cook "+sku);
 }
 world.state.hand=null;
 choose({fire:0,food:"cookedFish",seconds:6,id:"meal"});
-assert.equal(elements.actions.children[0].textContent,"Cooking fish · 6 s");
+assert.equal(controls()[0].textContent,"Cooking fish · 6 s");
 choose({fire:0,food:"cookedFish",seconds:0,id:"meal"});
-assert.equal(elements.actions.children[0].textContent,"Pick up cooked fish");
+assert.equal(controls()[0].textContent,"Pick up cooked fish");
 const cards=()=>elements.items.children[1].children.flatMap(section=>section.children[1].children);
 const confirmTrade=()=>elements.items.children[2].children[1];
 world.state={offers:[[60,"axe",10,5,12],[60,"sword",20,10,12],[1,"map",5,null,40],[2,"bread",2,null,null],[17,"fish",5,3,8]],stock:["bread-0"],bag:[{id:"gold",sku:"gold",count:20}]};
 for(const [person,expected] of [[60,"Axe · 10 gold"],[1,"World map · 5 gold"],[2,"Bread · 2 gold"]]){
  choose({person});
- elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+ controls().find(b=>b.textContent==="Trade").onclick();
  const first=cards()[0];
  assert.equal(first.children[0].textContent+" · "+first.children[2].textContent,expected);
  assert(confirmTrade().hidden);
@@ -67,21 +69,23 @@ assert.equal(bladeContact(a,b,{mode:"guard",at:400},500),"parry");
 assert.equal(bladeContact(a,b,{mode:"guard",at:10},500),"block");
 assert(!bladeContact(a,{...b,z:-1},null,500));
 assert(bladeDuration(1)>bladeDuration(0));
-world.state.bag.push({sku:"fish",id:"F"});world.state.hand=null;choose({person:17});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+world.state.bag.push({sku:"fish",id:"F"});world.state.hand=null;choose({person:17});controls().find(b=>b.textContent==="Trade").onclick();
 assert(cards().some(b=>b.disabled&&b.children[0].textContent==="Log"));
 cards().find(b=>b.children[2].textContent==="3 gold").onclick();
 assert.equal(confirmTrade().textContent,"Sell");
-choose({person:60});elements.actions.children.find(b=>b.textContent==="Trade").onclick();
+choose({person:60});controls().find(b=>b.textContent==="Trade").onclick();
 assert(cards().some(b=>b.children[0].textContent==="Sword"&&b.children[2].textContent==="20 gold"));
 world.state.bag.push({id:"S",sku:"sword"});world.state.hand="S";choose(null);
-for(const name of ["Attack","Defend"])assert(elements.actions.children.some(b=>b.textContent===name));
+for(const name of ["Attack","Defend"])assert(controls().some(b=>b.textContent===name));
 console.log("Planted boots, guard timing, sword actions and merchants passed");
 }
 choose({horse:"Ash"});
-const rows=()=>elements.actions.children.map(row=>row.children.map(b=>b.textContent));
+const rows=()=>elements.actions.children.map(row=>row.children.filter(b=>b.className!=="actionSubject").map(b=>b.textContent));
 assert.deepEqual(rows(),[["Mount","Lead horse"],["Attack","Defend","Stow","Drop"]]);
+assert.deepEqual(subjects(),["Ash:","Sword:"]);
 world.state.mount="Ash";choose(null);
 assert.deepEqual(rows(),[["Dismount"],["Attack","Defend","Stow"]]);
+assert.deepEqual(subjects(),["Ash:","Sword:"]);
 player.inSaddle=true;
 for(const mode of ["cut","guard"]){
   T.Animate(player,0);T.PoseSeated(player,1.52);

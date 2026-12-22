@@ -835,7 +835,8 @@ function updateFocus(time){
       const tree=treeKey(b.p);
       if(world.state.cuts?.[tree])continue;
       const y=T.floorHeight(b.p.x,b.p.z);
-      for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,x:b.p.x,z:b.p.z,blows:5+Math.max(1,Math.min(6,Math.round((b.size||b.h.y*3.6)/3)))});
+      const treeLabel=b.treeLabel||({"Ash trunk":"Ash","Pear trunk":"Pear tree","Orchard trunk":"Orchard tree","Pine trunk":"Pine","Fir trunk":"Fir","Spruce bole":"Spruce","Scots pine":"Scots pine","Mountain pine":"Mountain pine"})[b.name]||(b.broadleaf?"Broadleaf tree":"Tree");
+      for(const h of [.38,.84,1.3,1.76])test(V(b.p.x,y+h,b.p.z),{tree,treeLabel,x:b.p.x,z:b.p.z,blows:5+Math.max(1,Math.min(6,Math.round((b.size||b.h.y*3.6)/3)))});
     }
   }
   function person(root){

@@ -368,7 +368,7 @@ export function buildWood(resources){
  survey();
  for(let a=180;a<1470;a+=48)for(let b=-432;b<510;b+=48)
  for(const t of grove(a,b)){
-   solids.push({name:"Longwood bole",size:t.h,tree:true,p:V(-t.u,ground(t.u,t.z)+2,t.z),h:V(t.rad,3,t.rad)});
+   solids.push({name:"Longwood bole",treeLabel:["Oak","Beech","Birch","Chestnut","Alder","Willow","Hazel","Apple tree"][t.species],size:t.h,tree:true,p:V(-t.u,ground(t.u,t.z)+2,t.z),h:V(t.rad,3,t.rad)});
  }
  for(const [i,route] of ways.entries())path(route.filter(([x])=>x>=180),i===0?1.64:i<8?.92:.53,i>10?leaf:mud,"Track");
  streamBed();

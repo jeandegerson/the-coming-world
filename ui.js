@@ -36,18 +36,20 @@ export function held() {
   let s = world.state;
   return s?.bag.find((i) => i.id === s.hand);
 }
+function itemName(i) {
+  const k=i.sku;
+  return { ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",flint:"Flint and steel",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
+        apples: "Apple",
+        bread: "Bread",
+        gold: "Gold × " + i.count,
+        cheese: "Cheese", }[k] || k;
+}
 function label(i) {
   let s = world.state,
     f = portion(i, s.hand === i.id ? s.started : null, world.now()),
     k = i.sku;
   return f === 1
-    ? {
-        ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",flint:"Flint and steel",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
-        apples: "Apple",
-        bread: "Bread",
-        gold: "Gold × " + i.count,
-        cheese: "Cheese",
-      }[k]
+    ? itemName(i)
     : (f >= 0.38 && f <= 0.62
         ? (k === "ale"||k==="liqueur")
           ? "Half-full "
@@ -55,6 +57,47 @@ function label(i) {
         : (k === "ale"||k==="liqueur")
           ? "Partly drunk "
           : "Partly eaten ") + (k==="cookedFish"?"cooked fish":k==="cookedMeat"?"cooked meat":k==="liqueur"?"herbal liqueur":k==="stew"?"garden stew":k==="pie"?"meat pie":finds[k]?.[0] || k);
+}
+// A heading belongs to exactly one set of controls; unrelated held-item
+// and world actions must never share a label.
+function actionRow(panel, title, render) {
+  const row=document.createElement("div");
+  row.className="actionRow";
+  if(title){row.setAttribute("role","group");row.setAttribute("aria-label",title);}
+  render(row);
+  if(!row.children.length)return;
+  const controls=Array.from(row.children);
+  row.replaceChildren();
+  if(title){
+    part(row,"span","actionSubject",title+":");
+  }
+  for(const control of controls)row.append(control);
+  panel.append(row);
+}
+function itemSubject(i) {
+  return i.sku==="map"?"Map":i.sku==="gold"?"Gold":itemName(i);
+}
+function targetSubject(a) {
+  if(!a)return "";
+  if(a.person!=null){
+    const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
+    return name&&!/^Resident \d+$/.test(name)?name:shops[a.person]||"Person";
+  }
+  if(a.horse)return a.horse;
+  if(a.tree)return a.treeLabel||"Tree";
+  if(a.animal!=null)return ({hen:"Hen",cat:"Cat",dog:"Dog",cow:"Cow",sheep:"Sheep",goat:"Goat"})[a.kind]||a.kind?.replace(/^./,c=>c.toUpperCase())||"Animal";
+  if(a.ring)return "Bell";
+  if(a.build||a.camp!=null)return "Campfire";
+  if(a.fire!=null)return "Hearth";
+  if(a.ferry)return "Ferry";
+  if(a.door)return "Door";
+  if(a.board)return "Boat";
+  if(a.bed!=null)return "Bed";
+  if(a.chest!=null||a.coffer)return "Chest";
+  if(a.practice)return "Sword practice";
+  if(a.house!=null)return "House";
+  if(a.sku)return itemSubject(a);
+  return "Seat";
 }
 function button(parent, text, click) {
   let b = document.createElement("button");
@@ -145,16 +188,20 @@ export function draw() {
   lastBar = key;
   bar.replaceChildren();
 
+  const panel=bar;
   if(activity.campTask){
-    part(bar,"small","",activity.campTask+"…");
-    button(bar,"Cancel",activity.cancelCamp);
+    actionRow(panel,"Campfire",row=>{
+      part(row,"small","",activity.campTask+"…");
+      button(row,"Cancel",activity.cancelCamp);
+    });
     return;
   }
   if(s.sleeping){
-    button(bar,"Wake up",()=>act("wake"));
+    actionRow(panel,"Bed",row=>button(row,"Wake up",()=>act("wake")));
     return;
   }
   if(boat.mine){
+    actionRow(panel,"Boat",bar=>{
     const title=document.createElement("small");
     title.textContent=boat.helm?"Steering · "+boat.crew.length+"/3 aboard":"Passenger";
     bar.append(title);
@@ -164,20 +211,22 @@ export function draw() {
       if(!shore) return note("Move alongside the bank or jetty");
       act("leave",JSON.stringify(shore));
     });
+    });
     return;
   }
   if(s.leading){
-    button(bar,"Release horse",()=>act("release"));
+    actionRow(panel,s.leading,row=>button(row,"Release horse",()=>act("release")));
     return;
   }
   if (s.mount) {
-    button(bar,"Dismount",()=> {
+    actionRow(panel,s.mount,row=>button(row,"Dismount",()=> {
       if (activity.landing()) act("dismount");
       else note("Find open ground to dismount");
-    });
+    }));
     if(!i)return;
     a=choice=null;
   }
+  actionRow(panel,targetSubject(a),bar=>{
   const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
   if(home && a.person==null && a.house!=null){
     const description=document.createElement("small");
@@ -191,7 +240,7 @@ export function draw() {
   };
   if(a?.ring)button(bar,"Ring bell",()=>activity.ring());
   else if(a?.tree){
-    if(i?.sku==="axe")button(bar,"Chop tree",()=>{choose(null);activity.chop(a)});
+    if(i?.sku==="axe")button(bar,"Chop",()=>{choose(null);activity.chop(a)});
   }else if(a?.animal!=null){
     const pet=a.kind==="cat"||a.kind==="dog";
     const food=pet?["fish"]:a.kind==="hen"?["bread","strawberry"]:["apples","pear"];
@@ -268,25 +317,9 @@ export function draw() {
       draw();
     });
 
-  // Keep every button for one source together, including on narrow displays.
-  const panel=bar;
-  function nextRow(){
-    if(!panel.children.length)return panel;
-    if(panel.children[0].className!=="actionRow"){
-      const first=document.createElement("div");
-      first.className="actionRow";
-      const controls=Array.from(panel.children);
-      panel.replaceChildren();
-      for(const control of controls)first.append(control);
-      panel.append(first);
-    }
-    const row=document.createElement("div");
-    row.className="actionRow";
-    panel.append(row);
-    return row;
-  }
+  });
   if (i) {
-    bar=nextRow();
+    actionRow(panel,itemSubject(i),bar=>{
     if(i.sku==="sword"&&!currentSeat()){
       for(const mode of ["Attack","Defend"]){
         const b=button(bar,mode,()=>{});
@@ -307,7 +340,7 @@ export function draw() {
         b.onkeydown=e=>{if(!e.repeat&&["Enter"," "].includes(e.key))activity.blade(mode,"key",b)};
         b.onkeyup=e=>{if(["Enter"," "].includes(e.key))activity.endBlade("key",true)};
       }
-    }else if(i.sku==="map") button(bar,"Look at map",()=>activity.look());
+    }else if(i.sku==="map") button(bar,"Look",()=>activity.look());
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
@@ -316,7 +349,6 @@ export function draw() {
         text = document.createElement("small");
       text.id = "timer";
       bar.append(text);
-      counter();
       button(
         bar,
         s.started
@@ -331,13 +363,15 @@ export function draw() {
     }
     button(bar, "Stow", () => act("stow", i.id));
     if(!s.mount&&!activity.inTower)button(bar, "Drop", () => transfer("drop",i));
+    });
+    counter();
   }
   if (currentSeat() && (!a||a.camp!=null||a.fire>=1000))
-    button(nextRow(), "Stand", () => {
+    actionRow(panel,"Seat",row=>button(row, "Stand", () => {
       stand();
       audio.cue("cloth");
       draw();
-    });
+    }));
 }
 function counter() {
   let el = $("timer"),
@@ -349,8 +383,6 @@ function counter() {
     Math.ceil((i.remaining - (s.started ? world.now() - s.started : 0)) / 1000),
   );
   el.textContent =
-    label(i) +
-    " · " +
     Math.floor(n / 60) +
     ":" +
     String(n % 60).padStart(2, "0");

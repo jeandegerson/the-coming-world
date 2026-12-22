@@ -1137,7 +1137,7 @@ export function buildCountry({
     if((east && x<84 && z<94)||(!east && (z>148 || Math.hypot(x+117,z-22)<23)) ||
        (east && Math.hypot((x-113)/26,(z-149)/20)<1.04) || nearOuter(x,z,3.4))continue;
     const y=H(x,z),h=4+r()*9,w=1.6+r()*1.5;
-    box("Coppice trunk",x,y+h*.23,z,.31,h*.52,.31,timber,true);
+    box("Coppice trunk",x,y+h*.23,z,.31,h*.52,.31,timber,true).treeLabel=i%3?"Silver fir":"Beech";
     if(i%3) Form(null,"Silver fir",i%2?spruce:sage,[h*.24,w,w],[h*.61,w*.39,w*.39],[h*.49,w*.81,w*.81],[h,.02,.02]).position=V(x,y,z);
     else Oval("Beech",null,V(x,y+h*.65,z),V(w*2,h*.72,w*1.8),leaf);
   }
@@ -1171,6 +1171,7 @@ export function buildCountry({
     const y=H(x,z),h=5.2+6.8*r(),w=1.8+r()*1.39,pointed=r()<.57;
     const trunk=box("Forest trunk",x,y+h*.23-.22,z,.21+h*.012,h*.52+.48,.25,timber,true);
     trunk.broadleaf=!pointed;
+    trunk.treeLabel=pointed?"Conifer":"Broadleaf tree";
     const [v,i]=cones[pointed?0:1],palette=pointed?fir:broad;
     const crown=custom("Forest crown",v,i,palette[Math.floor(r()*3)]);
     crown.scaling=V(w,h*.85,w*(.78+r()*.39));

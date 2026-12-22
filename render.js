@@ -520,7 +520,7 @@ export function bake(tile=false) {
     const low=candidate?V(Infinity,Infinity,Infinity):null,high=candidate?V(-Infinity,-Infinity,-Infinity):null;
     if(trunk)root.group={start:base,fade:0,p,id:treeKey(p)};
     if (solid && !action?.sku)
-      solids.push({ name, tree, broadleaf:o.broadleaf, p, h: s.scale(0.5), seat: action });
+      solids.push({ name, tree, broadleaf:o.broadleaf, treeLabel:o.treeLabel, p, h: s.scale(0.5), seat: action });
     for (let i of data.indices) g.indices.push(i + base);
     for (let i = 0; i < data.positions.length; i += 3) {
       Vec.FromArrayToRef(data.positions, i, v);
