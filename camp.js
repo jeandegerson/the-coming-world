@@ -61,6 +61,7 @@ function layFuel(wood,heat){
 }
 function make({x,z}){
   const y=T.floorHeight(x,z),root=Joint(null,"Campfire",V(x,y,z));
+  root.renderRange=100;root.renderRadius=4;
   const part=(name,h)=>Joint(root,name,V(0,h,0));
   const wood=part("Kindling",.065),heat=part("Coals",.065),rack=part("Gridiron",.33),flame=firelight(root,V(0,.13,0),1.08);
   rack.setEnabled(false);
@@ -97,8 +98,22 @@ export function tick(now,pos,strike){
   visibleHeat.length=0;
   for(const c of camps.values()){
     const d=Math.hypot(pos.x-c.x,pos.z-c.z),state=phase(c,now),burn=state==="burning",hot=burn||state==="embers";
-    c.root.setEnabled(d<95&&(now<c.expires||c.rack.isEnabled(false)));
-    if(!c.root.isEnabled())continue;
+    // The cold stone ring stays at full size; only the fire itself burns out.
+    const shown=d<95;
+    if(c.root.isEnabled()!==shown)c.root.setEnabled(shown);
+    if(!shown)continue;
+    // Cold rings are scenery. Do not keep animating dormant fire, smoke
+    // and coals just because the stones are still in the world.
+    if(state==="cold"){
+      if(c.visualState!=="cold"){
+        c.root.scaling.y=1;
+        c.wood.setEnabled(false);c.heat.setEnabled(false);c.flame.setEnabled(false);
+        for(const m of c.motes)m.setEnabled(false);
+      }
+      c.visualState=state;
+      continue;
+    }
+    c.visualState=state;
     const t=now*.001+c.id,intensity=burn?Math.min(1,.15+(now-c.lit)/10000,.14+(c.fade-now)/120000):0;
     const pulse=Math.sin(t*5.7+.93*Math.sin(t*2.3));
     const flicker=.92+.115*pulse+.062*Math.sin(t*16.41)+.041*Math.sin(t*27.37);
@@ -108,7 +123,7 @@ export function tick(now,pos,strike){
     c.heat.setEnabled(hot);
     c.flame.setEnabled(burn);
     c.flame.scaling.y=intensity*(.94+.06*flicker);
-    c.root.scaling.y=c.rack.isEnabled(false)?1:Math.max(.05,Math.min(1,(c.expires-now)/90000));
+    c.root.scaling.y=1;
     c.motes.forEach((m,i)=>{
       const life=t*(.47+i*.081)+i*.381,u=life%1;
       const drift=Math.sin(Math.floor(life)*27.51+i*3.89);

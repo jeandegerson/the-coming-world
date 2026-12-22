@@ -552,11 +552,31 @@ for(const [raw,sku,vendor,x,z] of [["fish","cookedFish",17,46,19],["meat","cooke
 }
 console.log("Cooking range, time, exclusivity, multiplayer pickup, storage and eating passed");
 await reset();await db.exec(readFileSync(new URL("../db/campfires.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../db/persistent-campfires.sql",import.meta.url),"utf8"));
 const kit=(await play(1,"trade","60:flint",13,42)).bag.find(o=>o.sku==="flint");
 await reset();await db.exec("insert into tcw.objects(id,sku,place,owner,remaining) select gen_random_uuid()::text,k,'bag',o.owner,1 from tcw.objects o cross join (values ('log'),('log'),('log'),('stone'),('stone'),('stone'),('stone'),('stone'),('branch'),('branch'),('branch'),('meat')) r(k) where o.sku='flint'");
 const field=(op,target)=>play(1,op,target,-75,60), equip=async k=>field("hold",(await field("read","")).bag.find(o=>o.sku===k).id);
 await equip("log");await field("plan","-74:60");await assert.rejects(field("build",""),/again/);await db.exec("reset role;update tcw.camp_build set started=started-11000");
-const cid=String((await field("build","")).camps[0].id);await equip("flint");await field("ignite",cid);await field("stow",kit.id);await equip("log");await field("fuel",cid);await equip("meat");const campMeal=(await field("cook",cid)).floor.find(o=>o.hearth==cid);await assert.rejects(field("douse",cid),/Collect/);await db.exec("reset role;update tcw.objects set ready_ms=0 where hearth_id>=1000");await field("pickup",campMeal.id);await field("douse",cid);assert.equal((await field("clearcamp",cid)).camps.length,0);
+const cid=String((await field("build","")).camps[0].id);await equip("flint");await field("ignite",cid);await field("stow",kit.id);await equip("log");await field("fuel",cid);await equip("meat");const campMeal=(await field("cook",cid)).floor.find(o=>o.hearth==cid);await assert.rejects(field("douse",cid),/Collect/);await db.exec("reset role;update tcw.objects set ready_ms=0 where hearth_id>=1000");await field("pickup",campMeal.id);await field("douse",cid);
+await db.exec("reset role;update tcw.camps set expires=0 where id="+cid);
+const remains=(await field("read","")).camps.find(c=>String(c.id)===cid);
+assert(remains&&remains.fade+180000<=Date.now()&&remains.expires>Date.now());
+await reset();
+const visitor=await play(2,"save","",-75,60);
+assert(visitor.camps.some(c=>String(c.id)===cid),"other player sees cold ring");
+// A second builder must not delete expired camp sites or overlap an old ring.
+await db.exec("reset role;insert into tcw.objects(id,sku,place,owner,remaining) select gen_random_uuid()::text,'log','bag',owner,1 from tcw.objects where id='"+kit.id+"'");
+await equip("log");
+await assert.rejects(field("plan","-74:60"),/too close/);
+// Adding fresh wood works on an old ring, and the ring can be relit.
+await field("fuel",cid);const refuel=(await field("read","")).camps.find(c=>String(c.id)===cid);
+assert.equal(refuel.lit,null);
+await equip("flint");await field("ignite",cid);await field("stow",kit.id);await field("douse",cid);
+const oldStones=(await field("read","")).bag.filter(i=>i.sku==="stone").length;
+const dismantled=await field("clearcamp",cid);
+assert.equal(dismantled.camps.length,0);
+assert.equal(dismantled.bag.filter(i=>i.sku==="stone").length,oldStones+5);
+console.log("Cold camp persists across expiry and players; relighting and explicit stone recovery passed");
 await reset();await db.exec(readFileSync(new URL("../db/woodfall.sql",import.meta.url),"utf8"));
 await db.exec("insert into tcw.timber values('1201:4100',12.01,41,2,null,null)");
 const smithTest=(op,id)=>play(1,op,id,12,41);

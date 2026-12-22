@@ -34,6 +34,15 @@ assert.equal(R.campLights[1].w,0);
 assert(!c.flame.isEnabled()&&c.heat.isEnabled());
 camp.tick(810000,p);
 assert(!c.heat.isEnabled());
+camp.tick(row.expires+86400000,p);
+assert(c.root.isEnabled()&&c.root.scaling.y===1);
+assert(!c.wood.isEnabled()&&!c.flame.isEnabled()&&!c.heat.isEnabled()&&R.campLight.w===0);
+assert(c.root.getChildMeshes().some(mesh=>mesh.name==="Ash"&&mesh.isEnabled()));
+camp.tick(row.expires+86400000,R.V(c.x,p.y,c.z-100));
+assert(!c.root.isEnabled());
+camp.tick(row.expires+86400000,p);
+assert(c.root.isEnabled()&&c.root.scaling.y===1);
+assert(!camp.site(p,0,()=>true),"old stone rings still occupy the camp site");
 for(const sku of ["flint","branch","stone"]){
  const item={sku,remaining:1,wild:true};
  assert.equal(portion(item,null,0),1);
