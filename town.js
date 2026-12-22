@@ -3663,27 +3663,41 @@ function Meadows() {
   }
 }
 // The angler and float share a world-space target on open water.
-export function castTarget({x,y,z}){
-  const lake=tarnRadius(x,z)<=1.16;
+export function castTarget({x,y,z},heading,aboard=false){
+  const lake=tarnRadius(x,z)<=1.18;
   const cx=RiverCenter(z),w=riverWidth(z);
-  if(!lake && (z>1599 || Math.abs(x-cx)>w+2.8 || y-waterLevel(z)>1.3 ||
-    crossings.some(b=>Math.abs(z-b.z)<=b.half)))return null;
-  const bearing=lake?Math.atan2(113-x,149-z):(x<cx?1:-1)*Math.PI/2;
-  for(const offset of [0,.4,-.4,.82,-.82,1.2,-1.2]){
+  const bridge=crossings.some(b=>Math.abs(z-b.z)<=b.half&&Math.abs(x-RiverCenter(b.z))<=b.span);
+  if(!lake && (z>1599 || z< -1560 || (Math.abs(x-cx)>w+3.0&&!bridge) ||
+    (!bridge&&y-waterLevel(z)>1.65)))return null;
+  if(lake&&y>.7)return null;
+  // Explicit heading is the player's aim. Find the first reachable water
+  // along that ray; nearby side casts alter the line, never the body heading.
+  const bearing=Number.isFinite(heading)?heading:lake?Math.atan2(113-x,149-z):(x<cx?1:-1)*Math.PI/2;
+  const ranges=bridge?[3.5,4.2,4.8,5.5,6.2,2.8]:aboard?[3.0,3.7,4.2,2.4,5.1]:[4.2,3.6,4.8,3,2.4,5.5,6.0,1.8];
+  for(const offset of [0,.18,-.18,.36,-.36,.55,-.55,.76,-.76,1.05,-1.05]){
     const a=bearing+offset;
-    for(const range of [4.2,4.65,3.6,3]){
+    for(const range of ranges){
       const u=x+range*Math.sin(a),v=z+range*Math.cos(a);
       if(deckAt(u,v)!==null || onPier(u,v))continue;
       if(lake){
         if(tarnRadius(u,v)>.965 || (Math.abs(u-113)<1.35 && v<139.5))continue;
         return V(u,.006,v);
       }
-      if(v>1599 || channelDepth(u,v)<.53 || Math.abs(u-RiverCenter(v))>riverWidth(v)-.88 ||
-        Math.abs(v+110)<2 || crossings.some(b=>Math.abs(v-b.z)<b.half+.4))continue;
+      if(v>1599 || channelDepth(u,v)<.53 || Math.abs(u-RiverCenter(v))>riverWidth(v)-.48 ||
+        Math.abs(v+110)<2 || crossings.some(b=>Math.abs(v-b.z)<b.half+.25))continue;
       return V(u,waterLevel(v),v);
     }
   }
   return null;
+}
+
+export function cachedCastTarget(angler,p,heading,aboard=false){
+ const old=angler.castProbe;
+ if(old&&old.aboard===aboard&&Math.abs(p.x-old.x)<.045&&Math.abs(p.z-old.z)<.045&&
+    Math.abs(p.y-old.y)<.08&&Math.abs(heading-old.heading)<.012)return old.target;
+ const target=castTarget(p,heading,aboard);
+ angler.castProbe={x:p.x,y:p.y,z:p.z,heading,aboard,target};
+ return target;
 }
 
 // Open-front smithy beside the eastern market lane.

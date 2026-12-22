@@ -72,7 +72,7 @@ release(false);press();clock+=400;release();assert.equal(ctx.f.blade.mode,"cut")
 clock+=2000;ctx.mounted=null;ctx.stick=V(-1,0,0);press("Defend");assert.equal(ctx.f.blade.side,-1);
 ctx.stick=V(1,0,0);ctx.swordFrame(clock+=100);assert.equal(ctx.f.blade.side,1);
 release(false);ctx.stick=V(0,0,-1);press();release();assert.equal(ctx.f.blade.side,2);
-Object.assign(ctx,{pos:V(),yaw:0,landing:false,acceleration:0,free:()=>true,updateWater:()=>null,updateTower(){},dist:0,draw(){}});
+Object.assign(ctx,{pos:V(),yaw:0,landing:false,acceleration:0,free:()=>true,updateWater:()=>null,updateFishing:()=>{},updateTower(){},dist:0,draw(){}});
 ctx.f.root={rotation:{}};
 ctx.T.Animate=()=>{};
 runInNewContext(src.slice(src.indexOf("function walk(dt)"),src.indexOf("let followHeight")),ctx);

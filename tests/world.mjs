@@ -394,6 +394,7 @@ for(let i=0;i<65;i++){
 }
 for(const sku of ["fish","rod"]) {
   rider.root.position=R.V(36,0,19);
+  rider.root.rotation.y=-Math.PI/2;
   rider.casting=true;
   T.Time.deltaTime=.02;
   for(let i=0;i<65;i++){
@@ -410,7 +411,7 @@ for(const sku of ["fish","rod"]) {
       const a=j*Math.PI/48;
       const p=R.V(113+23.8*Math.cos(a),0,149+17.3*Math.sin(a));
       rider.root.position=p;
-      rider.root.rotation.y=a+1.7;
+      rider.root.rotation.y=Math.atan2(113-p.x,149-p.z);
       A.hold(rider,{sku,id:sku,remaining:1},null,2200+j*20,false);
       rider.prop.float.computeWorldMatrix(true);
       const q=rider.prop.float.getAbsolutePosition();

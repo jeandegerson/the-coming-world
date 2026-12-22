@@ -110,6 +110,7 @@ async function act(op, id) {
   if (busy) return;
   if(activity.swimming&&!(op==="pickup"&&choice?.waterDrop&&choice.id===String(id).split("|").at(-1))&&!["stow","stop","read"].includes(op))return note("Swim to shore first");
 
+  if(op==="cast"&&!activity.beginCast?.())return note("Aim toward reachable water");
   trading=null;
   busy = true;
   choice = null;
@@ -211,7 +212,7 @@ export function draw() {
   if(boat.mine){
     actionRow(panel,"Boat",bar=>{
     const title=document.createElement("small");
-    title.textContent=boat.helm?"Steering · "+boat.crew.length+"/3 aboard":"Passenger";
+    title.textContent=boat.helm?(i?.sku==="rod"?"Boat stopped · fishing":"Steering · "+boat.crew.length+"/3 aboard"):"Passenger";
     bar.append(title);
     button(bar,boat.mine.sit?"Stand":"Sit",()=>act(boat.mine.sit?"standboat":"sitboat"));
     button(bar,"Leave boat",()=>{
@@ -219,6 +220,11 @@ export function draw() {
       if(!shore) return note("Move alongside the bank or jetty");
       act("leave",JSON.stringify(shore));
     });
+    });
+    if(i?.sku==="rod")actionRow(panel,itemSubject(i),row=>{
+      if(s.bite)button(row,"Stop fishing",()=>act("uncast"));
+      else if(activity.near)button(row,"Fish",()=>act("cast"));
+      button(row,"Stow",()=>act("stow",i.id));
     });
     return;
   }
@@ -527,7 +533,7 @@ function market(panel,s,gold){
 function bag() {
   if(choosingAmount)return;
   const panel=$("items"),s=world.state;
-  const key=JSON.stringify([trading,trading==null?null:[s.stock,s.offers],s.mount,s.leading,s.sleeping,!!boat.mine,s.hand,s.bag,s.started]);
+  const key=JSON.stringify([trading,trading==null?null:[s.stock,s.offers],s.mount,s.leading,s.sleeping,!!boat.mine,!!boat.helm,s.hand,s.bag,s.started]);
   if(lastBag===key)return;
   lastBag=key;
   panel.replaceChildren();
@@ -543,7 +549,7 @@ function bag() {
     const i=group.find(o=>o.id===s.hand)||group.sort((a,b)=>a.remaining-b.remaining)[0],active=i.id===s.hand;
     const mixed=group.some(o=>o.remaining!==i.remaining);
     const b=card(grid,i,i.count||group.length,(active?"Stow":"Hold")+(mixed?" · mixed portions":""),()=>act(active?"stow":"hold",i.id));
-    b.disabled=!!s.leading||!!s.sleeping||!!boat.mine;
+    b.disabled=!!s.leading||!!s.sleeping||(!!boat.mine&&i.sku!=="rod");
   }
   if(!s.bag.length)part(grid,"small","","Empty bag");
 }

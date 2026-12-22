@@ -162,9 +162,11 @@ export function afloat(dt,now,peers,local){
     if(!f)continue;
     const d=[0,-1.06,1.06][a.slot]+(a.sit?0:.32);
     f.root.position=V(b.x+Math.sin(b.yaw)*d,y+.126,b.z+Math.cos(b.yaw)*d);
-    f.root.rotation.y=b.yaw;
+    const fishing=Number.isFinite(f.fishHeading);
+    f.afloat=true;
+    f.root.rotation.y=fishing?f.fishHeading:b.yaw;
     if(a.sit)T.PoseSeated(f,.392);
-    if(a===b.crew[0]){
+    if(a===b.crew[0]&&!fishing){
       f.leftArm.rotation.x=-.9+stroke(-1)*.32*Math.sin(t*3.7);
       f.rightArm.rotation.x=-.9+stroke(1)*.32*Math.sin(t*3.7);
       f.body.rotation.x=.08+weight*.12*Math.sin(t*3.7);

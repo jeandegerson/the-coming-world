@@ -247,6 +247,8 @@ export function actors(dt, now,viewer) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
+    f.fishHeading=p.item?.sku==="rod"?(p.aboard&&Number.isFinite(p.fishYaw)?p.fishYaw:p.yaw):null;
+    f.afloat=!!p.aboard;
     if(p.master){
       f.bind=p.master.student;
       f.checkBlade=p.master.bind?.result!=="hit"?p.master.bind:null;
@@ -265,7 +267,7 @@ export function actors(dt, now,viewer) {
     f.advance=dt>0?Math.max(-1,Math.min(1,((r.position.x-prev.x)*Math.sin(p.yaw)+(r.position.z-prev.z)*Math.cos(p.yaw))/(dt*2.25))):0;
     f.lateral=dt>0?Math.max(-1,Math.min(1,((r.position.x-prev.x)*Math.cos(p.yaw)-(r.position.z-prev.z)*Math.sin(p.yaw))/(dt*2.25))):0;
     f.audible=viewer&&Vec.DistanceSquared(viewer,r.position)<64;
-    if(!p.mount){
+    if(!p.mount&&!p.aboard){
       const swimming=(wet?.swim||0)>.28;
       hold(f, swimming?null:p.item, swimming?null:p.started, now, false);
       if(!p.downAt&&!bed&&!p.aboard&&!p.seat&&(p.jump||p.support)){
@@ -748,7 +750,7 @@ function animateItem(f, item, start, now, local) {
     prop.position=V(0,-.308,0);
     prop.rotationQuaternion=inverse.multiply(Q.FromEulerVector(V(angle,0,0)));
     if (rod) {
-      const target=k>.98 && T.castTarget(f.root.position);
+      const target=k>.98 && T.cachedCastTarget(f,f.root.position,f.fishHeading??f.root.rotation.y,!!f.afloat)?.clone();
       prop.line.setEnabled(!!target);
       prop.float.setEnabled(!!target);
       if(target){

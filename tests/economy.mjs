@@ -646,5 +646,26 @@ assert(pickedRod.bag.some(i=>i.id==="bank-regression-rod"));
 assert(!pickedRod.floor.some(i=>i.id==="bank-regression-rod"));
 console.log("Persistent riverbank rod remains recoverable by the normal pickup RPC");
 
+await db.exec(readFileSync(new URL("../db/fishing-access.sql",import.meta.url),"utf8"));
+const fishSpot=async(x,z)=>(await db.query("select tcw.fishing_spot($1,$2) ok",[x,z])).rows[0].ok;
+assert(await fishSpot(31.2,55.6778));assert(await fishSpot(26,36.6));assert(await fishSpot(23.7,69));
+assert(!await fishSpot(24,55.6778));assert(!await fishSpot(0,0));
+await reset();
+await db.exec("delete from tcw.places; update tcw.horses set rider=null; update tcw.skiff set x=24,z=55.6778,yaw=0,stamp=0 where singleton; insert into tcw.objects(id,sku,place,owner,remaining) select 'fish-access-'||id,'rod','bag',uid,1 from tcw.players where id is not null on conflict do nothing");
+const playerA=await play(0),playerB=await play(1),rodA="fish-access-"+playerA.id,rodB="fish-access-"+playerB.id;
+await play(0,"hold",rodA,31.2,55.6778);assert((await play(0,"cast","",31.2,55.6778)).bite);
+await reset();await play(0,"hold",rodA,26,36.6);assert((await play(0,"cast","",26,36.6)).bite);
+await play(0,"stow",rodA,26,36.6);
+await reset();await play(0,"board","",25,55.6778);await play(1,"board","",25,55.6778);
+const beforeBoat=await play(0);
+await play(1,"hold",rodB,24,55.6778);assert((await play(1,"cast","",24,55.6778)).bite);
+await assert.rejects(play(1,"fish","",24,55.6778),/Cast again/);
+await db.exec("update tcw.players set bite=(extract(epoch from clock_timestamp())*1000)::bigint-500 where id='"+playerB.id+"'");
+const catchB=await play(1,"fish","",24,55.6778);assert(catchB.bag.some(i=>i.sku==="fish"));
+await play(0,"hold",rodA,24,55.6778);assert((await play(0,"cast","",24,55.6778)).bite);
+const frozen=(await play(0,"save","",25,55.6778)).boat;assert.equal(frozen.x,beforeBoat.boat.x);
+await play(0,"stow",rodA,24,55.6778);await play(1,"stow",rodB,24,55.6778);
+const sailed=(await play(0,"save","",24.1,55.7)).boat;assert(Math.abs(sailed.x-24.1)<.001);
+console.log("Authoritative wading and bridge fishing, passengers, bite timers, stopped pilot and resumed steering passed");
 await db.close();
 }

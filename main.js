@@ -196,7 +196,7 @@ const pose = () => ({
   mount: world.state?.mount,
   loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
   leading:world.state?.leading,leadPos:activity.leadPos?.(),
-  cast: !!f?.casting,
+  cast: !!f?.casting, fishYaw:boat.mine&&held()?.sku==="rod"?f?.fishHeading:null,
   started: activity.swimming?null:world.state?.started,
   seat: seat?.height || 0,
 });
@@ -1379,6 +1379,27 @@ function updateWater(){
   }
   return water;
 }
+// The camera sets the cast direction once. Looking around afterwards
+// does not pull the float or make the character swivel toward the bank.
+activity.beginCast=()=>{
+  if(!f||activity.swimming||mounted||sleeping||seat||!T.cachedCastTarget(f,pos,yaw,!!boat.mine))return false;
+  activity.castHeading=yaw;f.fishHeading=yaw;
+  return true;
+};
+function updateFishing(len,dt){
+  const state=world.state,rod=held()?.sku==="rod";
+  const ready=rod&&!activity.swimming&&!mounted&&!sleeping&&!seat&&!passage&&!activity.down;
+  const aim=state.bite&&Number.isFinite(activity.castHeading)?activity.castHeading:yaw;
+  const target=ready&&T.cachedCastTarget(f,pos,aim,!!boat.mine);
+  const near=!!target;
+  if(activity.near!==near){activity.near=near;draw()}
+  f.casting=!!state.bite&&near&&(boat.mine||len<=.09)&&!reeling;
+  if(state.bite&&!f.casting&&!reeling&&world.online){
+    reeling=true;request("uncast").finally(()=>setTimeout(()=>reeling=false,800));
+  }
+  f.fishHeading=rod?aim:null;
+  if(f.casting&&!boat.mine)facing=turn(facing,aim,dt*12);
+}
 function walk(dt) {
   let x =
       stick.x +
@@ -1410,9 +1431,12 @@ function walk(dt) {
   if(stick.sprint!==undefined)$("stick").style.borderColor=indicator>.75?"#ffce77":indicator>=.25?"#dfbd86":"";
   if(boat.mine || sleeping || mounted || passage){rising=null;if(activity.water||activity.swimming)updateWater();}
   if(boat.mine || sleeping) {
-    if(boat.helm) row(x,z,dt);
+    if(boat.helm){
+      if(held()?.sku==="rod")boat.drive=boat.spin=boat.slip=0;
+      else row(x,z,dt);
+    }
     T.Animate(f,0);
-    f.casting=false;
+    updateFishing(0,dt);
     return;
   }
   if(mounted&&held())acceleration=Math.min(.5,acceleration);
@@ -1499,19 +1523,7 @@ function walk(dt) {
     }
     T.Animate(f, Math.min(1, delta / dt / 2.25), !mounted&&held()?.sku==="sword"&&backstep(before,pos,facing));
   }
-  const state=world.state;
-  const target=!activity.swimming&&!mounted && held()?.sku==="rod" && T.castTarget(pos);
-  const near=!!target;
-  if (activity.near!==near) {
-    activity.near=near;
-    draw();
-  }
-  f.casting=!!state.bite && near && len<=.09 && !seat && !reeling;
-  if (state.bite && !f.casting && !reeling && world.online) {
-    reeling=true;
-    request("uncast").finally(()=>setTimeout(()=>reeling=false,800));
-  }
-  if(f.casting) facing=Math.atan2(target.x-pos.x,target.z-pos.z);
+  updateFishing(len,dt);
   facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   f.root.position = pos;
   if(rising){
@@ -1527,7 +1539,7 @@ function walk(dt) {
 }
 let followHeight,followRange,boomProbe;
 function view(dt) {
-  if(boat.mine && performance.now()>lookUntil &&
+  if(boat.mine && held()?.sku!=="rod" && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
       (Math.abs(boat.spin)>.01 || Math.abs(boat.drive)>.08 ||
        Math.abs(Math.sin((boat.yaw-yaw)/2))<.21)) {
@@ -1717,8 +1729,8 @@ function frame() {
     if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
   f.reading=reading;
-  f.inSaddle=!!mounted;
-  if(!mounted)hold(f, f.downAt||task||activity.swimming?null:held(), activity.swimming?null:world.state.started, now, true);
+  f.inSaddle=!!mounted;f.afloat=!!boat.mine;
+  if(!mounted&&!boat.mine)hold(f, f.downAt||task||activity.swimming?null:held(), activity.swimming?null:world.state.started, now, true);
   campFrame(dt,now);
   jumpSupport(dt);
   if(f.jumpState)jumpPose(f,f.jump,f.jumpState);
@@ -1741,6 +1753,11 @@ function frame() {
     if(actor?.inSaddle)hold(actor,actor.saddleItem,actor.saddleStart,now,false);
   }
   afloat(dt,now,world.peers,f);
+  if(boat.mine)hold(f,held(),world.state.started,now,true);
+  for(const a of boat.crew){
+    const peer=world.peers.get(a.id)?.f;
+    if(peer&&a!==boat.mine)hold(peer,peer.saddleItem,peer.saddleStart,now,false);
+  }
   const passenger=world.peers.get(ferry?.passenger)?.f;
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
