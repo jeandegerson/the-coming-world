@@ -477,3 +477,20 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
   #hud:has(#items:not([hidden])) :is(#bag,#chat){visibility:hidden}
   #items .goods svg {height:36px;width:36px}
 }
+
+#items .portrait {display:block;position:relative;width:56px;height:56px}
+#items .portrait img {width:100%;height:100%;filter:drop-shadow(1px 3px 2px #0c0807b0)}
+#items .portrait i {position:absolute;bottom:0;left:0;height:3px;background:#e9bf79}
+#hud #items.pack.amount {
+  width:min(340px,100% - var(--left) - var(--right));height:auto;
+  grid-template-rows:auto auto auto auto;padding:14px;gap:6px;
+  bottom:50%;transform:translate(-50%,50%);max-height:95%;overflow:auto;
+}
+#items.amount .portrait {width:39px;height:39px}
+#items.amount .ledger button {margin-left:auto}
+#items .stepper {display:flex;align-items:center;justify-content:center;gap:12px}
+#items .stepper button {font-size:23px;width:48px;min-height:44px;padding:0}
+#items .number {text-align:center;min-width:94px;font-variant-numeric:tabular-nums}
+#items .slider {width:96%;margin:auto;accent-color:#d0a163;touch-action:none;height:32px}
+#items.amount .deal {padding-top:8px}
+@media(max-height:480px){#items .goods .portrait {width:42px;height:42px}}

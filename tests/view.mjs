@@ -7,7 +7,7 @@ const source=readFileSync("main.js","utf8");
 const view=source.slice(source.indexOf("let followHeight"),source.indexOf('window.addEventListener("item-animation-error"'));
 for(const [x,z,expected] of [[0,0,1],[-622,brook(622),0],[-947,183,0],[-300,18,.485]]){
  let sound;
- runInNewContext(view+"\nview(.001);view(.033);",{
+ runInNewContext(view+"\nboom=4.48;view(.033); const before=camera.position.clone(); const startSeat=pos.clone(); seat={}; blend=1;pos.x+=.85;view(.5);if(!camera.position.equalsWithEpsilon(before,.00001))throw Error('Camera moved');",{
   boat:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch:.5,
   sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,
   yaw:0,boom:4,V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},

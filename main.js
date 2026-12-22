@@ -320,7 +320,13 @@ function refreshDrops(s){
   nextRoast=Infinity;
   for(const id of pans.keys())(id>=1000?Camp.camps.get(id):T.fires[id])?.rack.setEnabled(false);
   pans.clear();
-  const visible=s.floor.concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
+  const stacks=new Set();
+  const visible=s.floor.filter(i=>{
+    if(i.hearth!=null||i.sku==="log")return true;
+    const key=[i.sku,i.x,i.z,!!i.loft].join("/");
+    if(stacks.has(key))return false;
+    stacks.add(key);return true;
+  }).concat((s.wild||[]).filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<18).map(i=>({...i,wild:true,remaining:40000})));
   const ids=new Set(visible.map(i=>i.id));
   for (let [id, root] of drops)
     if (!ids.has(id)) {
@@ -1450,12 +1456,12 @@ function view(dt) {
   // Keep the sailing orbit fixed through both bridges. Scenery fades
   // independently. The -9 degree input limit clears even the rising river.
   const tilt=pitch;
-  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:seat?3.5:4.48;
-  const height=sleeping?.89:mounted?2.17:1.46-.36*smooth(blend);
+  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:4.48;
+  const height=sleeping?.89:mounted?2.17:1.46;
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
   followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
-  const pivot=(rising?f.root.position:pos).add(V(0,followHeight,0));
+  const pivot=(seat&&startSeat?startSeat:pos).add(V(0,followHeight,0));
   const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
   let desired=followRange;
   for (let d = 0.06; !boat.mine && d <= desired; d += 0.08) {

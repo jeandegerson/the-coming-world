@@ -565,5 +565,26 @@ const limbs=(await smithTest("chop","1201:4100")).floor.filter(i=>i.id.startsWit
 assert([1,2].includes(limbs.length));
 assert.equal((await smithTest("pickup",limbs[0].id)).hand,limbs[0].id);
 console.log("Scattered resources, tree limbs and pickup passed");
+await reset();
+await db.exec(readFileSync(new URL("../db/stacks.sql",import.meta.url),"utf8"));
+await db.exec(`insert into tcw.objects(id,owner,sku,place,remaining)
+select 'batch'||n,uid,case when n<=5 then 'pie' else 'log' end,'bag',40000-n
+from tcw.players cross join generate_series(1,7)n where uid=(select owner from tcw.objects where id='${limbs[0].id}')`);
+await smithTest('hold','batch6');
+await assert.rejects(smithTest('drop','2|batch6'),/individually/);
+await smithTest('hold','batch1');
+const pies=await smithTest('drop','3|batch1');
+assert.equal(pies.floor.filter(i=>i.id.startsWith('batch')).length,3);
+await assert.rejects(smithTest('pickup','4|batch1'),/Pile changed/);
+const returned=await smithTest('pickup','2|batch1');
+assert.equal(returned.bag.filter(i=>i.id.startsWith('batch')&&i.sku==='pie').length,4);
+assert.equal(returned.bag.find(i=>i.id==='batch1').remaining,39999);
+await smithTest('hold','gold');
+await assert.rejects(smithTest('drop','51|gold'),/Not enough/);
+const stackCoins=await smithTest('drop','7|gold');
+assert.equal(stackCoins.bag.find(i=>i.sku==='gold').count,43);
+const stackCoin=stackCoins.floor.find(i=>i.sku==='gold'&&Math.abs(i.x-12)<.1&&Math.abs(i.z-41.62)<.1);
+assert.equal((await smithTest('pickup','5|'+stackCoin.id)).bag.find(i=>i.sku==='gold').count,48);
+console.log("Partial drops, pickups, portions, gold and log limits passed");
 await db.close();
 }
