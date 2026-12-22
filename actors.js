@@ -175,6 +175,38 @@ export function recover(f,now){
   }
 }
 
+// A surface breaststroke blends with the existing articulated walking rig.
+// The simulated root remains near the water surface; legs and arms trail
+// under the water, while the neck keeps the swimmer's face above it.
+export function swimPose(f,water,dt,speed=f.groundSpeed||0){
+  const weight=water?.swim||0;
+  if(weight<.001){f.swimMotion=0;return}
+  const moving=clamp(speed/1.15);
+  f.swimMotion=(f.swimMotion||0)+(moving-(f.swimMotion||0))*(1-Math.exp(-dt*8));
+  const motion=f.swimMotion;
+  f.swimCycle=(f.swimCycle||0)+dt*(2.1+2.65*motion);
+  const beat=f.swimCycle,stroke=.5+.5*Math.sin(beat);
+  const pitch=.12+1.04*motion;
+  const lerp=(a,b,w=weight)=>a+(b-a)*w;
+  f.body.position.y=lerp(f.body.position.y,.43+.48*motion+.034*Math.sin(beat*2));
+  f.body.position.z=lerp(f.body.position.z,.05*motion);
+  f.body.rotation.x=lerp(f.body.rotation.x,pitch);
+  f.body.rotation.y=lerp(f.body.rotation.y,0);
+  f.body.rotation.z=lerp(f.body.rotation.z,.04*Math.sin(beat)*motion);
+  f.head.rotation.x=lerp(f.head.rotation.x,-.81*pitch+.045*Math.sin(beat));
+  f.cape.rotation.x=lerp(f.cape.rotation.x,-.24-motion*.19);
+  for(const [i,leg,knee,arm,elbow] of [[0,f.leftLeg,f.leftKnee,f.leftArm,f.leftElbow],[1,f.rightLeg,f.rightKnee,f.rightArm,f.rightElbow]]){
+    const side=i?1:-1,offset=motion>.4?0:i*Math.PI;
+    const kick=.5+.5*Math.cos(beat+offset+.9);
+    arm.rotationQuaternion=elbow.rotationQuaternion=null;
+    arm.rotation.set(lerp(arm.rotation.x,-.67-1.02*motion*(1-stroke)),lerp(arm.rotation.y,side*.2*stroke),lerp(arm.rotation.z,side*(.58+.8*stroke)));
+    elbow.rotation.set(lerp(elbow.rotation.x,-.30-.77*stroke),0,0);
+    leg.rotation.set(lerp(leg.rotation.x,-.19+.23*kick),0,lerp(leg.rotation.z,side*(.12+.29*kick)*motion));
+    knee.rotation.x=lerp(knee.rotation.x,.25+1.02*kick);
+    f.boots[i].rotation.x=lerp(f.boots[i].rotation.x,.22+.42*motion);
+  }
+  f.stroking=true;
+}
 export const chopBeat=1160;
 export function actors(dt, now,viewer) {
   let t = now / 1000;
@@ -189,8 +221,9 @@ export function actors(dt, now,viewer) {
       world.peers.delete(id);
       continue;
     }
-    let p = interpolate(peer.samples, now),
-      v = V(p.x, T.towerBase(p.x,p.z) ? p.stairY : T.indoorHeight(p.x, p.z,p.loft?2.2:0), p.z);
+    let p = interpolate(peer.samples, now);
+    const wet=!p.mount&&!p.aboard&&!p.leading&&!p.sleeping&&!p.seat?T.waterContact(p.x,p.z,p.water===true):null;
+    const v=V(p.x,wet?wet.y:T.towerBase(p.x,p.z)?p.stairY:T.indoorHeight(p.x,p.z,p.loft?2.2:0),p.z);
     peer.master=p.master;
     if (!peer.f) {
       peer.f = traveler(id);
@@ -233,13 +266,16 @@ export function actors(dt, now,viewer) {
     f.lateral=dt>0?Math.max(-1,Math.min(1,((r.position.x-prev.x)*Math.cos(p.yaw)-(r.position.z-prev.z)*Math.sin(p.yaw))/(dt*2.25))):0;
     f.audible=viewer&&Vec.DistanceSquared(viewer,r.position)<64;
     if(!p.mount){
-      hold(f, p.item, p.started, now, false);
+      const swimming=(wet?.swim||0)>.28;
+      hold(f, swimming?null:p.item, swimming?null:p.started, now, false);
       if(!p.downAt&&!bed&&!p.aboard&&!p.seat&&(p.jump||p.support)){
         const state=p.jump&&jumpPhase(p.jump,now);
         if(state)jumpPose(f,p.jump,state);
         if(p.support)f.body.position.y+=Math.max(0,p.support-(state?.height||0));
       }
       recover(f,now);
+      if(wet&&!p.aboard&&!p.sleeping&&!p.seat&&!p.downAt)swimPose(f,wet,dt,reset?0:Math.hypot(r.position.x-prev.x,r.position.z-prev.z)/Math.max(.001,dt));
+      else f.swimMotion=0;
     }
   }
 }

@@ -115,7 +115,7 @@ function textures(scene) {
   return tex;
 }
 let scene,
-  mat, solidPass, glass,
+  mat, solidPass, glass, waterPass,
   pending = [];
 export const solids = [],
   targets = [];
@@ -503,7 +503,7 @@ export function bake(tile=false) {
     else if(!/^(Forest crown|Silver fir|Beech|Fir|Fir branches|River fir|Woodland spruce|Bough|Ash canopy|Pear crown|Hanging pear)$/.test(name)
       && !(name==="Juniper" && root && /^(Orchard|Ash) trunk$/.test(root.name) && p.y>root.position.y))root=null;
     const tree=!!root, anchor=root?.position;
-    let key = tile?"wood/far":tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
+    let key = m.River?"water/"+Math.floor(p.x/64)+"/"+Math.floor(p.z/64)+"/far":tile?"wood/far":tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
       ? o
       : parent ||
         (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
@@ -577,7 +577,7 @@ export function bake(tile=false) {
       data[k] = g[k];
     data.applyToMesh(mesh);
     built.push(mesh);
-    mesh.material=mat;
+    mesh.material=g.o.m.River?waterPass:mat;
     mesh.parent = g.parent;
     if(g.parts.length){registerScenery(mesh,g.parts);for(const tree of new Set(g.parts.map(p=>p.tree)))if(tree)registerTree(tree,mesh);}
     mesh.isPickable = !!g.o.action;
@@ -604,7 +604,7 @@ export function bake(tile=false) {
       else {
         westMap=B.RawTexture.CreateRGBATexture(westPixels(),1024,1024,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
         westMap.wrapU=westMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-        for(const material of [mat,solidPass,glass])material.setTexture("westMap",westMap);
+        for(const material of [mat,solidPass,glass,waterPass])material.setTexture("westMap",westMap);
       }
     }
     const pixels=lightPixels();
@@ -612,7 +612,7 @@ export function bake(tile=false) {
     else{
       lightMap=B.RawTexture.CreateRGBATexture(pixels,512,512,scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);
       lightMap.wrapU=lightMap.wrapV=B.Texture.CLAMP_ADDRESSMODE;
-      for(const material of [mat,solidPass,glass])material.setTexture("lightMap",lightMap);
+      for(const material of [mat,solidPass,glass,waterPass])material.setTexture("lightMap",lightMap);
     }
   }
   pending = [];
@@ -720,8 +720,11 @@ export function renderer(s) {
   solidPass=makeMaterial(false,true);
   glass=makeMaterial(true,true);
   glass.disableDepthWrite=true;
+  waterPass=makeMaterial(true);
+  waterPass.name="Translucent water";
+  waterPass.disableDepthWrite=true;
   const grain=textures(scene);
-  const materials=[mat,solidPass,glass];
+  const materials=[mat,solidPass,glass,waterPass];
   for(const material of materials){material.backFaceCulling=false;material.setTexture("grain",grain);}
   const sky=B.MeshBuilder.CreateSphere("Blue hour",{segments:44,diameter:2},scene);
   paintSky(sky);
@@ -865,6 +868,7 @@ if(campB.w>0.)warmth+=.79*campB.w*(1.-smoothstep(.32,5.45,distance(p,campB.xyz))
 if(campC.w>0.)warmth+=.79*campC.w*(1.-smoothstep(.32,5.45,distance(p,campC.xyz)));
 if(campD.w>0.)warmth+=.79*campD.w*(1.-smoothstep(.32,5.45,distance(p,campD.xyz)));
 vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.),glow);
+float surfaceAlpha=1.;
 if(coords.w<0.){
  // Two advected, differently scaled ripple fields, broken sky and bank reflections.
  vec2 q=p.xz; float bank=abs(2.*coords.x-1.);
@@ -875,8 +879,14 @@ if(coords.w<0.){
  float shallow=smoothstep(.67,1.08,bank+n*.17);
  vec3 water=mix(vec3(.042,.122,.143),vec3(.26,.255,.19),shallow);
  vec3 sky=mix(vec3(.38,.435,.52),vec3(.095,.165,.152),smoothstep(.44,.85,bank+.48*n));
- float fresnel=pow(1.-clamp(normalize(eye-p).y,0.,1.),3.);
- result=mix(water,sky,.23+.65*fresnel)+(n-.57)*vec3(.15,.19,.23);
+ float fresnel=pow(1.-clamp(abs(normalize(eye-p).y),0.,1.),3.);
+ // Transparent, tinted shallows; deeper reaches retain more reflected sky.
+ surfaceAlpha=clamp(mix(.62,.26,shallow)+.16*fresnel,.24,.82);
+ float swimmerDistance=length(q-walker.xz);
+ float ripple=(1.-smoothstep(.25,1.75,swimmerDistance))*step(walker.y+.035,p.y)*step(p.y-walker.y,1.3);
+ float wake=ripple*pow(max(0.,sin(swimmerDistance*26.-clock*9.)),5.);
+
+ result=mix(water,sky,.23+.65*fresnel)+(n-.57)*vec3(.15,.19,.23)+wake*vec3(.13,.17,.19);
  result+=vec3(.32,.36,.39)*smoothstep(.815,.975,n)*(1.-smoothstep(8.,30.,distance(p,eye)));
  // Shade the water beneath the two crossings.
  float shade=min(abs(q.y-36.6)-1.32,abs(q.y-69.)-1.83);
@@ -885,7 +895,7 @@ if(coords.w<0.){
 result+=warmth*vec3(.16,.072,.023)*step(coords.w,-.1);
 float d=distance(P,eye),haze=(1.-exp2(-max(0.,d-5.)*mix(.021,.008,smoothstep(46.,138.,eye.y))))*(1.-.92*inNave*nave(eye));
 if(eye.z>224. && eye.x>64.)haze*=.68;
-gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),tint.a<0.?-tint.a:1.);}`;
+gl_FragColor=vec4(mix(result,mix(vec3(.105,.121,.184),vec3(.178,.198,.276),smoothstep(18.,94.,d)),haze),coords.w<0.?surfaceAlpha:(tint.a<0.?-tint.a:1.));}`;
 // Paint the sky once, then let the rasterizer interpolate the palette.
 function paintSky(sky){
   const points=sky.getVerticesData("position"),colors=[];

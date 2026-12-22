@@ -1102,6 +1102,14 @@ export function buildCountry({
   }
   const lake=sheet("Tarn",pool,rows,V(113,0,149));
   lake.data.uvs=rows.flatMap(()=>[.5,0,.75,0,1,0]);
+  const gravelRng=new Random(1681);
+  for(let i=0;i<44;i++){
+    const a=gravelRng.NextDouble()*Math.PI*2,k=.69+.29*gravelRng.NextDouble();
+    const x=113+22*k*Math.sin(a),z=149+16*k*Math.cos(a);
+    if(Math.abs(x-113)<1.5&&z<139.2)continue;
+    const y=H(x,z)+.07;
+    Oval("Tarn gravel",null,V(x,y,z),V(.25+gravelRng.NextDouble()*.6,.18,.3+gravelRng.NextDouble()*.45),stone);
+  }
   for(let i=0;i<130;i++){
     const a=r()*Math.PI*2,x=113+22.2*Math.sin(a),z=149+16.2*Math.cos(a);
     if(z<140 && Math.abs(x-113)<3)continue;

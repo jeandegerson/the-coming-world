@@ -628,5 +628,13 @@ const collected=await play(1,"pickup",enabled.id,enabled.x,enabled.z);
 assert(collected.bag.some(i=>i.sku==="stone"));
 assert(!collected.wild.some(i=>i.id===enabled.id));
 console.log("Resource density, far visibility and authoritative pickup validated",after);
+await reset();
+const riverSwimmer=await play(1,"save","",23.7,45);
+assert(Math.abs(riverSwimmer.x-23.7)<.001&&riverSwimmer.z===45);
+assert.equal((await play(1,"read","")).z,45);
+await reset();
+const lakeSwimmer=await play(1,"save","",113,149);
+assert.equal(lakeSwimmer.x,113);assert.equal(lakeSwimmer.z,149);
+console.log("Swimming coordinates persist in river and tarn through the authoritative save/read RPC");
 await db.close();
 }

@@ -22,7 +22,7 @@ import {
   hold,
   prop,
   portion,
-  smooth,
+  smooth,swimPose,
 } from "./actors.js";
 import { audio } from "./audio.js";
 import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note } from "./ui.js";
@@ -176,7 +176,7 @@ let passage=null;
 import {openChart} from "./chart.js";
 let reading=false;
 activity.look=()=>{
-  if(reading || held()?.sku!=="map")return;
+  if(reading || activity.swimming || held()?.sku!=="map")return;
   releaseInput();
   activity.pet=null;
   reading=true;
@@ -191,12 +191,13 @@ const pose = () => ({
   yaw: boat.mine ? boat.yaw : facing,
   sleeping: world.state?.sleeping,
   aboard: !!boat.mine, helm: boat.helm, drive: boat.drive, spin: boat.spin,
-  item: held(),
+  item: activity.swimming?null:held(),
+  water:!!(activity.water&&activity.water.depth>.06),
   mount: world.state?.mount,
   loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
   leading:world.state?.leading,leadPos:activity.leadPos?.(),
   cast: !!f?.casting,
-  started: world.state?.started,
+  started: activity.swimming?null:world.state?.started,
   seat: seat?.height || 0,
 });
 const drops = new Map();
@@ -460,8 +461,11 @@ function blockedByPerson(p,walking){
   for(const peer of world.peers.values())if(peer.f && blocks(peer.f.root.position))return true;
   return false;
 }
-function free(p, walking = false, riding = mounted) {
-  if(T.towerBase(p.x,p.z)){
+function free(p, walking = false, riding = mounted, restoreWater=false) {
+  const water=(walking||restoreWater)&&!riding&&!activity.leading&&!T.towerBase(p.x,p.z)
+    ?T.waterContact(p.x,p.z,!!(activity.water?.depth>.05||walking&&pos.y<T.waterLevel(p.z)+.3)):null;
+  if(water)p.y=water.y;
+  else if(T.towerBase(p.x,p.z)){
     if(!walking || riding || activity.leading)return false;
     const y=T.towerFloor(p.x,p.z,pos.y);
     if(y===null)return false;
@@ -471,9 +475,10 @@ function free(p, walking = false, riding = mounted) {
     const q=horses.find(h=>h.name===activity.leading).root.position;
     if((B.Vector3.DistanceSquared(q,p)<.85 && B.Vector3.DistanceSquared(q,p)<B.Vector3.DistanceSquared(q,pos)) || B.Vector3.DistanceSquared(q,p)>13.5 || T.lofts.some(h=>Math.abs(p.x-h.x)<2.35 && Math.abs(p.z-h.z)<2.75)) return false;
   }
-  if (walking && Math.abs(p.y - pos.y) > ((p.x< -180||p.x>=15&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18)) return false;
+  const wetStep=water||activity.water;
+  if (walking && Math.abs(p.y - pos.y) > (wetStep?Math.max(.24,Math.hypot(p.x-pos.x,p.z-pos.z)*1.7):((p.x< -180||p.x>=15&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18))) return false;
   return (
-    bounds(p) && !T.doorBlocks(p,riding?.5:.257) &&
+    (bounds(p)||!!water) && !T.doorBlocks(p,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
       (b) =>
         b.p.y + b.h.y > p.y + (walking&&!riding?Math.max(.24,f.jumpState?.height||0,f.support||0):.24) &&
@@ -794,7 +799,7 @@ function highlightTarget(a){
 
 let tapped=null;
 function pick(x,y){
-  if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
+  if(stair||sleeping||passage||mounted||boat.mine||cutting||activity.swimming)return;
   let best=34;
   tapped=null;
   for(const o of drops.values()){
@@ -816,7 +821,7 @@ function updateFocus(time){
   if(activity.down||time<nextFocus || !world.state)return;
   nextFocus=time+65;
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
-  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
+  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading || activity.swimming)
     return focusAction(null);
   if(f.blade)return;
   if(tapped){
@@ -1029,7 +1034,7 @@ function aimBlade(now){
   swordInput.button.textContent=side===3?"Thrust":auto?"Defend · Auto":swordInput.label+" "+({[-1]:"←",0:"↑",1:"→",2:"↓"})[side];
 }
 function armed(){
-  return !activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
+  return !activity.swimming&&!activity.down&&held()?.sku==="sword"&&!seat&&!rising&&!sleeping&&!passage&&!boat.mine&&!world.state.leading&&$("items").hidden;
 }
 // One pending intent, never a chain of attacks. A guard can interrupt a
 // wind-up, or take over after the damaging portion of a committed cut.
@@ -1280,7 +1285,7 @@ activity.ring=()=>{
 const jumpButton=$("jump");
 let jumpPointer=null;
 function canJump(){
-  return f&&!mounted&&!boat.mine&&!seat&&!rising&&!sleeping&&!passage&&!activity.down&&
+  return f&&!activity.swimming&&!(activity.water?.depth>.18)&&!mounted&&!boat.mine&&!seat&&!rising&&!sleeping&&!passage&&!activity.down&&
     !activity.leading&&!cutting&&!f.casting&&!reading&&!activity.pet&&$("items").hidden;
 }
 function startJump(id){
@@ -1345,6 +1350,27 @@ function updateJump(now){
   f.jumpState=f.jump&&state;
   if(jumpPointer!==null)jumpButton.style.setProperty("--charge",100*state.charge+"%");
 }
+let stowingWater=null,waterSplash=0,stowRetryAt=0;
+function updateWater(){
+  const water=!mounted&&!activity.leading&&!boat.mine&&!sleeping&&!seat&&!passage?T.waterContact(pos.x,pos.z,!!(activity.water?.depth>.05)):null;
+  const swim=(water?.swim||0)>.28;
+  if(swim!==!!activity.swimming){
+    activity.swimming=swim;
+    if(swim){
+      f.blade=null;f.chopping=null;cutting=null;f.jump=null;f.support=0;
+      if(task)activity.cancelCamp();
+      activity.pet=null;
+    }
+    choose(null);
+  }
+  activity.water=water;
+  if(swim&&held()&&!stowingWater&&!world.preview&&world.now()>=stowRetryAt){
+    const id=held().id;
+    stowingWater=id;stowRetryAt=world.now()+1500;
+    request("stow",id).finally(()=>{stowingWater=null});
+  }
+  return water;
+}
 function walk(dt) {
   let x =
       stick.x +
@@ -1355,7 +1381,8 @@ function walk(dt) {
       (keys.KeyW || keys.ArrowUp || 0) -
       (keys.KeyS || keys.ArrowDown || 0);
   if(cutting && (Math.hypot(x,z)>.1 || !$("items").hidden)){cutting=null;f.chopping=null}
-  const retreat=!mounted&&z<-.04&&Math.hypot(x,z)>.09&&armed();
+  const wet=activity.water;
+  const retreat=!activity.swimming&&!mounted&&z<-.04&&Math.hypot(x,z)>.09&&armed();
   const rival=activity.tutor?.b&&activity.tutor.f.root.position;
   if(rival)facing=turn(facing,Math.atan2(rival.x-pos.x,rival.z-pos.z),dt*14);
   else if(retreat)facing=turn(facing,retreatYaw(yaw,pos,world.peers.values(),performance.now()),dt*16);
@@ -1365,15 +1392,15 @@ function walk(dt) {
   }
   const backing=retreat||!mounted&&(rival||f.blade)&&
     x*Math.sin(facing-yaw)+z*Math.cos(facing-yaw)<-.08;
-  const run=!backing&&stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
+  const run=!(wet?.depth>.08)&&!backing&&stick.sprint&&!mounted&&!boat.mine&&!sleeping&&!seat&&!rising&&!passage&&
     !world.state.leading&&!f.casting&&!cutting&&Math.hypot(x,z)>.9;
   const targetPace=run?Number(stick.sprint):0,pace=f.sprint||0;
-  f.sprint=backing||mounted||boat.mine||sleeping||seat||activity.down?0:
+  f.sprint=(wet?.depth>.08)||backing||mounted||boat.mine||sleeping||seat||activity.down?0:
     pace+Math.max(-dt*3.2,Math.min(dt*2.1,targetPace-pace));
   const gaitTarget=mounted&&Math.hypot(x,z)>.9?Math.min(held()?.5:1,Number(stick.sprint)||0):0;
   const indicator=mounted?gaitTarget:targetPace;
   if(stick.sprint!==undefined)$("stick").style.borderColor=indicator>.75?"#ffce77":indicator>=.25?"#dfbd86":"";
-  if(boat.mine || sleeping || mounted || passage)rising=null;
+  if(boat.mine || sleeping || mounted || passage){rising=null;if(activity.water||activity.swimming)updateWater();}
   if(boat.mine || sleeping) {
     if(boat.helm) row(x,z,dt);
     T.Animate(f,0);
@@ -1383,7 +1410,7 @@ function walk(dt) {
   if(mounted&&held())acceleration=Math.min(.5,acceleration);
   acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 2.85+4.6*acceleration+1.7*Math.max(0,acceleration-.5) : 2.25+2.35*f.sprint) * dt) / Math.max(1, len),
+    step = ((mounted ? 2.85+4.6*acceleration+1.7*Math.max(0,acceleration-.5) : wet?.depth>.03?2.25-.78*smooth(wet.depth/.75)-.28*wet.swim:2.25+2.35*f.sprint) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -1437,7 +1464,15 @@ function walk(dt) {
     f.lateral=(f.lateral||0)+(Math.max(-1,Math.min(1,lateral/2.25))-(f.lateral||0))*(1-Math.exp(-dt*15));
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
     let delta = B.Vector3.Distance(pos, before);
-    if(!f.jumpState?.air)dist += delta;
+    const nowWet=updateWater();
+    if(nowWet?.depth>.06){
+      dist=0;
+      const t=world.now();
+      if(f.groundSpeed>.12&&t>waterSplash){
+        waterSplash=t+(activity.swimming?650:410);
+        audio.cue("oar",activity.swimming?.31:.22);
+      }
+    }else if(!f.jumpState?.air)dist += delta;
     const stepLength=mounted?.60+acceleration*.36+.36*Math.max(0,acceleration-.5):Math.PI*(2.25+2.35*f.sprint)/(9.5+3.6*f.sprint);
     if (dist > stepLength) {
       dist -= stepLength;
@@ -1457,7 +1492,7 @@ function walk(dt) {
     T.Animate(f, Math.min(1, delta / dt / 2.25), !mounted&&held()?.sku==="sword"&&backstep(before,pos,facing));
   }
   const state=world.state;
-  const target=!mounted && held()?.sku==="rod" && T.castTarget(pos);
+  const target=!activity.swimming&&!mounted && held()?.sku==="rod" && T.castTarget(pos);
   const near=!!target;
   if (activity.near!==near) {
     activity.near=near;
@@ -1496,7 +1531,7 @@ function view(dt) {
   // independently. The -9 degree input limit clears even the rising river.
   const tilt=pitch;
   const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:4.48;
-  const height=sleeping?.89:mounted?2.17:1.46;
+  const height=sleeping?.89:mounted?2.17:activity.swimming?1.86:1.46;
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
   followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
@@ -1511,7 +1546,7 @@ function view(dt) {
     else {
       for (let d = 0.06; d <= desired; d += 0.08) {
         const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
-        if (pivot.y+back.y*d < T.floorHeight(px,pz) + 0.15) {
+        if (pivot.y+back.y*d < (activity.swimming?(T.waterContact(px,pz,true)?.level??T.floorHeight(px,pz)):T.floorHeight(px,pz)) + 0.15) {
           desired = Math.max(0, d - 0.12);
           break;
         }
@@ -1523,6 +1558,7 @@ function view(dt) {
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
   camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
   camera.position=pivot.add(back.scale(boom));
+  if(activity.swimming){const w=T.waterContact(camera.position.x,camera.position.z,true);if(w)camera.position.y=Math.max(camera.position.y,w.level+.26);}
   camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
   const impact=f.bind?.time>=(f.checkBlade?.time??0)?f.bind:f.checkBlade;
   if(impact&&impact.result!=="hit"&&impact.force>.62){
@@ -1674,7 +1710,7 @@ function frame() {
   }
   f.reading=reading;
   f.inSaddle=!!mounted;
-  if(!mounted)hold(f, f.downAt||task?null:held(), world.state.started, now, true);
+  if(!mounted)hold(f, f.downAt||task||activity.swimming?null:held(), activity.swimming?null:world.state.started, now, true);
   campFrame(dt,now);
   jumpSupport(dt);
   if(f.jumpState)jumpPose(f,f.jump,f.jumpState);
@@ -1683,6 +1719,8 @@ function frame() {
     recover(f,now);
     if(!f.downAt){activity.down=false;choose(null)}
   }
+  if(activity.water&&!mounted&&!boat.mine&&!sleeping&&!seat&&!passage&&!activity.down)swimPose(f,activity.water,dt);
+  else f.swimMotion=0;
   if(activity.pet){
     const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;
     if(t>=1||sleeping||boat.mine||passage)activity.pet=null;
@@ -1775,7 +1813,7 @@ async function run() {
   restoreHorseSpace(s);
   facing=s.yaw;
   if(!sleeping && !boat.mine) yaw=s.yaw;
-  if (!stair && !boat.mine && !sleeping && !free(pos))
+  if (!stair && !boat.mine && !sleeping && !free(pos,false,mounted,true))
     // A saved location may now be underwater or inside a new bridge pier.
     for (let i = 0; i < 420; i++) {
       let p = pos.add(
@@ -1786,7 +1824,8 @@ async function run() {
         break;
       }
     }
-  if (!stair && !boat.mine && !sleeping && !free(pos)) pos = V(0, 0, -2.3);
+  if (!stair && !boat.mine && !sleeping && !free(pos,false,mounted,true)) pos = V(0, 0, -2.3);
+  updateWater();
   frame();
   await scene.whenReadyAsync();
   frame();

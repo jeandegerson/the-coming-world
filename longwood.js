@@ -112,7 +112,7 @@ function streamBed(){
  for(let a=-36;a<180;a+=36){
   const rows=[];
   for(let u=Math.max(-32,a);u<=a+36;u++)rows.push([-1,0,1].map(s=>V(-u,Math.max(-1.724,water(u)),-288+s*3.2)));
-  kit.sheet("Alder Brook",waterMat,rows,V(-a,0,-288));
+  kit.sheet("Alder Brook",waterMat,rows,V(-a,0,-288)).data.uvs=rows.flatMap(()=>[0,0,.5,0,1,0]);
  }
  for(let a=180;a<1250;a+=36){
   const rows=[];
@@ -125,7 +125,7 @@ function streamBed(){
     for(let j=0;j<4;j++)Block("Reeds",p.add(V(j*.09,.31,.49)),V(.038,.89,.04),foliage[2]).rotation.z=sin(j)*.29;
    }
   }
-  kit.sheet("Alder Brook",waterMat,rows,V(-a,0,brook(a)));
+  kit.sheet("Alder Brook",waterMat,rows,V(-a,0,brook(a))).data.uvs=rows.flatMap(()=>[0,0,.5,0,1,0]);
  }
  const z=brook(bridge);
  for(let j=-25;j<=25;j++){

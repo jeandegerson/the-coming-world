@@ -169,7 +169,7 @@ export function buildMarches(K){
   }
  }
  const origin=V(channel(z),levels(z),z);
- sheet("Mill race",water,rows,origin);
+ sheet("Mill race",water,rows,origin).data.uvs=rows.flatMap(()=>[0,0,.5,0,1,0]);
  for(const edge of banks)sheet("Shale bank",scree,edge,origin);
  }
  for(const b of [561,590,611,828]){

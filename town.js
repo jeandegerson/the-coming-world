@@ -1,8 +1,8 @@
 import {terrainTint} from "./landscape.js";
 import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
-import {H,ground} from "./woodmap.js";
-import {walkHeight,westTrack} from "./alp.js";
+import {H,ground,brook,width as brookWidth,water as brookWater} from "./woodmap.js";
+import {walkHeight,westTrack,channel as alpineChannel,streamWidth as alpineWidth,streamSurface as alpineWater} from "./alp.js";
 import {buildMarches, marchHeight} from "./marches.js";
 import { buildCountry, countryHeight, inYard, onPier } from "./countryside.js";
 import {
@@ -1383,6 +1383,7 @@ export const crossings = [
   { z: ChurchBridgeZ, span: 12.5, half: 1.83, rise: 3.65, stonework: true },
 ];
 export const tarnRadius=(x,z)=>Math.hypot((x-113)/22,(z-149)/16);
+export const tarnDepth=(x,z)=>2.65*smoothStep((1-tarnRadius(x,z))/.46);
 function deckAt(x, z) {
   if(z< -137 || z>287)for(const v of landings)if(Math.abs(z-v)<=1.07){
     const s=Math.sin(v-8)>0?1:-1;
@@ -2839,12 +2840,48 @@ export function channelDepth(x, z) {
     clamp((1 - u) / 0.52)
   );
 }
+// This is a separate foot-travel surface; canExplore still means dry land
+// for horses, buildings, docking, camps, and all existing landscape checks.
+export function waterContact(x,z,underBridge=false){
+ if(z< -1560||z>1600)return null;
+ const make=(level,bed,kind)=>{
+   const deck=deckAt(x,z);
+   if(deck!==null&&!(underBridge&&deck>level+1.4))return null;
+   const depth=Math.max(0,level-bed);
+   return {level,bed,depth,kind,swim:smoothStep((depth-.72)/.55),y:Math.max(bed,level-.96)};
+ };
+ const tr=x>90&&x<136&&z>132&&z<166?tarnRadius(x,z):Infinity;
+ if(tr<=1.025){
+   const bed=tr<1?.006-tarnDepth(x,z):floorHeight(x,z);
+   return make(.006,bed,"tarn");
+ }
+ const w=x> -20&&x<55?riverWidth(z):0,d=w?Math.abs(x-RiverCenter(z))-w:Infinity;
+ if(d<=.88&&!onPier(x,z)){
+   const level=waterLevel(z);
+   // The rendered bank rises from the water to the dry valley over .85m.
+   const bed=d<=0?level-channelDepth(x,z):level+(floorHeight(x,z)-level)*clamp(d/.85);
+   return make(level,bed,"river");
+ }
+ // Both small streams are currently shallow, so they are waded rather
+ // than treating a hand-width torrent as a swimming pool.
+ if(x<15&&x> -1259&&z>=-420&&z<=500){
+   const u=-x,span=u<180?3.2:brookWidth(u)*smoothStep((1259-u)/10);
+   if(Math.abs(z-brook(u))<span){
+     const level=brookWater(u);return make(level,Math.min(level,floorHeight(x,z)),"brook");
+   }
+ }
+ if(z>=224&&z<762&&x>115&&x<154&&Math.abs(x-alpineChannel(z))<alpineWidth(z)){
+   const level=alpineWater(z);return make(level,Math.min(level,floorHeight(x,z)),"torrent");
+ }
+ return null;
+}
 const valleyY = (z) =>
   Math.max(0, z - 1260) * 0.067 + Math.min(0, z + 140) * 0.008;
 const ascent = (z) => clamp((z - 92) / 38);
 export const roadX = (z) => 39 + 6.5 * Math.sin(2 * Math.PI * ascent(z));
 const hillFoot = (z) => Math.max(21, RiverCenter(z) + riverWidth(z) + 3.9);
 function terrain(x, z) {
+  if(x>90&&x<136&&z>132&&z<166&&tarnRadius(x,z)<1)return .006-tarnDepth(x,z);
   if(x<=-180)return H(-x,z);
   if(z>=-292&&z<=-284&&x<RiverCenter(z))return valleyY(z)-(.77-.334*(15-x)/195)*Math.max(0,1-Math.abs(z+288)/4);
   if(x>=64 && z>=224 && z<=1056)return walkHeight(x,z)??marchHeight(x,z);
@@ -2961,6 +2998,8 @@ function Valley() {
         const edge=side<0?(expanded?-184:Math.min(-79,x-45)):eastEdge;
         if(side>0&&!cut){
           const shoulder=64+(edge-64)*.92;
+          // Tessellate the tarn basin, not a single flat quad under the water.
+          if(start>=96&&start<224)for(let a=66;a<=156;a+=2)row.push(V(a,terrain(a,z)-.08,z));
           row.push(V(shoulder,terrain(shoulder,z)-.08,z));
         }
         const hills = [0, 1, 2, 3].map((i) =>
@@ -2989,7 +3028,12 @@ function Valley() {
       if (z <= 1600)
         surface.push([V(x - w, waterLevel(z), z), V(x + w, waterLevel(z), z)]);
     }
-    sheet("Valley",earth,beds,origin,terrainTint,true,(x,y,z)=>{
+    sheet("Valley",earth,beds,origin,(x,y,z)=>{
+      const base=terrainTint(x,y,z),rd=z<=1600?channelDepth(x,z):0,td=tarnDepth(x,z),depth=Math.max(rd,td);
+      const wet=smoothStep(depth/.42);
+      const gravel=[.36,.33,.25];
+      return base.map((v,i)=>v+(gravel[i]-v)*wet);
+    },true,(x,y,z)=>{
       if(z!==start&&z!==start+64&&x!==-180&&x!==64)return null;
       if(Math.abs(x-RiverCenter(z))<riverWidth(z)+1.2||!(-180<=x&&x<=177))return null;
       if(Math.abs(y-(terrain(x,z)-.08))>.025)return null;
@@ -2999,6 +3043,17 @@ function Valley() {
       const stream = sheet("Flowing reach", water, surface, origin);
       stream.data.uvs = surface.flatMap(() => [0, 0, 1, 0]);
       for (const bank of banks) sheet("Waterline", shingle, bank, origin);
+    }
+    // Submerged gravel and worn stones remain purely scenery; don't add
+    // them to the persistent collectible-resource table or alter existing RNG.
+    if(start>=-224&&start<352){
+      const below=new Random(9137+start);
+      for(let i=0;i<9;i++){
+        const z=start+64*below.NextDouble(),side=i%2?1:-1;
+        const x=RiverCenter(z)+side*riverWidth(z)*(.68+.25*below.NextDouble());
+        const y=waterLevel(z)-channelDepth(x,z)+.07;
+        Oval("Submerged stone",null,V(x,y,z),V(.26+below.NextDouble()*.62,.19,.35+below.NextDouble()*.48),stone);
+      }
     }
     // Riparian clumps, keeping a continuous walking lane behind the reeds.
     const reeds = [],

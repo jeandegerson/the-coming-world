@@ -108,6 +108,7 @@ function button(parent, text, click) {
 }
 async function act(op, id) {
   if (busy) return;
+  if(activity.swimming&&!["stow","stop","read"].includes(op))return note("Swim to shore first");
 
   trading=null;
   busy = true;
@@ -180,6 +181,7 @@ export function draw() {
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
   if (!$("items").hidden) bag();
+  if(activity.swimming){lastBar=null;bar.replaceChildren();return;}
   const key = JSON.stringify([activity.campTask,a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();

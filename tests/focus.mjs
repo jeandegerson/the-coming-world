@@ -6,7 +6,7 @@ globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -72,7 +72,7 @@ release(false);press();clock+=400;release();assert.equal(ctx.f.blade.mode,"cut")
 clock+=2000;ctx.mounted=null;ctx.stick=V(-1,0,0);press("Defend");assert.equal(ctx.f.blade.side,-1);
 ctx.stick=V(1,0,0);ctx.swordFrame(clock+=100);assert.equal(ctx.f.blade.side,1);
 release(false);ctx.stick=V(0,0,-1);press();release();assert.equal(ctx.f.blade.side,2);
-Object.assign(ctx,{pos:V(),yaw:0,landing:false,acceleration:0,free:()=>true,updateTower(){},dist:0,draw(){}});
+Object.assign(ctx,{pos:V(),yaw:0,landing:false,acceleration:0,free:()=>true,updateWater:()=>null,updateTower(){},dist:0,draw(){}});
 ctx.f.root={rotation:{}};
 ctx.T.Animate=()=>{};
 runInNewContext(src.slice(src.indexOf("function walk(dt)"),src.indexOf("let followHeight")),ctx);
@@ -168,7 +168,7 @@ for(const [time,peak,move] of [[45,.18,"Attack"],[800,.74,"Defend"]]){
 ctx.startJump(10);ctx.endJump(10,false);assert(!ctx.f.jump);
 console.log("Tap and held jumps during movement, attack, guard and cancellation passed");
 ctx.grid.set(0,[{p:V(0,.25,0),h:V(1,.25,1)}]);
-Object.assign(ctx,{hits:()=>true,T:{...ctx.T,towerBase:()=>false,indoorHeight:()=>0,doorBlocks:()=>false},
+Object.assign(ctx,{hits:()=>true,T:{...ctx.T,towerBase:()=>false,waterContact:()=>null,indoorHeight:()=>0,doorBlocks:()=>false},
  bounds:()=>true,horses:[],blockedByPerson:()=>false});
 runInNewContext(src.slice(src.indexOf("function free(p,"),src.indexOf("activity.leadPos=()")),ctx);
 ctx.f.jumpState={height:.18};
