@@ -941,12 +941,20 @@ export function fallTrees(now){
 export function lightTree(key){
   const tree=standing.get(key),mesh=tree?.batch?.mesh;
   if(!mesh||mesh.isDisposed())return;
-  const start=tree.start*4,end=tree.end*4;
-  const colors=mesh.getVerticesData("color"),before=colors.slice(start,end);
+  return brighten(mesh,tree.start*4,tree.end*4);
+}
+
+// Multiply RGB equally, preserving the authored texture, glow and opacity.
+export function brighten(mesh,start=0,end){
+  if(mesh.isDisposed())return;
+  const colors=mesh.getVerticesData("color");
+  if(!colors)return;
+  end??=colors.length;
+  const before=colors.slice(start,end);
   for(let i=start;i<end;i+=4){
-    colors[i]=colors[i]*.8+.2;
-    colors[i+1]=colors[i+1]*.8+.16;
-    colors[i+2]=colors[i+2]*.8+.096;
+    colors[i]*=1.06;
+    colors[i+1]*=1.06;
+    colors[i+2]*=1.06;
   }
   mesh.setVerticesData("color",colors,true,4);
   return ()=>{

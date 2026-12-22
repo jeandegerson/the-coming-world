@@ -12,7 +12,7 @@ import {trips} from "./routes.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity } from "./outdoors.js";
 import * as T from "./town.js";
-import { partition,treeKey,lightTree,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
+import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
@@ -712,7 +712,7 @@ activity.touchAnimal=async(id,event)=>{
   sendAnimal(id,event);
   audio.animal(a.cat&&event==="pet"?"purr":a.kind,B.Vector3.Distance(pos,p),0,true);
 };
-// Only the current target gets an overlay. Never recolor shared materials.
+// Only brighten the current target. Never recolor shared materials.
 let litTarget=null,clearLight=null;
 function highlightTarget(a){
   let root=null;
@@ -736,17 +736,10 @@ function highlightTarget(a){
   const rack=a.fire!=null&&!a.food?T.fires[a.fire].rack:null;
   if(rack)rack.setEnabled(true);
   const meshes=root===a?targets.filter(o=>o.action===a).map(o=>o.mesh):root.getChildMeshes();
-  const old=meshes.map(m=>[m,m.renderOverlay,m.overlayColor,m.overlayAlpha]);
-  for(const m of meshes){
-    m.overlayColor=new B.Color3(1,.81,.48);
-    m.overlayAlpha=.16;
-    m.renderOverlay=true;
-  }
+  const restore=meshes.map(m=>brighten(m));
   clearLight=()=>{
     if(rack&&!pans.has(a.fire))rack.setEnabled(false);
-    for(const [m,on,color,alpha] of old)if(!m.isDisposed()){
-      m.renderOverlay=on;m.overlayColor=color;m.overlayAlpha=alpha;
-    }
+    for(const reset of restore)reset?.();
   };
 }
 
