@@ -1,4 +1,5 @@
-export const campLight=new BABYLON.Vector4(0,0,0,0);
+export const campLights=Array.from({length:4},()=>new BABYLON.Vector4(0,0,0,0));
+export const campLight=campLights[0];
 const B = BABYLON,
   { Vector3: Vec, Quaternion: Q, VertexData: D } = B;
 export const V = (...v) => new Vec(...v),
@@ -659,7 +660,7 @@ export function renderer(s) {
       attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
-      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight"],
+      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight","campB","campC","campD"],
       samplers: ["grain","lightMap","westMap"],
     },
   );
@@ -697,7 +698,10 @@ export function renderer(s) {
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
       .setFloat("clock", time)
-      .setVector4("campLight",campLight);
+      .setVector4("campLight",campLight)
+      .setVector4("campB",campLights[1])
+      .setVector4("campC",campLights[2])
+      .setVector4("campD",campLights[3]);
     return mat;
   };
 }
@@ -730,7 +734,7 @@ void main(){
 #endif
 }`;
 const fragment = `precision highp float;
-varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight;uniform sampler2D grain;
+varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight,campB,campC,campD;uniform sampler2D grain;
 uniform sampler2D lightMap,westMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 vec3 sampleTint(vec2 uv){
@@ -794,7 +798,10 @@ if(p.x>64. && p.x<1023. && p.z>224. && p.z<1023.){
 vec3 amberSpill=vec3(1.87,.94,.38);
 // Retain blue skylight even on back-facing surfaces in the woods.
 vec3 dusk=vec3(.294,.325,.455)+vec3(.204,.205,.22)*max(0.,dot(normal,normalize(vec3(.55,.6,-.5))));
-if(campLight.w>0.)warmth+=campLight.w*(1.-smoothstep(.25,5.,distance(p,campLight.xyz)));
+if(campLight.w>0.)warmth+=.79*campLight.w*(1.-smoothstep(.32,5.45,distance(p,campLight.xyz)));
+if(campB.w>0.)warmth+=.79*campB.w*(1.-smoothstep(.32,5.45,distance(p,campB.xyz)));
+if(campC.w>0.)warmth+=.79*campC.w*(1.-smoothstep(.32,5.45,distance(p,campC.xyz)));
+if(campD.w>0.)warmth+=.79*campD.w*(1.-smoothstep(.32,5.45,distance(p,campD.xyz)));
 vec3 result=color*mix(dusk*mix(1.,.62,inNave)+warmth*amberSpill,vec3(1.16,1.09,1.),glow);
 if(coords.w<0.){
  // Two advected, differently scaled ripple fields, broken sky and bank reflections.
@@ -987,7 +994,7 @@ export function firelight(parent,base,scale=1,side=false){
   data.positions=[];data.uvs=[];data.uvs2=[];data.indices=[];
   for(let i=0;i<(parent?12:11);i++){
     const a=2.4*i,r=Math.sqrt(i/10),x=.276*r*Math.sin(a),z=.185*r*Math.cos(a);
-    const h=i===11?1.65*scale:(1.07-.61*r+.11*Math.cos(i*4))*scale;
+    const h=i===11?1.65*scale:(.89-.43*r+.095*Math.cos(i*4))*scale;
     for(const [u,v] of [[-1,0],[1,0],[1,1],[-1,1]]){
       data.positions.push(i===11?0:(side?z:x)*scale,v*h,i===11?0:(side?x:z)*scale);
       data.uvs.push(u,v);data.uvs2.push(i*4.37+base.x+base.z,i===11?-h:h);
@@ -1004,20 +1011,21 @@ attribute vec2 uv,uv2;
 uniform mat4 world,view,viewProjection;
 uniform float clock;
 varying vec2 st;
-varying float shift,smoke;
+varying float shift,smoke,mist;
 void main(){
   st=uv;smoke=step(uv2.y,0.);
   shift=mod(uv2.x+world[3].x*1.7+world[3].z*.36,53.);
-  float t=clock*6.+shift;
+  float t=floor(clock*12.)*.5+shift;
   float lift=.93+.08*sin(t*.63)+.045*sin(t*1.71+shift);
   vec4 p=world*vec4(position.x,position.y*lift,position.z,1.);
   vec3 right=vec3(view[0].x,view[1].x,view[2].x);
   p.xyz+=right*abs(uv2.y)*(uv.x*.34+uv.y*(.047*sin(t*.6)+.037));
   gl_Position=viewProjection*p;
+  mist=1.-exp2(-max(0.,gl_Position.w-5.)*.018);
 }`;
 const fireFragment=`precision highp float;
 varying vec2 st;
-varying float shift,smoke;
+varying float shift,smoke,mist;
 uniform float clock;
 // Interpolate a moving lattice. Carry both large eddies and smaller folds
 // upward, with the strongest lateral motion at the top of the plume.
@@ -1042,22 +1050,23 @@ void main(){
     gl_FragColor=vec4(.42,.41,.39,a*(.56+.6*w+.48*v));
     return;
   }
-  float t=clock*(2.6+.55*sin(shift));
-  float curl=field(vec2(shift,y*4.3-t));
-  float x=st.x-curl*(.22+1.05*y);
-  vec2 p=vec2(shift+2.35*x,6.3*y-t*1.64);
-  float roll=field(p+curl);
-  float folds=field(p*2.21+vec2(roll*1.8,t*.36));
-  float detail=field(p*4.7+folds*2.);
-  float turbulence=roll+.55*folds+.23*detail;
-  float fuel=1.-1.44*y-abs(x+.14*folds)*1.49
-            +turbulence*(.42+.84*y)+.21*curl;
-  float heat=smoothstep(.03,.88,fuel);
-  vec3 hue=mix(vec3(1.,.19,.024),vec3(1.,.59,.078),smoothstep(.04,.52,heat));
-  hue=mix(hue,vec3(1.,.95,.72),smoothstep(.47,.97,heat));
-  float body=smoothstep(-.055,.19,fuel)*(.42+.56*heat);
-  float halo=max(0.,1.-abs(st.x))*(1.-y);
-  float alpha=(body+.095*halo*halo)*smoothstep(0.,.06,y)
-             *(1.-smoothstep(.76,1.,y))*(1.-smoothstep(.75,1.,abs(st.x)));
-  gl_FragColor=vec4(hue,alpha);
+  // Sample on a small sprite grid, with stepped animation independent of frame rate.
+  vec2 cell=(floor(st*vec2(14.,36.))+.5)/vec2(14.,36.);
+  y=cell.y;
+  float frame=floor(clock*12.+fract(shift));
+  float t=frame*(.196+.031*sin(shift));
+  float bend=field(vec2(shift,y*3.8-t));
+  float x=cell.x-(.18+.96*y)*bend;
+  vec2 p=vec2(shift+2.5*x,y*5.4-t*1.55);
+  float fold=field(p+bend);
+  float grain=field(p*2.17+fold);
+  float fuel=.94-1.28*y-1.58*abs(x+.13*grain)
+            +(.39+.61*y)*(fold+.42*grain);
+  float mask=smoothstep(-.065,.085,fuel);
+  vec3 hue=mix(vec3(.68,.245,.115),vec3(.865,.405,.155),smoothstep(.07,.13,fuel));
+  hue=mix(hue,vec3(.956,.602,.255),smoothstep(.3,.37,fuel));
+  hue=mix(hue,vec3(1.,.797,.454),smoothstep(.58,.66,fuel));
+  float alpha=mask*(.54+.34*smoothstep(.08,.54,fuel));
+  alpha*=smoothstep(0.,.07,y)*(1.-smoothstep(.76,.98,y));
+  gl_FragColor=vec4(mix(hue,vec3(.18,.19,.26),mist),alpha);
 }`;

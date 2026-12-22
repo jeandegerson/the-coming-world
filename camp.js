@@ -1,6 +1,6 @@
 import {fieldstone} from "./gather.js";
 import * as T from "./town.js";
-import {V,Block,Oval,Joint,Surface,bake,sheltered,campLight,firelight} from "./render.js";
+import {V,Block,Oval,Joint,Surface,bake,sheltered,campLights,firelight} from "./render.js";
 import {pathDistance,brook,width} from "./woodmap.js";
 import {roads,streamX,westTrack} from "./alp.js";
 import {audio} from "./audio.js";
@@ -92,9 +92,9 @@ export function sync(rows){
   for(const c of rows)camps.set(c.id,Object.assign(camps.get(c.id)||make(c),c));
 }
 let soundAt=0;
+const visibleHeat=[];
 export function tick(now,pos,strike){
-  campLight.w=0;
-  let nearest=12;
+  visibleHeat.length=0;
   for(const c of camps.values()){
     const d=Math.hypot(pos.x-c.x,pos.z-c.z),state=phase(c,now),burn=state==="burning",hot=burn||state==="embers";
     c.root.setEnabled(d<95&&(now<c.expires||c.rack.isEnabled(false)));
@@ -117,13 +117,24 @@ export function tick(now,pos,strike){
       m.position.set(.12*drift+u*(.14+.19*drift)+.044*Math.sin(11*u+i),.18+u*(.86+.37*drift)*intensity+.27*u,.155*Math.cos(i*4+t)+u*.18);
       m.scaling.setAll((1+.3*Math.sin(t*14+i))*(1-u)*(burn?intensity:1));
     });
-    if(hot&&d<nearest){
-      nearest=d;
-      Object.assign(campLight,{x:c.x,y:c.p.y+.19,z:c.z,w:burn?intensity*flicker:.12*(1-settling)});
+    if(hot){
+      c.distance=d;
+      c.power=burn?intensity*flicker:.12*(1-settling);
+      visibleHeat.push(c);
     }
   }
-  if(nearest<12&&now>soundAt){
+  // Light reaches the same distance as the visible fire. Only sound stops at 12 m.
+  visibleHeat.sort((a,b)=>a.distance-b.distance);
+  const edge=visibleHeat[campLights.length]?.distance??95;
+  for(let i=0;i<campLights.length;i++){
+    const c=visibleHeat[i],light=campLights[i];
+    if(!c){light.w=0;continue}
+    const fade=Math.min(1,(95-c.distance)/15,(edge-c.distance)/3);
+    light.set(c.x,c.p.y+.19,c.z,c.power*fade*fade*(3-2*fade));
+  }
+  const closest=visibleHeat[0];
+  if(closest?.distance<12&&now>soundAt){
     soundAt=now+350+Math.random()*640;
-    audio.cue(Math.random()<.18?"hiss":"embers",(1-nearest/12)*campLight.w);
+    audio.cue(Math.random()<.18?"hiss":"embers",(1-closest.distance/12)*closest.power);
   }
 }

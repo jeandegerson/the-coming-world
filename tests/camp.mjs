@@ -15,7 +15,22 @@ camp.sync([{...row,lit:1,fade:610001}]);
 camp.tick(15000,p);
 assert.equal(c.flame.getTotalIndices(),72);
 assert(c.flame.isEnabled()&&R.campLight.w>.5);
+const power=R.campLight.w;
+for(const distance of [11.99,12,12.01,20,45,75]){
+  camp.tick(15000,R.V(c.x,p.y,c.z-distance));
+  assert.equal(R.campLight.w,power);
+}
+camp.tick(15000,R.V(c.x,p.y,c.z-90));
+assert(R.campLight.w>0&&R.campLight.w<power);
+camp.tick(15000,R.V(c.x,p.y,c.z-96));
+assert.equal(R.campLight.w,0);
+const lit={...row,lit:1,fade:610001};
+camp.sync([lit,{...lit,id:1001,x:lit.x+22}]);
+camp.tick(15000,p);
+assert(R.campLights[1].w>.5);
+camp.sync([lit]);
 camp.tick(620000,p);
+assert.equal(R.campLights[1].w,0);
 assert(!c.flame.isEnabled()&&c.heat.isEnabled());
 camp.tick(810000,p);
 assert(!c.heat.isEnabled());
