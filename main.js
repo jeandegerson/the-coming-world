@@ -340,7 +340,7 @@ function refreshDrops(s){
     }
     if(!o){
       const appearance=cooking?{sku:i.sku==="cookedFish"?"fish":"meat",remaining:1}:i;
-      const where=hearth?hearth.p.add(V(0,.15,0)):V(i.x,y+(i.height??(i.sku==="gold"?.025:.087)),i.z);
+      const where=hearth?hearth.p.add(V(0,.15,0)):V(i.x,y+(i.sku==="branch"?.038:i.sku==="stone"?.066:i.height??(i.sku==="gold"?.025:.087)),i.z);
       o=prop(appearance,null,where,portion(appearance,null,world.now()));
       o.cooking=cooking;
       if(hearth){
@@ -359,12 +359,13 @@ function refreshDrops(s){
       o.scaling.setAll(Math.pow(1-i.pecks/5,.55));
       o.position.y=y+.087*o.scaling.y;
     }
-    if(i.sku!=="log")continue;
-    const cut=i.id.startsWith("wood/")&&s.cuts?.[i.id.split("/")[1]];
+    if(i.sku!=="log"&&!i.id.startsWith("limb/"))continue;
+    const cut=(i.id.startsWith("wood/")||i.id.startsWith("limb/"))&&s.cuts?.[i.id.split("/")[1]];
     if(cut&&world.now()<cut[0]+1450){
       o.appear=cut[0]+1450;o.setEnabled(false);continue;
     }
     o.appear=null;o.setEnabled(true);
+    if(i.sku!=="log")continue;
     logs.push({...i,y,root:o,angle:cut?cut[1]+Math.PI/2:0});
   }
   stackLogs(logs);

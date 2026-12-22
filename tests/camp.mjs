@@ -13,6 +13,7 @@ camp.tick(0,p,1000);
 assert(!c.flame.isEnabled());
 camp.sync([{...row,lit:1,fade:610001}]);
 camp.tick(15000,p);
+assert.equal(c.flame.getTotalIndices(),72);
 assert(c.flame.isEnabled()&&R.campLight.w>.5);
 camp.tick(620000,p);
 assert(!c.flame.isEnabled()&&c.heat.isEnabled());

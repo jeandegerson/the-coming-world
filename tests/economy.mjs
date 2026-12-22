@@ -557,5 +557,13 @@ await reset();await db.exec("insert into tcw.objects(id,sku,place,owner,remainin
 const field=(op,target)=>play(1,op,target,-75,60), equip=async k=>field("hold",(await field("read","")).bag.find(o=>o.sku===k).id);
 await equip("log");await field("plan","-74:60");await assert.rejects(field("build",""),/again/);await db.exec("reset role;update tcw.camp_build set started=started-11000");
 const cid=String((await field("build","")).camps[0].id);await equip("flint");await field("ignite",cid);await field("stow",kit.id);await equip("log");await field("fuel",cid);await equip("meat");const campMeal=(await field("cook",cid)).floor.find(o=>o.hearth==cid);await assert.rejects(field("douse",cid),/Collect/);await db.exec("reset role;update tcw.objects set ready_ms=0 where hearth_id>=1000");await field("pickup",campMeal.id);await field("douse",cid);assert.equal((await field("clearcamp",cid)).camps.length,0);
+await reset();await db.exec(readFileSync(new URL("../db/woodfall.sql",import.meta.url),"utf8"));
+await db.exec("insert into tcw.timber values('1201:4100',12.01,41,2,null,null)");
+const smithTest=(op,id)=>play(1,op,id,12,41);
+await smithTest("hold",(await smithTest("trade","60:axe")).bag.find(i=>i.sku==="axe").id);
+const limbs=(await smithTest("chop","1201:4100")).floor.filter(i=>i.id.startsWith("limb/")&&i.sku==="branch");
+assert([1,2].includes(limbs.length));
+assert.equal((await smithTest("pickup",limbs[0].id)).hand,limbs[0].id);
+console.log("Scattered resources, tree limbs and pickup passed");
 await db.close();
 }

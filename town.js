@@ -8,6 +8,7 @@ import {
   V,
   building,
   Joint,
+  firelight,
   Block,
   Form,
   Oval,
@@ -362,11 +363,12 @@ function logFire(x,y,z,side,scale=1){
     Block("Grate support",V(dx,-.022,0),V(.029,.039,.32),iron,false,rack);
   rack.setEnabled(false);
   fires.push({log,p,rack});
+  firelight(null,at(0,.02,.115),scale*.82,side);
   const grate=Block("Grate",at(0,.04,.008),side?V(.32,.027,.66):V(.66,.027,.32),iron);
   grate.action={fire:id};
   for(let i=0;i<5;i++){
     const p=at((i-2)*.144,.022*Math.sin(i*4),.16);
-    Pyramid("Embers",p.x,p.y,p.z,.117*scale,[.13,.29,.2,.34,.16][i]*scale,amber);
+    Oval("Coal bed",null,p,V(.165,.046,.175).scale(scale),ember);
   }
 }
 function fireplace(x,y,z,side,top,lit=true){

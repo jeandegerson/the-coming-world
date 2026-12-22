@@ -1,27 +1,76 @@
-import {V,Block,Oval,Form,Surface} from "./render.js";
+import {V,Block,custom,Oval,Form,Surface} from "./render.js";
 export const finds={
   acorn:["Acorn","🌰"],hazelnut:["Hazelnut","🌰"],
   apples:["Apple","🍎",true],pear:["Pear","🍐",true],blackberry:["Blackberries","🫐",true],
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
   chestnut:["Chestnut","🌰",true],mushroom:["Mushroom","🍄"],chamomile:["Chamomile","🌼"],
   flower:["Wildflowers","💐"],branch:["Fallen branch","🌿"],log:["Log","🪵"],
-  stone:["River stone","🪨"],feather:["Feather","🪶"]
+  stone:["Stone","🪨"],feather:["Feather","🪶"]
 };
 const dye=(...rgb)=>Surface("Gathered",rgb,2);
 const leaf=dye(96,132,61),cream=dye(245,226,180),red=dye(207,44,37),purple=dye(131,81,155),
   gold=dye(235,178,55),nut=dye(144,68,32),wood=dye(114,75,44);
-export function specimen(root,k,wild){
+const bark=dye(79,52,34),sap=dye(215,167,101),ridge=dye(150,105,65);
+const rockColors=[[142,137,126],[167,157,136],[132,137,139],[170,161,153]];
+// Flat faces with a chipped shoulder, uneven crown and darker earth-stained base.
+export function fieldstone(root,at,seed,size=1){
+  const tint=rockColors[seed%4],mix=f=>Surface("Fieldstone",tint.map(c=>c*f),0);
+  const mats=[mix(.67),mix(.92),mix(1.08),mix(1.2)],n=7;
+  const ring=(h,r,offset)=>Array.from({length:n},(_,i)=>{
+    const a=i*2*Math.PI/n+offset+seed*.79,q=size*r*(1+.145*Math.sin(i*13.5+seed));
+    return at.add(V(.173*q*Math.cos(a),size*(h+.012*Math.sin(4*i+seed)),.134*q*Math.sin(a)));
+  });
+  const foot=ring(-.078,.76,0),belt=ring(-.006,1,.08),top=ring(.056,.68,.34);
+  const crown=at.add(V(.035*size,.091*size,-.019*size));
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    const face=(m,...v)=>{custom("Fieldstone",v,v.length===3?[0,1,2]:[0,1,2,0,2,3],m).parent=root};
+    face(mats[0],foot[i],foot[j],belt[j],belt[i]);
+    face(mats[1+((seed+i)%2)],belt[i],belt[j],top[j],top[i]);
+    face(mats[2+((seed+i)%3===0?1:0)],top[i],top[j],crown);
+    face(mats[0],foot[j],foot[i],at.add(V(0,-.08*size,0)));
+  }
+}
+function branch(root,seed){
+  const s=seed%2?1:-1,bend=.012*(seed%4);
+  // Tapered sections overlap slightly at each knot.
+  function limb(x,y,u,v,w,r,mat,layer=0){
+    const len=Math.hypot(u-x,v-y);
+    const piece=Form(root,"Bark",mat,[0,w,w],[len,r,r]);
+    piece.position=V(x,y,layer);
+    piece.rotation.z=Math.atan2(x-u,v-y);
+  }
+  limb(-bend,-.41,0,-.16,.039,.035,wood);
+  limb(0,-.17,-.027*s,.065,.036,.03,bark);
+  limb(-.027*s,.055,.019*s,.25,.031,.023,wood);
+  limb(.019*s,.24,0,.42,.023,.013,ridge);
+  limb(-.023*s,.035,.127*s,.174,.023,.016,wood);
+  limb(.122*s,.168,.19*s,.31-bend,.016,.008,bark);
+  limb(-.002*s,-.15,-.11*s,-.07,.019,.009,ridge);
+  limb(-.11*s,-.07,-.118*s,-.061,.009,.005,sap);
+  limb(-bend,-.432,-bend,-.407,.026,.037,sap);
+  limb(0,.419,.004,.44,.013,.004,sap);
+  limb(-bend,-.397,0,-.19,.007,.004,ridge,-.033);
+  limb(0,-.14,-.024*s,.046,.006,.004,wood,-.031);
+  if(seed%3)limb(.14*s,.21,.22*s,.229,.009,.004,ridge);
+}
+export function specimen(root,k,wild,id=""){
+  let seed=7;
+  for(const c of String(id))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
+  seed%=997;
+  if(!root.parent&&(k==="branch"||k==="stone"))root.rotation.y=seed*.713;
+
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
   if(k==="branch"){
-    stick(0,0,0,.04,.61,wood);
-    stick(.065,.095,0,.029,.25,wood).rotation.z=-.62;
-    if(wild){root.rotation.x=1.55;root.scaling.set(1.7,1.42,1.7);for(const end of [-.31,.31])stick(0,end,0,.041,.025,cream)}
+    branch(root,seed);
+    if(!root.parent)root.rotation.x=Math.PI/2;
+    root.scaling.setAll(root.parent?.75:.92+(seed%9)*.026);
   }else if(k==="feather"){
     stick(0,0,0,.009,.29,cream);
     for(let s of [-1,1])oval(s*.019,.025,0,.039,.21,.014,s>0?cream:gold).rotation.z=-s*.12;
     if(wild)root.rotation.x=1.53;
-  }else if(k==="stone") oval(0,0,0,wild?.32:.21,wild?.16:.104,wild?.26:.157,dye(184,174,152));
+  }else if(k==="stone")fieldstone(root,V(),seed,root.parent?.68:.86+(seed%8)*.04);
   else if(k==="mushroom"){
     Form(root,"Stem",cream,[-.11,.042,.042],[.02,.027,.027]);
     Form(root,"Cap",nut,[.005,.1,.1],[.066,.078,.078],[.088,.026,.026]);

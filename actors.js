@@ -324,7 +324,7 @@ export function prop(item, parent, p, fraction) {
     Block("Split oak",V(),V(1.14,.19,.19),T.timber,false,root);
     for(const sign of [-1,1])Block("Cut end",V(sign*.571,0,0),V(.006,.166,.166),T.grain,false,root);
   } else if(finds[sku]){
-    specimen(root,sku,!!item.wild);
+    specimen(root,sku,!!item.wild,item.id);
     if(!parent && !item.wild && ["branch","feather","chamomile","flower"].includes(sku))root.rotation.x=Math.PI/2;
     root.scaling.x*=.22+.78*fraction;
   } else if (sku === "rod") {

@@ -691,6 +691,7 @@ export function renderer(s) {
       lastPos.copyFrom(pos);lastEye.copyFrom(eye);previousHeight=height;idle=0;
     }
     rain(time,pos,scene.activeCamera.position);
+    flameMaterial?.setFloat("clock",time);
 
     for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
@@ -966,3 +967,75 @@ export function brighten(mesh,start=0,end){
     mesh.setVerticesData("color",colors,true,4);
   };
 }
+
+// A single batch per fire. Each ribbon has a separate root among the logs.
+// Only its width follows the camera, so the base stays planted as we orbit.
+let flameMaterial;
+export function firelight(parent,base,scale=1,side=false){
+  if(!flameMaterial||flameMaterial.getScene()!==scene){
+    flameMaterial=new B.ShaderMaterial("Wood fire",scene,{vertexSource:fireVertex,fragmentSource:fireFragment},{
+      attributes:["position","uv","uv2"],uniforms:["world","view","viewProjection","clock"],needAlphaBlending:true
+    });
+    flameMaterial.backFaceCulling=false;
+    flameMaterial.disableDepthWrite=true;
+  }
+  if(!parent)registerLamp("Embers",base);
+  const mesh=new B.Mesh("Living flame",scene),data=new D();
+  mesh.parent=parent;mesh.position=base;mesh.isPickable=false;
+  mesh.renderRange=75;
+  mesh.material=flameMaterial;
+  data.positions=[];data.uvs=[];data.uvs2=[];data.indices=[];
+  for(let i=0;i<(parent?12:11);i++){
+    const a=2.4*i,r=Math.sqrt(i/10),x=.285*r*Math.sin(a),z=.146*r*Math.cos(a);
+    const h=i===11?1.65*scale:(.78-.32*r+.08*Math.cos(i*4))*scale;
+    for(const [u,v] of [[-1,0],[1,0],[1,1],[-1,1]]){
+      data.positions.push(i===11?0:(side?z:x)*scale,v*h,i===11?0:(side?x:z)*scale);
+      data.uvs.push(u,v);data.uvs2.push(i*4.37+base.x+base.z,i===11?-h:h);
+    }
+    const j=i*4;
+    data.indices.push(j,j+1,j+2,j,j+2,j+3);
+  }
+  data.applyToMesh(mesh);
+  return mesh;
+}
+const fireVertex=`precision highp float;
+attribute vec3 position;
+attribute vec2 uv,uv2;
+uniform mat4 world,view,viewProjection;
+uniform float clock;
+varying vec2 st;
+varying float shift,smoke;
+void main(){
+  st=uv;smoke=step(uv2.y,0.);
+  shift=uv2.x+world[3].x*1.7+world[3].z*.36;
+  float t=clock*6.+shift;
+  float lift=.84+.12*sin(t)+.09*sin(t*1.71+shift);
+  vec4 p=world*vec4(position.x,position.y*lift,position.z,1.);
+  vec3 right=vec3(view[0].x,view[1].x,view[2].x);
+  p.xyz+=right*abs(uv2.y)*(uv.x*.31+uv.y*(.052*sin(t*.6)+.048));
+  gl_Position=viewProjection*p;
+}`;
+const fireFragment=`precision highp float;
+varying vec2 st;
+varying float shift,smoke;
+uniform float clock;
+void main(){
+  float y=st.y,t=clock*8.+shift;
+  if(smoke>.5){
+    float w=sin(9.*y-t*.24)+.4*sin(16.*y-t*.46);
+    float veil=1.-smoothstep(.02,.19+.39*y,abs(st.x-.21*w));
+    float a=.14*veil*smoothstep(.17,.41,y)*(1.-smoothstep(.45,1.,y));
+    gl_FragColor=vec4(.49,.44,.41,a*(.75+.25*w));
+    return;
+  }
+  float wave=sin(y*8.-t)+.42*sin(y*15.-t*1.59+shift);
+  float x=st.x-(.05+.21*y)*wave;
+  float width=(.42+.08*sin(19.*y-t*1.4))*(1.-y*y);
+  float edge=abs(x)/max(.025,width)+y*y;
+  float body=1.-smoothstep(.68,1.13,edge);
+  float halo=(1.-smoothstep(0.,.98,abs(st.x)))*(1.-y);
+  vec3 hue=mix(vec3(1.,.22,.025),vec3(1.,.67,.075),1.-smoothstep(.18,1.,edge+.23*y));
+  hue=mix(hue,vec3(1.,.96,.68),1.-smoothstep(.1,.65,edge+y));
+  float alpha=(body*.83+halo*.16)*smoothstep(0.,.09,y)*(1.-smoothstep(.62,.96,y));
+  gl_FragColor=vec4(hue,alpha);
+}`;

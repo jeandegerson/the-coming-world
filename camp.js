@@ -1,5 +1,6 @@
+import {fieldstone} from "./gather.js";
 import * as T from "./town.js";
-import {V,Block,Oval,Joint,Surface,bake,sheltered,campLight} from "./render.js";
+import {V,Block,Oval,Joint,Surface,bake,sheltered,campLight,firelight} from "./render.js";
 import {pathDistance,brook,width} from "./woodmap.js";
 import {roads,streamX,westTrack} from "./alp.js";
 import {audio} from "./audio.js";
@@ -32,28 +33,27 @@ export function site(pos,yaw,free){
   }
   return x+":"+z;
 }
-const coal=Surface("Charcoal",[42,34,30],2),smoke=Surface("Smoke",[112,109,105],-1);
+const coal=Surface("Charcoal",[42,34,30],2);
 const red=Surface("Cinder",[241,74,20],-1);red.Glow=.86;
 function make({x,z}){
   const y=T.floorHeight(x,z),root=Joint(null,"Campfire",V(x,y,z));
   const part=(name,h)=>Joint(root,name,V(0,h,0));
-  const wood=part("Kindling",.065),heat=part("Coals",.075),rack=part("Gridiron",.33),flame=part("Flames",.105);
+  const wood=part("Kindling",.065),heat=part("Coals",.075),rack=part("Gridiron",.33),flame=firelight(root,V(0,.13,0),1.08);
   rack.setEnabled(false);
   Oval("Ash",root,V(0,.017,0),V(1.05,.065,1.05),coal);
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,r=.53+.016*Math.sin(7*j),dx=r*Math.sin(a),dz=r*Math.cos(a);
-    Oval("Fieldstone",root,V(dx,T.floorHeight(x+dx,z+dz)-y+.062,dz),V(.28,.15+.045*Math.cos(j),.21),j%3?T.stone:T.paving).rotation.y=a;
+    fieldstone(root,V(dx,T.floorHeight(x+dx,z+dz)-y+.062,dz),j,.88+.07*Math.cos(j));
     Oval("Coal",heat,V(dx*.51,.012,dz*.51),V(.12,.056,.11),red);
     if(j<6){
       Block("Split oak",V(0,.037*j,0),V(.79,.107,.104),j%2?T.timber:T.leather,false,wood).rotation.y=a*2.5;
-      Oval("Tongue",flame,V(dx*.34,.2,dz*.34),V(.19,.35+.17*Math.sin(j),.19),j%2?red:T.amber).rotation.z=dx*.66;
       Block("Grate",V((j-2.5)*.105,0,0),V(.022,.024,.55),T.iron,false,rack);
     }
   }
   for(const s of [-1,1])Block("Rest",V(0,-.15,s*.23),V(.035,.31,.034),T.iron,false,rack);
-  const motes=Array.from({length:7},(_,i)=>{
-    const m=part("Drift",0),d=i<4?.021:.14;
-    Oval("Drift",m,V(),V(d,d*.8,d),i<4?T.amber:smoke);
+  const motes=Array.from({length:4},(_,i)=>{
+    const m=part("Drift",0),d=.016+i*.002;
+    Oval("Drift",m,V(),V(d,d*.8,d),T.amber);
     return m;
   });
   bake();
@@ -77,15 +77,14 @@ export function tick(now,pos,strike){
     c.wood.setEnabled(burn||state==="wood");
     c.heat.setEnabled(hot);
     c.flame.setEnabled(burn);
-    c.flame.scaling.y=intensity*flicker;
-    c.flame.rotation.y=.25*Math.sin(t*6);
+    c.flame.scaling.y=intensity*(.94+.06*flicker);
     c.root.scaling.y=c.rack.isEnabled(false)?1:Math.max(.05,Math.min(1,(c.expires-now)/90000));
     c.motes.forEach((m,i)=>{
-      const spark=i<4,u=(t*(spark?1.45:.44)+i*.381)%1;
-      m.setEnabled(d<32&&(burn||spark&&strike===c.id));
+      const u=(t*(.74+i*.11)+i*.381)%1;
+      m.setEnabled(d<32&&(burn||strike===c.id));
       if(!m.isEnabled())return;
-      m.position.set(.14*Math.sin(i*7+t)+u*.23,.21+u*(spark?.61:1.36),.13*Math.cos(i*4+t));
-      m.scaling.setAll((spark?1:u*1.7)*(1-u)*(burn?intensity:1));
+      m.position.set(.14*Math.sin(i*7+t)+u*.23,.21+u*(.68+.16*i),.13*Math.cos(i*4+t));
+      m.scaling.setAll((1+.3*Math.sin(t*14+i))*(1-u)*(burn?intensity:1));
     });
     if(hot&&d<nearest){
       nearest=d;
