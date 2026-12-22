@@ -326,7 +326,8 @@ function stackLogs(logs){
   for(const group of piles){
     const n=group.length, x=group.reduce((t,o)=>t+o.x,0)/n,
       z=group.reduce((t,o)=>t+o.z,0)/n, angle=group[0].angle;
-    const base=T.indoorHeight(x,z,group[0].loft?2.2:0)+.096;
+    const wet=group[0].loft?null:T.waterContact(x,z);
+    const base=(wet?Math.max(wet.bed,wet.level):T.indoorHeight(x,z,group[0].loft?2.2:0))+.096;
     const width=Math.max(1,Math.ceil(Math.sqrt(n/2)));
     for(let i=0;i<n;i++){
       const o=group[i].root, row=Math.floor(i/width);
@@ -373,13 +374,18 @@ function refreshDrops(s){
     }
   const logs=[];
   for(const i of visible){
-    if(T.InRiver(i))continue;
+    if(i.wild&&T.InRiver(i))continue;
     let o=drops.get(i.id);
-    const y=T.indoorHeight(i.x,i.z,i.loft?2.2:0);
+    // A persisted drop is never a wild spawn. InRiver includes dry gravel
+    // at the waterline, so hiding these rows made perfectly valid drops vanish.
+    const wet=!i.wild&&!i.loft&&i.hearth==null?T.waterContact(i.x,i.z):null;
+    // Keep a wet object at the surface where a swimmer can retrieve it;
+    // the exposed bank slopes up from the water rather than using valleyY.
+    const y=wet?Math.max(wet.bed,wet.level):T.indoorHeight(i.x,i.z,i.loft?2.2:0);
     const hearth=i.hearth==null?null:i.hearth>=1000?Camp.camps.get(i.hearth):T.fires[i.hearth];
     const cooking=!!hearth&&i.ready>world.now();
     if(cooking)nextRoast=Math.min(nextRoast,i.ready);
-    if(o&&(o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.metadata.ready!==i.ready)){
+    if(o&&(o.metadata.x!==i.x||o.metadata.z!==i.z||!!o.metadata.loft!==!!i.loft||o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.metadata.ready!==i.ready)){
       o.dispose();drops.delete(i.id);o=null;
     }
     if(!o){
@@ -391,7 +397,7 @@ function refreshDrops(s){
         o.rotation.y=hearth.log.rotation.y-.22;
         if(i.sku==="cookedFish"){o.rotation.y+=Math.PI/2;o.rotation.z=Math.PI/2}
       }
-      o.metadata={...i,floor:true};
+      o.metadata={...i,floor:true,waterDrop:!!(wet&&wet.depth>.02)};
       if(i.sku==="sword"&&world.now()-i.dropped<950){
         o.fall={start:performance.now(),ground:o.position.y};
         o.position.y+=1.08;
@@ -799,16 +805,17 @@ function highlightTarget(a){
 
 let tapped=null;
 function pick(x,y){
-  if(stair||sleeping||passage||mounted||boat.mine||cutting||activity.swimming)return;
+  if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
   let best=34;
   tapped=null;
   for(const o of drops.values()){
     if(!o.isEnabled())continue;
     const a=o.topLog||o.metadata;
+    if(activity.swimming&&!a.waterDrop)continue;
     if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
-    const samples=a.sku==="log"?[-.5,-.25,0,.25,.5]:[0];
+    const samples=a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:[0];
     for(const t of samples){
-      const p=o.position.add(V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
+      const p=o.position.add(a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
       const pt=project(p),d=Math.hypot(pt.x-x,pt.y-y);
       if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
       best=d;tapped={id:a.id,yaw,pitch};
@@ -821,17 +828,18 @@ function updateFocus(time){
   if(activity.down||time<nextFocus || !world.state)return;
   nextFocus=time+65;
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
-  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading || activity.swimming)
+  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
     return focusAction(null);
   if(f.blade)return;
   if(tapped){
     const o=drops.get(tapped.id);
-    if(o?.isEnabled()&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
+    if(o?.isEnabled()&&(!activity.swimming||o.metadata.waterDrop)&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
        Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=3.59&&
        Math.abs(o.position.y-pos.y)<1.95&&!obstructed(pos.add(V(0,1.25,0)),o.position,o.metadata))
       return focusAction(panAction(o));
     tapped=null;
   }
+  if(activity.swimming)return focusAction(null);
   const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
   let best=Infinity,action=null;
   const reachBoat = !world.preview && (

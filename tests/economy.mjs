@@ -636,5 +636,15 @@ await reset();
 const lakeSwimmer=await play(1,"save","",113,149);
 assert.equal(lakeSwimmer.x,113);assert.equal(lakeSwimmer.z,149);
 console.log("Swimming coordinates persist in river and tarn through the authoritative save/read RPC");
+await reset();
+await db.exec("insert into tcw.objects(id,sku,place,x,z,remaining,dropped_ms) values('bank-regression-rod','rod','floor',31.8786,55.6778,40000,1)");
+const visibleRod=(await play(1,"save","",32.5,55.6778)).floor.find(i=>i.id==="bank-regression-rod");
+assert(visibleRod,"server shares riverbank item");
+await reset();
+const pickedRod=await play(2,"pickup","bank-regression-rod",32.5,55.6778);
+assert(pickedRod.bag.some(i=>i.id==="bank-regression-rod"));
+assert(!pickedRod.floor.some(i=>i.id==="bank-regression-rod"));
+console.log("Persistent riverbank rod remains recoverable by the normal pickup RPC");
+
 await db.close();
 }
