@@ -986,8 +986,8 @@ export function firelight(parent,base,scale=1,side=false){
   mesh.material=flameMaterial;
   data.positions=[];data.uvs=[];data.uvs2=[];data.indices=[];
   for(let i=0;i<(parent?12:11);i++){
-    const a=2.4*i,r=Math.sqrt(i/10),x=.285*r*Math.sin(a),z=.146*r*Math.cos(a);
-    const h=i===11?1.65*scale:(.78-.32*r+.08*Math.cos(i*4))*scale;
+    const a=2.4*i,r=Math.sqrt(i/10),x=.276*r*Math.sin(a),z=.185*r*Math.cos(a);
+    const h=i===11?1.65*scale:(1.07-.61*r+.11*Math.cos(i*4))*scale;
     for(const [u,v] of [[-1,0],[1,0],[1,1],[-1,1]]){
       data.positions.push(i===11?0:(side?z:x)*scale,v*h,i===11?0:(side?x:z)*scale);
       data.uvs.push(u,v);data.uvs2.push(i*4.37+base.x+base.z,i===11?-h:h);
@@ -1007,35 +1007,57 @@ varying vec2 st;
 varying float shift,smoke;
 void main(){
   st=uv;smoke=step(uv2.y,0.);
-  shift=uv2.x+world[3].x*1.7+world[3].z*.36;
+  shift=mod(uv2.x+world[3].x*1.7+world[3].z*.36,53.);
   float t=clock*6.+shift;
-  float lift=.84+.12*sin(t)+.09*sin(t*1.71+shift);
+  float lift=.93+.08*sin(t*.63)+.045*sin(t*1.71+shift);
   vec4 p=world*vec4(position.x,position.y*lift,position.z,1.);
   vec3 right=vec3(view[0].x,view[1].x,view[2].x);
-  p.xyz+=right*abs(uv2.y)*(uv.x*.31+uv.y*(.052*sin(t*.6)+.048));
+  p.xyz+=right*abs(uv2.y)*(uv.x*.34+uv.y*(.047*sin(t*.6)+.037));
   gl_Position=viewProjection*p;
 }`;
 const fireFragment=`precision highp float;
 varying vec2 st;
 varying float shift,smoke;
 uniform float clock;
+// Interpolate a moving lattice. Carry both large eddies and smaller folds
+// upward, with the strongest lateral motion at the top of the plume.
+float hash(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float field(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+             mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y)-.5;
+}
 void main(){
-  float y=st.y,t=clock*8.+shift;
+  float y=st.y;
   if(smoke>.5){
-    float w=sin(9.*y-t*.24)+.4*sin(16.*y-t*.46);
-    float veil=1.-smoothstep(.02,.19+.39*y,abs(st.x-.21*w));
-    float a=.14*veil*smoothstep(.17,.41,y)*(1.-smoothstep(.45,1.,y));
-    gl_FragColor=vec4(.49,.44,.41,a*(.75+.25*w));
+    vec2 p=st*vec2(2.,5.)+vec2(shift,-clock*1.38);
+    float w=field(p),v=field(p*2.3+w);
+    float veil=1.-smoothstep(.04,.27+.55*y,abs(st.x-.49*w-.15*v));
+    float a=.19*veil*smoothstep(.15,.39,y)*(1.-smoothstep(.5,1.,y));
+    gl_FragColor=vec4(.42,.41,.39,a*(.56+.6*w+.48*v));
     return;
   }
-  float wave=sin(y*8.-t)+.42*sin(y*15.-t*1.59+shift);
-  float x=st.x-(.05+.21*y)*wave;
-  float width=(.42+.08*sin(19.*y-t*1.4))*(1.-y*y);
-  float edge=abs(x)/max(.025,width)+y*y;
-  float body=1.-smoothstep(.68,1.13,edge);
-  float halo=(1.-smoothstep(0.,.98,abs(st.x)))*(1.-y);
-  vec3 hue=mix(vec3(1.,.22,.025),vec3(1.,.67,.075),1.-smoothstep(.18,1.,edge+.23*y));
-  hue=mix(hue,vec3(1.,.96,.68),1.-smoothstep(.1,.65,edge+y));
-  float alpha=(body*.83+halo*.16)*smoothstep(0.,.09,y)*(1.-smoothstep(.62,.96,y));
+  float t=clock*(2.6+.55*sin(shift));
+  float curl=field(vec2(shift,y*4.3-t));
+  float x=st.x-curl*(.22+1.05*y);
+  vec2 p=vec2(shift+2.35*x,6.3*y-t*1.64);
+  float roll=field(p+curl);
+  float folds=field(p*2.21+vec2(roll*1.8,t*.36));
+  float detail=field(p*4.7+folds*2.);
+  float turbulence=roll+.55*folds+.23*detail;
+  float fuel=1.-1.44*y-abs(x+.14*folds)*1.49
+            +turbulence*(.42+.84*y)+.21*curl;
+  float heat=smoothstep(.03,.88,fuel);
+  vec3 hue=mix(vec3(1.,.19,.024),vec3(1.,.59,.078),smoothstep(.04,.52,heat));
+  hue=mix(hue,vec3(1.,.95,.72),smoothstep(.47,.97,heat));
+  float body=smoothstep(-.055,.19,fuel)*(.42+.56*heat);
+  float halo=max(0.,1.-abs(st.x))*(1.-y);
+  float alpha=(body+.095*halo*halo)*smoothstep(0.,.06,y)
+             *(1.-smoothstep(.76,1.,y))*(1.-smoothstep(.75,1.,abs(st.x)));
   gl_FragColor=vec4(hue,alpha);
 }`;

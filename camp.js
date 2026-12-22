@@ -34,26 +34,53 @@ export function site(pos,yaw,free){
   return x+":"+z;
 }
 const coal=Surface("Charcoal",[42,34,30],2);
-const red=Surface("Cinder",[241,74,20],-1);red.Glow=.86;
+const red=Surface("Cinder",[218,54,12],-1);red.Glow=.83;
+const fissure=Surface("Hot grain",[255,132,34],-1);fissure.Glow=.98;
+const char=Surface("Burnt oak",[46,32,26],1);
+function layFuel(wood,heat){
+  // Two crossing pairs leave air between the billets. The narrow faces
+  // along the split catch the light while the broken ends stay darker.
+  for(let j=0;j<4;j++){
+    const upper=j>1,side=j%2?1:-1;
+    const a=.28+(upper?1.49:0)+side*.086;
+    const length=.705+.078*Math.sin(j*7.5);
+    function strip(parent,x,y,z,w,h,d,mat){
+      z+=side*(upper?.138:.17);
+      const at=V(x*Math.cos(a)+z*Math.sin(a),y+(upper?.107:0),z*Math.cos(a)-x*Math.sin(a));
+      Block("Split oak",at,V(w,h,d),mat,false,parent).rotation.y=a;
+    }
+    strip(wood,0,0,0,length,.099,.123,T.timber);
+    strip(wood,-.008,.046,.012,length*.91,.018,.073,T.leather);
+    strip(wood,0,.006,-side*.061,length*.86,.075,.014,char);
+    for(let k=0;k<7;k++){
+      const x=(k-3)*.075;
+      strip(heat,x,.006+.013*Math.sin(k*2+j),-side*.07,.069,.009,.006,k%3?red:fissure);
+      strip(heat,x,.053,-side*.039,.061,.006,.011,k%2?char:red);
+    }
+  }
+}
 function make({x,z}){
   const y=T.floorHeight(x,z),root=Joint(null,"Campfire",V(x,y,z));
   const part=(name,h)=>Joint(root,name,V(0,h,0));
-  const wood=part("Kindling",.065),heat=part("Coals",.075),rack=part("Gridiron",.33),flame=firelight(root,V(0,.13,0),1.08);
+  const wood=part("Kindling",.065),heat=part("Coals",.065),rack=part("Gridiron",.33),flame=firelight(root,V(0,.13,0),1.08);
   rack.setEnabled(false);
+  layFuel(wood,heat);
   Oval("Ash",root,V(0,.017,0),V(1.05,.065,1.05),coal);
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,r=.53+.016*Math.sin(7*j),dx=r*Math.sin(a),dz=r*Math.cos(a);
     fieldstone(root,V(dx,T.floorHeight(x+dx,z+dz)-y+.062,dz),j,.88+.07*Math.cos(j));
-    Oval("Coal",heat,V(dx*.51,.012,dz*.51),V(.12,.056,.11),red);
+    const rCoal=.27+.12*Math.sin(j*7);
+    Oval("Coal",heat,V(dx*rCoal,-.006,dz*rCoal),V(.11+.043*Math.sin(j),.054,.083),j%4?red:fissure);
+    Oval("Char",heat,V(dx*rCoal,.013,dz*rCoal+.007),V(.087,.03,.067),char);
     if(j<6){
-      Block("Split oak",V(0,.037*j,0),V(.79,.107,.104),j%2?T.timber:T.leather,false,wood).rotation.y=a*2.5;
+
       Block("Grate",V((j-2.5)*.105,0,0),V(.022,.024,.55),T.iron,false,rack);
     }
   }
   for(const s of [-1,1])Block("Rest",V(0,-.15,s*.23),V(.035,.31,.034),T.iron,false,rack);
   const motes=Array.from({length:4},(_,i)=>{
-    const m=part("Drift",0),d=.016+i*.002;
-    Oval("Drift",m,V(),V(d,d*.8,d),T.amber);
+    const m=part("Drift",0),d=.008+i*.0015;
+    Oval("Drift",m,V(),V(d,d*1.8,d),T.amber);
     return m;
   });
   bake();
@@ -73,22 +100,26 @@ export function tick(now,pos,strike){
     c.root.setEnabled(d<95&&(now<c.expires||c.rack.isEnabled(false)));
     if(!c.root.isEnabled())continue;
     const t=now*.001+c.id,intensity=burn?Math.min(1,.15+(now-c.lit)/10000,.14+(c.fade-now)/120000):0;
-    const flicker=.92+.13*Math.sin(t*17)+.08*Math.sin(t*29);
-    c.wood.setEnabled(burn||state==="wood");
+    const pulse=Math.sin(t*5.7+.93*Math.sin(t*2.3));
+    const flicker=.92+.115*pulse+.062*Math.sin(t*16.41)+.041*Math.sin(t*27.37);
+    const settling=state==="embers"?Math.min(1,(now-c.fade)/180000):0;
+    c.wood.scaling.y=c.heat.scaling.y=burn?.55+.45*intensity:state==="embers"?.55-.49*settling:1;
+    c.wood.setEnabled(hot||state==="wood");
     c.heat.setEnabled(hot);
     c.flame.setEnabled(burn);
     c.flame.scaling.y=intensity*(.94+.06*flicker);
     c.root.scaling.y=c.rack.isEnabled(false)?1:Math.max(.05,Math.min(1,(c.expires-now)/90000));
     c.motes.forEach((m,i)=>{
-      const u=(t*(.74+i*.11)+i*.381)%1;
-      m.setEnabled(d<32&&(burn||strike===c.id));
+      const life=t*(.47+i*.081)+i*.381,u=life%1;
+      const drift=Math.sin(Math.floor(life)*27.51+i*3.89);
+      m.setEnabled(d<32&&((burn&&drift>-.36)||strike===c.id));
       if(!m.isEnabled())return;
-      m.position.set(.14*Math.sin(i*7+t)+u*.23,.21+u*(.68+.16*i),.13*Math.cos(i*4+t));
+      m.position.set(.12*drift+u*(.14+.19*drift)+.044*Math.sin(11*u+i),.18+u*(.86+.37*drift)*intensity+.27*u,.155*Math.cos(i*4+t)+u*.18);
       m.scaling.setAll((1+.3*Math.sin(t*14+i))*(1-u)*(burn?intensity:1));
     });
     if(hot&&d<nearest){
       nearest=d;
-      Object.assign(campLight,{x:c.x,y:c.p.y+.19,z:c.z,w:burn?intensity*flicker:.1});
+      Object.assign(campLight,{x:c.x,y:c.p.y+.19,z:c.z,w:burn?intensity*flicker:.12*(1-settling)});
     }
   }
   if(nearest<12&&now>soundAt){
