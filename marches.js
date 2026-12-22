@@ -1,3 +1,4 @@
+import {terrainTint,alpineTrackTint} from "./landscape.js";
 import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake,distantPines} from "./render.js";
 import {marchHeight as H,westTrack,descent,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
 export {marchHeight,trailX} from "./alp.js";
@@ -51,24 +52,54 @@ function roadDist(x,z){
  }
  return best;
 }
+// Roads sit on the same triangles the terrain displays, not on the
+// unsampled height function (which may be above or below a coarse slope).
+function marchColumns(x,z){
+ const result=[],step=x<192?2:4;
+ for(let a=x;a<=x+64;a+=z<768&&a>=124&&a<146?.5:step)result.push(a);
+ return result;
+}
+function marchVertex(x,z){
+ return x===192&&z%4 ? (H(x,z-2)+H(x,z+2))/2 : H(x,z);
+}
+export function marchRenderedHeight(x,z){
+ if(x<64||x>1408||z<224||z>1056)return H(x,z);
+ const a=Math.min(1344,Math.floor(x/64)*64),b=Math.min(992,224+Math.floor((z-224)/64)*64);
+ const step=a<192?2:4,columns=marchColumns(a,b);
+ let k=1;
+ while(k<columns.length-1&&columns[k]<x)k++;
+ const left=columns[k-1],right=columns[k],back=Math.min(b+64-step,b+Math.floor((z-b)/step)*step);
+ let u=(x-left)/(right-left),v=(z-back)/step;
+ if(u+v<=1){
+  const h=marchVertex(left,back);
+  return h+u*(marchVertex(right,back)-h)+v*(marchVertex(left,back+step)-h);
+ }
+ const h=marchVertex(right,back+step);
+ return h+(1-u)*(marchVertex(left,back+step)-h)+(1-v)*(marchVertex(right,back)-h);
+}
 export function buildMarches(K){
  const {sheet,earth,timber,stone,iron,amber,RegisterSeat,grain,linen,madder,plaster,paving,leather}=K;
  wood=timber;
  const rng=new Random(8377),rand=()=>rng.NextDouble();
+ const slopeNormal=(x,y,z)=>{
+   if(x%64!==0&&(z-224)%64!==0)return null;
+   const d=2,at=(x,z)=>x>=64&&z>=224&&z<=1056?H(x,z):K.terrain(x,z);
+   return V(at(x-d,z)-at(x+d,z),2*d,at(x,z-d)-at(x,z+d)).normalize();
+ };
  for(let z=224;z<1056;z+=64)for(let x=64;x<1408;x+=64){
  const rows=[],step=x<192?2:4;
  for(let b=z;b<=z+64;b+=step){
  const row=[];for(let a=x;a<=x+64;a+=z<768 && a>=124 && a<146?.5:step){
    const y=a===192&&b%4?(H(a,b-2)+H(a,b+2))/2:H(a,b);
-   row.push(V(a,y-.077,b));
+   row.push(V(a,y-.08,b));
   }rows.push(row);
  }
  const cut=undercrofts.find(([a,b])=>a>x&&a<x+64&&b>=z&&b<z+64);
  if(cut){
  const [a,b]=cut,i=(a-x-2)/step,j=(b-z)/step;
  for(const strip of [rows.slice(0,j+1),rows.slice(j+4),rows.slice(j,j+5).map(r=>r.slice(0,i+1)),rows.slice(j,j+5).map(r=>r.slice(i+2))])
- sheet("March slopes",earth,strip,V(a,H(a,b),b));
- }else sheet("March slopes",H(x+32,z+32)>235?snow:z>=864||x>1088?scree:earth,rows,V(x+32,H(x,z),z+32));
+ sheet("March slopes",earth,strip,V(a,H(a,b),b),terrainTint,true,slopeNormal);
+ }else sheet("March slopes",earth,rows,V(x+32,H(x,z),z+32),terrainTint,true,slopeNormal);
  const trees=[];
  for(let j=0;j<110;j++){
  const a=x+rand()*64,b=z+rand()*64,y=H(a,b);
@@ -88,13 +119,13 @@ export function buildMarches(K){
   for(let i=0;i<count;i++){
    const a=x+64*i*dx,b=z+64*i*dz,rows=[];
    for(let j=0;j<=64;j+=a<192?2:4){
-    const u=a+j*dx,v=b+j*dz,y=H(u,v)-.077;
+    const u=a+j*dx,v=b+j*dz,y=H(u,v)-.08;
     rows.push(Array.from({length:14},(_,k)=>{
      const t=k/13,offset=k*27;
      return V(u+dz*offset,y*(1-t)+t*(85+23*sin(u*.03+v*.047))+sin(Math.PI*t)*(85+42*cos((u+v)*.033+k*.41)),v+dx*offset*(z===224?-1:1));
     }));
    }
-   sheet("Distant spurs",z===224?earth:scree,rows,V(a,H(a,b),b));
+   sheet("Distant spurs",earth,rows,V(a,H(a,b),b),terrainTint,true);
   }
  }
  // A windbreak follows the irregular brow above the valley.
@@ -115,12 +146,12 @@ export function buildMarches(K){
  }
  const pass=[];for(let z=224;z<=1016;z+=2)pass.push([trailX(z),z]);
  for(const line of [pass,descent,...roads,[[15,246],[trailX(246),246]]])for(let i=1;i<line.length;i++){
- const [x,z]=line[i-1],[a,b]=line[i],l=hypot(a-x,b-z),n=Math.ceil(l),rows=[];
- for(let j=0;j<=n;j++)rows.push([-1,0,1].map(k=>{
+ const [x,z]=line[i-1],[a,b]=line[i],l=hypot(a-x,b-z),n=Math.ceil(l*2),rows=[];
+ for(let j=0;j<=n;j++)rows.push([-1,-.5,0,.5,1].map(k=>{
  const u=x+(a-x)*j/n+(b-z)*k*1.23/l,v=z+(b-z)*j/n-(a-x)*k*1.23/l;
- return V(u,(v<224?0:u<64?K.terrain(u,v):H(u,v))-.008,v);
+ return V(u,(v<224||u<64?K.terrain(u,v):marchRenderedHeight(u,v))-.003,v);
  }));
- sheet("Pack road",track,rows,V(x,H(x,z),z));
+ sheet("Pack road",track,rows,V(x,H(x,z),z),alpineTrackTint,true);
  }
  for(let z=224;z<762;z+=32){
  const rows=[],banks=[[],[]];

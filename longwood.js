@@ -1,3 +1,4 @@
+import {terrainTint,woodlandTrackTint} from "./landscape.js";
 import {V,Block,Oval,Beam,Surface,custom,building,Joint,solids,bake,geometry,noise} from "./render.js";
 import {H,woodHeight,water,width,brook,bridge,ground,grove,ways,houses,residents,clamps,pathDistance,clearing,survey,smooth} from "./woodmap.js";
 const {sin,cos,abs,hypot}=Math;
@@ -39,10 +40,19 @@ function tile(a,b,near){
  const rows=[],o=V(-a-24,0,b+24);
  for(let z=b;z<=b+48;z+=2){
   const row=[];
-  for(let u=a;u<=a+48;u+=2)row.push(V(-u,woodHeight(u,z)-.066,z));
+  for(let u=a;u<=a+48;u+=2)row.push(V(-u,woodHeight(u,z)-.08,z));
   rows.push(row);
  }
- kit.sheet("Longwood floor",a<300||a>1210||clearing(a+24,b+24)<15?heath:leaf,rows,o);
+ kit.sheet("Longwood floor",kit.earth,rows,o,terrainTint,true,(x,y,z)=>{
+   if(x!==-a&&x!==-a-48&&z!==b&&z!==b+48)return null;
+   const at=(x,z)=>{
+     const i=(-x-a)/2,j=(z-b)/2;
+     if(Number.isInteger(i)&&Number.isInteger(j)&&rows[j]?.[i])return rows[j][i].y+.08;
+     return kit.terrain(x,z);
+   };
+   const d=2;
+   return V(at(x-d,z)-at(x+d,z),2*d,at(x,z-d)-at(x,z+d)).normalize();
+ });
  for(const t of grove(a,b))tree(t,near);
  return bake(true);
 }
@@ -67,17 +77,35 @@ export function stream(pos,full=false){
   t.old?.free();loaded.set(t.key,{a:t.a,b:t.b,near:t.near,free:tile(t.a,t.b,t.near)});
  }
 }
-function path(points,w,m,name){
+function path(points,w,m,name,join=false){
+ const smoothDir=(index)=>{
+  const a=points[Math.max(0,index-1)],b=points[Math.min(points.length-1,index+1)];
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=hypot(dx,dz)||1;
+  return [dx/l,dz/l];
+ };
+ const rows=[];
  for(let i=1;i<points.length;i++){
-  const [u,z]=points[i-1],[a,b]=points[i],l=hypot(a-u,b-z),n=Math.ceil(l*1.5),rows=[];
-  for(let k=0;k<=n;k++){
-   const x=u+(a-u)*k/n,y=z+(b-z)*k/n;
+  const [u,z]=points[i-1],[a,b]=points[i],l=hypot(a-u,b-z),n=Math.ceil(l*1.5);
+  if(l<.001)continue;
+  const start=smoothDir(i-1),end=smoothDir(i);
+  for(let k=i===1?0:1;k<=n;k++){
+   const t=k/n,x=u+(a-u)*t,y=z+(b-z)*t;
+   let nearStart=1-smooth(t*l/2.8),nearEnd=1-smooth((1-t)*l/2.8);
+   if(nearStart+nearEnd>1){const sum=nearStart+nearEnd;nearStart/=sum;nearEnd/=sum}
+   const dx=(a-u)/l*(1-nearStart-nearEnd)+start[0]*nearStart+end[0]*nearEnd;
+   const dz=(b-z)/l*(1-nearStart-nearEnd)+start[1]*nearStart+end[1]*nearEnd;
+   const norm=hypot(dx,dz)||1;
+   const blend=join?smooth((x-176)/54):1,half=join?1.16+(w-1.16)*blend:w;
    rows.push([-1,0,1].map(s=>{
-    const q=s*w*(1+.08*sin(y+x*.51))/l,X=x+(b-z)*q,Z=y-(a-u)*q;
-    return V(-X,ground(X,Z)-.021,Z);
+    const q=s*half*(1+.08*sin(y+x*.51))/norm,X=x+dz*q,Z=y-dx*q;
+    return V(-X,(X<180?kit.terrain(-X,Z):ground(X,Z))-(join?.008+.013*blend:.021),Z);
    }));
   }
-  kit.sheet(name,m,rows,V(-(a+u)/2,0,(b+z)/2));
+ }
+ // Long ribbons are partitioned into short sections with a shared border.
+ for(let i=0;i<rows.length-1;i+=80){
+  const part=rows.slice(i,i+81);
+  kit.sheet(name,m,part,part[Math.floor(part.length/2)][1],join?woodlandTrackTint:null,true);
  }
 }
 function streamBed(){
@@ -370,7 +398,7 @@ export function buildWood(resources){
  for(const t of grove(a,b)){
    solids.push({name:"Longwood bole",treeLabel:["Oak","Beech","Birch","Chestnut","Alder","Willow","Hazel","Apple tree"][t.species],size:t.h,tree:true,p:V(-t.u,ground(t.u,t.z)+2,t.z),h:V(t.rad,3,t.rad)});
  }
- for(const [i,route] of ways.entries())path(route.filter(([x])=>x>=180),i===0?1.64:i<8?.92:.53,i>10?leaf:mud,"Track");
+ for(const [i,route] of ways.entries())path(i<2?route:route.filter(([x])=>x>=180),i===0?1.64:i<8?.92:.53,i>10?leaf:mud,"Track",i<2);
  streamBed();
  houses.forEach((_,i)=>cottage(i));
  sanctuary();detail();

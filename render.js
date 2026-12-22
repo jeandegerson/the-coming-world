@@ -49,6 +49,24 @@ export function Surface(label, color, pattern) {
                 : 5,
   };
 }
+// The low-frequency earth/leaf grain lives in alpha. Equalise its opposite
+// edges once, before uploading the atlas; repeated UVs then have no visible
+// straight join. Leave the masonry and wood channels exactly as painted.
+export function seamlessGroundGrain(pixels,size=256,band=28){
+  const alpha=new Uint8Array(size*size);
+  for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
+  const fade=d=>.5*(1-smooth(Math.min(1,d/band)));
+  const horizontal=new Uint8Array(alpha.length);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=y*size+x,d=Math.min(x,size-1-x),w=fade(d);
+    horizontal[i]=Math.round(alpha[i]*(1-w)+alpha[y*size+size-1-x]*w);
+  }
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=y*size+x,d=Math.min(y,size-1-y),w=fade(d);
+    pixels[4*i+3]=Math.round(horizontal[i]*(1-w)+horizontal[(size-1-y)*size+x]*w);
+  }
+  return pixels;
+}
 function textures(scene) {
   // packed monochrome grain fields, sampled by surface class
   let pixels = new Uint8Array(256 * 256 * 4);
@@ -82,6 +100,7 @@ function textures(scene) {
         4 * (x + y * 256),
       );
     }
+  seamlessGroundGrain(pixels);
   let tex = B.RawTexture.CreateRGBATexture(
     pixels,
     256,
@@ -526,14 +545,15 @@ export function bake(tile=false) {
       Vec.FromArrayToRef(data.positions, i, v);
       v.multiplyInPlace(s).rotateByQuaternionToRef(q, v);
       g.positions.push(v.x + p.x, v.y + p.y, v.z + p.z);
+      const color=o.paint?o.paint(v.x+p.x,v.y+p.y,v.z+p.z,m.color):m.color;
       if(candidate){low.minimizeInPlace(v);high.maximizeInPlace(v);}
 
       Vec.FromArrayToRef(data.normals, i, v);
       v.rotateByQuaternionToRef(q, v);
       g.normals.push(v.x, v.y, v.z);
-      g.colors.push(...m.color, m.Glow || 0);
+      g.colors.push(...color, m.Glow || 0);
 
-      g.uvs2.push(m.WorldScale || 0, m.River ? -1 : m.layer);
+      g.uvs2.push((m.WorldScale || 0)*(o.terrainSurface?-1:1), m.River ? -1 : m.layer);
       g.uvs.push(
         data.uvs?.[(i / 3) * 2] || 0,
         data.uvs?.[(i / 3) * 2 + 1] || 0,
@@ -769,14 +789,21 @@ const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight,campB,campC,campD;uniform sampler2D grain;
 uniform sampler2D lightMap,westMap;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
+float vegetationTone(){
+ // Light grey scree and snow still use the continuous terrain projection,
+ // but not the green moss treatment used by grass and woodland soil.
+ return coords.z<0.&&coords.w>3.5&&coords.w<4.5
+   ?1.-smoothstep(.29,.49,min(tint.r,min(tint.g,tint.b))):1.;
+}
 vec3 sampleTint(vec2 uv){
  float l=coords.w;if(l<.5)return tint.rgb;
  vec4 t=texture2D(grain,uv)*1.635;
- return tint.rgb*(l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?t.w:mix(1.,t.w,.48));}
+ return tint.rgb*(l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?mix(mix(1.,t.w,.48),t.w,vegetationTone()):mix(1.,t.w,.48));}
 void main(){
- vec3 normal=normalize(N),axis=abs(normal);float scale=coords.z,glow=max(0.,tint.a);
- vec2 uv=scale>0.?(axis.y>max(axis.x,axis.z)?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
+ vec3 normal=normalize(N),axis=abs(normal);float scale=abs(coords.z),glow=max(0.,tint.a);
+ vec2 uv=scale>0.?((coords.z<0. || axis.y>max(axis.x,axis.z))?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
  vec3 color=vec3(0.);
+float vegetation=vegetationTone();
 if(coords.w>=0.)color=sampleTint(uv);
 if(scale>0. && coords.w>=0.) {
 vec2 plane = P.xz + P.y * vec2(.3,.73);
@@ -796,11 +823,11 @@ vec2 plane = P.xz + P.y * vec2(.3,.73);
                 if (scale < .2)
                 {
                     float moss = smoothstep(.265,.415,value);
-                    color *= mix(vec3(1.29,1.08,.96), vec3(.82,1.,.76),moss);
+                    color *= mix(vec3(1.),mix(vec3(1.29,1.08,.96),vec3(.82,1.,.76),moss),vegetation);
                 }
             }
 // World-space grain stays the same size on a blade and a mature tree.
-if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
+if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5 && vegetation>.001)){
  vec2 leafPlane=P.xz+P.y*vec2(.61,.87);
  float clump=texture2D(grain,leafPlane*.29).a;
  vec2 crossPlane=P.zy+P.x*vec2(-.43,.82);
@@ -810,8 +837,9 @@ if(coords.w>5.5 || (coords.w>3.5 && coords.w<4.5)){
   float sun=smoothstep(.36,.8,clump*.4+tuft*.25+leaves*.35);
   color=tint.rgb*mix(vec3(.51,.64,.65),vec3(1.49,1.35,1.08),sun)*(.56+.46*tuft+.31*leaves);
  }else{
-  color=mix(color,tint.rgb*vec3(.83,.91,.72),.34);
-  color*=mix(vec3(.76,.87,.71),vec3(1.18,1.12,.91),smoothstep(.29,.89,tuft));
+  vec3 leafy=mix(color,tint.rgb*vec3(.83,.91,.72),.34);
+  leafy*=mix(vec3(.76,.87,.71),vec3(1.18,1.12,.91),smoothstep(.29,.89,tuft));
+  color=mix(color,leafy,vegetation);
  }
 }
 vec3 p=P;

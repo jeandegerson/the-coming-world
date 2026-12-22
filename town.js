@@ -1,3 +1,4 @@
+import {terrainTint} from "./landscape.js";
 import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground} from "./woodmap.js";
@@ -218,7 +219,7 @@ export function town() {
     terrain, door, fireplace,
   });
 
-  buildWood({stone,paving,plaster,timber,roof,iron,amber,grain,sage,spruce,linen,leather,madder,RegisterSeat,sheet,door,fireplace,logFire,Taper});
+  buildWood({stone,paving,plaster,timber,roof,iron,amber,grain,sage,spruce,linen,leather,madder,RegisterSeat,sheet,terrain,earth,door,fireplace,logFire,Taper});
   buildMarches({sheet,terrain,earth,timber,stone,iron,amber,RegisterSeat,grain,linen,madder,plaster,paving,leather,door,fireplace,Taper,SaleObject,bells});
   commons({timber,stone,linen,iron,madder,sage,grain,leather,spruce,paving,roof,earth,sheet,terrain,RegisterSeat,RiverCenter,riverWidth,waterLevel});
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
@@ -2878,7 +2879,8 @@ export function canExplore(p) {
   );
 }
 // Local origins let Babylon cull river and hillside sections independently.
-function sheet(name, m, rows, origin) {
+function sheet(name, m, rows, origin, paint=null, terrainSurface=false, normalAt=null) {
+  if(name==="Valley"&&rows.some(row=>row.length!==rows[0].length))throw new Error("Valley cross-section topology mismatch");
   const points = [],
     indices = [];
   for (const row of rows) {
@@ -2892,7 +2894,23 @@ function sheet(name, m, rows, origin) {
   const mesh = custom(name, points, indices, m);
   mesh.position = origin;
   mesh.landscape = true;
+  mesh.paint=paint;
+  mesh.terrainSurface=terrainSurface;
+  // East-going and west-going ribbons have opposite winding. They are
+  // still top surfaces; orient the light consistently on both halves.
+  if(terrainSurface)for(let i=0;i<mesh.data.normals.length;i+=3){
+    if(mesh.data.normals[i+1]<0)for(let j=0;j<3;j++)mesh.data.normals[i+j]*=-1;
+  }
+  // Match normals at shared borders without recomputing meshes during play.
+  if(normalAt)for(let i=0;i<points.length;i++){
+    const v=points[i].add(origin),n=normalAt(v.x,v.y,v.z);
+    if(n){mesh.data.normals[i*3]=n.x;mesh.data.normals[i*3+1]=n.y;mesh.data.normals[i*3+2]=n.z;}
+  }
   return mesh;
+}
+export function groundNormal(height,x,z){
+ const d=2;
+ return V(height(x-d,z)-height(x+d,z),2*d,height(x,z-d)-height(x,z+d)).normalize();
 }
 function Valley() {
   const water = Surface("River", [44, 77, 83], -1),
@@ -2931,23 +2949,26 @@ function Valley() {
         ...(start>=224&&start<1056
           ? Array.from({length:33},(_,i)=>foot+(64-foot)*i/32)
           : [foot, shoulder, Math.max(50, shoulder + 1), 64]).map((a) =>
-          V(a, terrain(a, z) - (a===64&&z>=224&&z<=1056?.077:.08), z),
+          V(a, terrain(a, z) - .08, z),
         ),
       ];
       for (let side of [-1, 1]) {
         const cut=side>0 && start>=224 && start<1056;
-        const expanded=z>=-224 && z<=304;
-        if(expanded && !cut){
-          if(side<0)for(let col=-80;col>=-180;col-=4)row.unshift(V(col,terrain(col,z)-.08,z));
-          else row.push(V(177,y-.08,z));
+        const expanded=start>=-224 && start<304;
+        if(expanded && side<0)for(let col=-80;col>=-180;col-=4)row.unshift(V(col,terrain(col,z)-.08,z));
+        const spread=smoothStep((z+320)/96)*(1-smoothStep((z-304)/96));
+        const eastEdge=Math.max(85,x+45)+(184-Math.max(85,x+45))*spread;
+        const edge=side<0?(expanded?-184:Math.min(-79,x-45)):eastEdge;
+        if(side>0&&!cut){
+          const shoulder=64+(edge-64)*.92;
+          row.push(V(shoulder,terrain(shoulder,z)-.08,z));
         }
-        const edge = expanded?side*184:side < 0 ? Math.min(-79, x - 45) : Math.max(85, x + 45);
         const hills = [0, 1, 2, 3].map((i) =>
           V(
             edge + side * i * 20,
             terrain(edge,z) -
               0.08 +
-              (i === 0 || (side>0 && (z===224 || z===1056)) ? 0 : i * (5 + noise(z * 0.027, i + side * 5) * 15)),
+              (i===0?0:i*(5+noise(z*.027,i+side*5)*15)*(side>0?smoothStep(Math.min(Math.abs(z-224),Math.abs(z-1056))/84):1)),
             z,
           ),
         );
@@ -2968,7 +2989,12 @@ function Valley() {
       if (z <= 1600)
         surface.push([V(x - w, waterLevel(z), z), V(x + w, waterLevel(z), z)]);
     }
-    sheet("Valley", earth, beds, origin);
+    sheet("Valley",earth,beds,origin,terrainTint,true,(x,y,z)=>{
+      if(z!==start&&z!==start+64&&x!==-180&&x!==64)return null;
+      if(Math.abs(x-RiverCenter(z))<riverWidth(z)+1.2||!(-180<=x&&x<=177))return null;
+      if(Math.abs(y-(terrain(x,z)-.08))>.025)return null;
+      return groundNormal(terrain,x,z);
+    });
     if (surface.length > 1) {
       const stream = sheet("Flowing reach", water, surface, origin);
       stream.data.uvs = surface.flatMap(() => [0, 0, 1, 0]);

@@ -279,7 +279,7 @@ export function buildCountry({
         );
       }
     }
-    sheet(name, m, rows, rows[Math.floor(rows.length / 2)][1]);
+    sheet(name, m, rows, rows[Math.floor(rows.length / 2)][1],null,true);
   }
   Object.entries(walks).forEach(([name, p], i) =>
     ribbon(
@@ -1050,7 +1050,8 @@ export function buildCountry({
   for(const [i,x,z] of [[15,-14,-4.15],[16,-32,109],[17,58,15.4],[18,56,73.75]])door(null,x,H(x,z),z,0,i);
   // The outer lanes begin at existing paths. Keep the old random stream intact.
   const clay=Surface("Fired clay",[157,77,47],2),chalk=Surface("Limestone",[157,151,130],2);
-  for(const [name,path] of Object.entries(outerPaths)) ribbon(name,path,name==="ridge"?1.65:2.32,loam,.016);
+  // The two forest entries are drawn as continuous routes by Longwood.
+  for(const [name,path] of Object.entries(outerPaths)) if(name!=="wood"&&name!=="highwood")ribbon(name,path,name==="ridge"?1.65:2.32,loam,.016);
   const cottage=(id,x,z,w=5,d=6,cover=slate)=>{
     hut(x,z,w,d,false,cover);
     door(id,x,H(x,z),z-d/2,0);
