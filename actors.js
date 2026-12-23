@@ -247,6 +247,7 @@ export function actors(dt, now,viewer) {
     const bed=p.sleeping && homes.find(h=>h.id===p.sleeping);
     if(bed) lieDown(f,bed,t);
     f.casting = !!p.cast;
+    f.fishBite=p.fishBite;f.fishResult=p.fishResult;
     f.fishHeading=p.item?.sku==="rod"?(p.aboard&&Number.isFinite(p.fishYaw)?p.fishYaw:p.yaw):null;
     f.afloat=!!p.aboard;
     if(p.master){
@@ -366,18 +367,33 @@ export function prop(item, parent, p, fraction) {
     if(!parent && !item.wild && ["branch","feather","chamomile","flower"].includes(sku))root.rotation.x=Math.PI/2;
     root.scaling.x*=.22+.78*fraction;
   } else if (sku === "rod") {
-    Form(root,"Hazel",T.grain,[-.23,.018,.018],[.28,.016,.016],[2.45,.006,.006]);
-    Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
-    for (const y of [.18,1.15,2.39])
-      Form(root,"Binding",T.iron,[y,.018,.018],[y+.034,.018,.018]);
-    if (!parent) root.rotation.x=Math.PI/2;
-    else {
+    if(!parent){
+      Form(root,"Hazel",T.grain,[-.23,.018,.018],[.28,.016,.016],[2.45,.006,.006]);
+      Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
+      for(const y of [.18,1.15,2.39])Form(root,"Binding",T.iron,[y,.018,.018],[y+.034,.018,.018]);
+      root.rotation.x=Math.PI/2;
+    }else{
+      // Articulated taper: contiguous short sections bend progressively
+      // toward the tip; the line stays attached to its real moving endpoint.
+      Form(root,"Grip",T.leather,[-.23,.023,.023],[.15,.023,.023]);
+      Form(root,"Hazel base",T.grain,[-.23,.018,.018],[.28,.016,.016]);
+      root.rodJoints=[];
+      const count=8,len=(2.45-.28)/count;
+      let previous=root;
+      for(let j=0;j<count;j++){
+        const section=Joint(previous,"Flexible hazel",V(0,j?len:.28,0));
+        const radius=.016-.010*j/count,next=.016-.010*(j+1)/count;
+        Form(section,"Hazel section",T.grain,[-.003,radius,radius],[len+.003,next,next]);
+        if(j===3||j===7)Form(section,"Binding",T.iron,[len-.04,next+.003,next+.003],[len-.009,next+.003,next+.003]);
+        root.rodJoints.push(section);previous=section;
+      }
+      root.rodTip=Joint(previous,"Rod tip",V(0,len,0));
       root.line=Joint(root,"Fishing line",V(0,2.45,0));
       Block("Thread",V(0,.5,0),V(.007,1,.007),T.linen,false,root.line);
       root.float=Joint(root,"Float",V());
       Oval("Cork",root.float,V(),V(.084,.13,.084),T.madder);
-      root.line.setEnabled(false);
-      root.float.setEnabled(false);
+      root.landed=prop({sku:"fish",id:"hooked-trout"},root,V(),1);
+      root.line.setEnabled(false);root.float.setEnabled(false);root.landed.setEnabled(false);
     }
   } else if (sku === "fish" || sku==="cookedFish") {
     const roasted=sku==="cookedFish";
@@ -742,23 +758,60 @@ function animateItem(f, item, start, now, local) {
   }
   if (item.sku==="flint" || item.sku==="egg" || item.sku==="mint" || item.sku==="sage" || item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {
     const rod=item.sku==="rod", cast=rod && f.casting;
-    f.castWeight = Math.min(1,cast ? (f.castWeight||0)+dt*1.7 : 0);
-    const k=smooth(f.castWeight), angle=rod ? .33+.9*k+.025*Math.sin(now*.003) : 0;
-    const palm=f.inSaddle?V(.39,.21,.22):V(.28,.16+.12*k,.27+.11*k);
-    const inverse=Q.Inverse(reachPalm(f,palm));
     const prop=f.prop;
+    const age=rod&&f.fishResult?(now-f.fishResult.at)/1000:-1;
+    const result=age>=0&&age<2.1?f.fishResult:null;
+    const bite=!!(cast&&f.fishBite&&now>=f.fishBite&&now-f.fishBite<=10000);
+    const fight=bite?smooth((now-f.fishBite)/230)*(.80+.16*Math.sin(now*.011)+.08*Math.sin(now*.023)):0;
+    const pull=result?smooth(age/.32)*(1-smooth((age-1.24)/.86)):0;
+    const snap=result&&!result.caught?.30*Math.sin(age*17)*Math.exp(-age*3.5):0;
+    f.castWeight=clamp((f.castWeight||0)+dt*(cast||result&&age<1.25?1.7:-2.4));
+    const k=smooth(f.castWeight);
+    const tension=Math.max(0,fight*(1-pull)+pull*(result?.caught?.68:.35)+snap);
+    const stress=Math.min(1,Math.max(fight,pull));
+    const angle=rod?.33+.9*k+.025*Math.sin(now*.003)-.54*stress+.12*snap:0;
+    const palm=f.inSaddle?V(.39,.21,.22):V(.28-.07*stress,.16+.12*k+.23*pull,.27+.11*k-.13*stress);
+    if(rod&&stress>.002){
+      // Hips and knees brace against the tug. Boat anglers keep their
+      // deck/seated contact rather than assuming a standing land pose.
+      if(!f.afloat)T.bend(f,-.13*stress,.46*stress);
+      else f.body.rotation.x-=.13*stress;
+      f.head.rotation.x=.13*stress-.15*pull;
+      f.stroking=true;
+      reachPalm(f,V(palm.x-.10,palm.y+.16,palm.z+.12),true,stress);
+    }
+    const inverse=Q.Inverse(reachPalm(f,palm));
     prop.position=V(0,-.308,0);
     prop.rotationQuaternion=inverse.multiply(Q.FromEulerVector(V(angle,0,0)));
-    if (rod) {
-      const target=k>.98 && T.cachedCastTarget(f,f.root.position,f.fishHeading??f.root.rotation.y,!!f.afloat)?.clone();
+    if(rod){
+      for(let j=0;j<prop.rodJoints.length;j++)
+        prop.rodJoints[j].rotation.x=tension*(.035+.019*j);
+      const target=(cast&&k>.86||result&&age<1.75)&&T.cachedCastTarget(f,f.root.position,f.fishHeading??f.root.rotation.y,!!f.afloat)?.clone();
       prop.line.setEnabled(!!target);
-      prop.float.setEnabled(!!target);
+      prop.float.setEnabled(!!target&&!(result?.caught&&age>.22));
+      prop.landed.setEnabled(!!target&&!!result?.caught&&age>.22);
       if(target){
-        target.y+=.018+.019*Math.sin(now*.004);
-        const cork=Vec.TransformCoordinates(target,BABYLON.Matrix.Invert(prop.computeWorldMatrix(true)));
+        target.y+=.018+.019*Math.sin(now*.004)-fight*(.08+.08*Math.sin(now*.017));
+        if(result){
+          const lift=smooth(age/(result.caught?1.15:.58));
+          const origin=f.root.position,heading=f.root.rotation.y;
+          const side=result.caught?.54:.18;
+          const close=V(origin.x+Math.sin(heading)*.70+Math.cos(heading)*side,
+            origin.y+1.12,origin.z+Math.cos(heading)*.70-Math.sin(heading)*side);
+          target.copyFrom(Vec.Lerp(target,close,lift));
+          target.y+=.37*Math.sin(lift*Math.PI)+(result.caught?.07*Math.sin(age*29):0);
+        }
+        const matrix=BABYLON.Matrix.Invert(prop.computeWorldMatrix(true));
+        const cork=Vec.TransformCoordinates(target,matrix);
+        prop.rodTip.computeWorldMatrix(true);
+        prop.line.position=Vec.TransformCoordinates(prop.rodTip.getAbsolutePosition(),matrix);
         prop.float.position=cork;
+        if(result?.caught){
+          prop.landed.position=cork.add(V(0,-.12,0));
+          prop.landed.rotation.set(.68*Math.sin(age*27),age*8,.85*Math.sin(age*25));
+        }
         const line=cork.subtract(prop.line.position);
-        prop.line.scaling.y=line.length();
+        prop.line.scaling.y=Math.max(.001,line.length());
         prop.line.rotationQuaternion=Q.FromUnitVectorsToRef(Vec.Up(),line.normalize(),new Q());
       }
     }

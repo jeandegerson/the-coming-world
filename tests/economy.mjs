@@ -667,5 +667,47 @@ const frozen=(await play(0,"save","",25,55.6778)).boat;assert.equal(frozen.x,bef
 await play(0,"stow",rodA,24,55.6778);await play(1,"stow",rodB,24,55.6778);
 const sailed=(await play(0,"save","",24.1,55.7)).boat;assert(Math.abs(sailed.x-24.1)<.001);
 console.log("Authoritative wading and bridge fishing, passengers, bite timers, stopped pilot and resumed steering passed");
+// New manual flow: seconds of waiting, a limited bite window, one
+// server-owned roll and no automatic re-cast on either land or aboard.
+await db.exec(readFileSync(new URL("../db/manual-fishing.sql",import.meta.url),"utf8"));
+const fishCount=s=>s.bag.filter(i=>i.sku==="fish").length;
+const setBite=async(id,delta)=>db.query("update tcw.players set bite=(extract(epoch from clock_timestamp())*1000)::bigint+$2 where id=$1",[id,delta]);
+const checkManual=async(n,id,rod,x,z)=>{
+  await play(n,"hold",rod,x,z);
+  const first=await play(n,"cast","",x,z),before=fishCount(first);
+  assert(first.bite>=first.now+45000&&first.bite<first.now+105000);
+  await assert.rejects(play(n,"fish","pull",x,z),/Wait for a bite/);
+  await assert.rejects(play(n,"cast","",x,z),/Already fishing/);
+  await setBite(id,-2000);
+  const waiting=await play(n);
+  assert.equal(fishCount(waiting),before,"read must never auto-catch");
+  await assert.rejects(play(n,"fish","",x,z),/Reload to use manual fishing/);
+  const initial=new Set();
+  for(let i=0;i<12;i++){
+    if(i){await play(n,"cast","",x,z);await setBite(id,-1500);}
+    const old=await play(n);
+    // Seed both outcomes independently; no change to application RNG.
+    await db.query("select setseed($1)",[-.92+i*.16]);
+    const pulled=await play(n,"fish","pull",x,z);
+    assert.equal(pulled.bite,null,"must manually cast after each attempt");
+    const nCaught=fishCount(pulled)-fishCount(old);
+    assert([0,1].includes(nCaught));initial.add(nCaught);
+    await assert.rejects(play(n,"fish","pull",x,z),/Wait for a bite/);
+  }
+  assert.deepEqual([...initial].sort(),[0,1],"both catch and escape must occur");
+  const expired=await play(n,"cast","",x,z);
+  await setBite(id,-12000);
+  const lost=await play(n,"fish","pull",x,z);
+  assert.equal(lost.bite,null);assert.equal(fishCount(lost),fishCount(expired));
+  await play(n,"cast","",x,z);
+  assert.equal((await play(n,"uncast","expired",x,z)).bite,null);
+  await play(n,"stow",rod,x,z);
+};
+// Still aboard after previous access test.
+await checkManual(1,playerB.id,rodB,24.1,55.7);
+await checkManual(0,playerA.id,rodA,24.1,55.7);
+await db.exec("delete from tcw.places;update tcw.players set stamp=0,bite=null");
+await checkManual(0,playerA.id,rodA,31.2,55.6778);
+console.log("Manual bite timing, early/legacy/duplicate rejection, catch and escape, expiry, cancellation for shore, passenger and captain passed");
 await db.close();
 }

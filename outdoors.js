@@ -2,6 +2,11 @@ import { V, rot, Surface, Block, Joint, Oval, Form, bake } from "./render.js";
 import * as T from "./town.js";
 
 export const horses = [], activity = { near: false };
+export const biteWindow=10000, fishResultDuration=2100;
+export function fishingPhase(bite,now){
+  return !bite?"idle":now<bite?"waiting":now<=bite+biteWindow?"bite":"expired";
+}
+
 let fisherman;
 function selectable(root, action) {
   root.action = action;

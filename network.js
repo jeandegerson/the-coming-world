@@ -117,6 +117,9 @@ export async function connect(current, callbacks) {
       if (!Object.hasOwn(finds,p.item?.sku) && !["flint","cookedMeat","cookedFish","egg","mint","sage","stew","liqueur","pie","meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       p.fishYaw=p.item?.sku==="rod"&&p.aboard&&Number.isFinite(p.fishYaw)?Math.atan2(Math.sin(p.fishYaw),Math.cos(p.fishYaw)):null;
+      p.fishBite=p.cast&&p.item?.sku==="rod"&&Number.isFinite(p.fishBite)&&p.fishBite<=p.t+500&&p.fishBite>=p.t-11000?p.fishBite:null;
+      const fr=p.fishResult;
+      p.fishResult=p.item?.sku==="rod"&&Number.isFinite(fr?.at)&&fr.at<=p.t+500&&fr.at>=p.t-3000?{at:fr.at,caught:fr.caught===true}:null;
       p.water=p.water===true&&!p.mount&&!p.aboard&&!p.sleeping&&!p.seat;
       p.downAt=Number.isFinite(p.downAt)&&p.downAt<=p.t+100&&p.downAt>p.t-5400?p.downAt:0;
       p.engaged=p.engaged===true&&p.item?.sku==="sword";
@@ -334,7 +337,7 @@ export function publish(t) {
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
       !!p.master || !!lastPose.master || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
-      p.fishYaw!==lastPose.fishYaw || p.water!==lastPose.water || p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
+      p.fishYaw!==lastPose.fishYaw || p.fishBite!==lastPose.fishBite || p.fishResult!==lastPose.fishResult || p.water!==lastPose.water || p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >
     (moving ? 82 : atRest && t - atRest < -1050 ? 100 : 1500)

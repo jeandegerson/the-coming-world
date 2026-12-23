@@ -5,7 +5,8 @@ const el=(tag="div")=>({tag,children:[],hidden:true,style:{},dataset:{},append(c
 const elements={actions:el(),items:el(),bag:el(),message:el(),timer:el()};
 const world={state:{bag:[],floor:[],stock:[]},now:()=>1000};
 let looked=0,chopped=null;
-const ctx={world,activity:{look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{},portion:()=>1,
+let now=1000;world.now=()=>now;
+const ctx={world,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{},portion:()=>1,
  document:{getElementById:k=>elements[k],createElement:el}};
 const source=readFileSync("ui.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 runInNewContext(source+"\ncurrentSeat=()=>null; stand=()=>{};",ctx);
@@ -34,3 +35,12 @@ select({animal:4,kind:"cat"});
 assert.deepEqual(rows(),[["Cat:","Pet"]]);
 select(null);assert.deepEqual(rows(),[]);
 console.log("Context labels, distinct held/mounted/target groups, button identity, and no empty labels passed");
+
+hand("rod");ctx.activity.near=true;now=1000;world.state.bite=2000;select(null);
+assert.equal(buttons().some(b=>b.textContent==="Pull line"),false);
+now=2300;ctx.draw();assert.equal(buttons().some(b=>b.textContent==="Pull line"),true);
+const pull=buttons().find(b=>b.textContent==="Pull line");ctx.draw();assert.equal(buttons().find(b=>b.textContent==="Pull line"),pull);
+world.state.bite=null;ctx.activity.fishResult={at:now,caught:true};ctx.draw();
+assert.equal(buttons().length,0,"wait for result animation");
+now+=2200;ctx.draw();assert.equal(buttons()[0].textContent,"Fish");
+console.log("Fishing action appears only at bite and returns to manual cast after result");

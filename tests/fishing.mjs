@@ -41,3 +41,28 @@ assert(f.prop.float.isEnabled()&&diff(f.root.rotation.y,Math.PI/2)<.001);
 const cork=f.prop.float.getAbsolutePosition();assert(T.InRiver(cork)&&Math.abs(cork.y-T.waterLevel(cork.z))<.05);
 assert.equal(pilot.root.rotation.y,boat.yaw);
 console.log("Oblique casts, wading, both bridges, float angle, and seated boat angler passed");
+
+// A bite must flex the pole and brace the player; both reel outcomes
+// smoothly finish the cast, with a trout visible only for success.
+const angler=traveler("test-struggle");angler.root.position=shallow;angler.root.rotation.y=-Math.PI/4;angler.fishHeading=-Math.PI/4;angler.casting=true;
+function frame(t){T.Animate(angler,0);hold(angler,rod,null,t,false);}
+for(let t=0;t<2400;t+=40)frame(t);
+const straightTip=angler.prop.rodTip.getAbsolutePosition().clone();
+assert(angler.prop.rodJoints.every(j=>Math.abs(j.rotation.x)<.001));
+angler.fishBite=2400;
+for(let t=2400;t<3200;t+=40)frame(t);
+assert(angler.prop.rodJoints.at(-1).rotation.x>.06);
+assert(angler.rightKnee.rotation.x>.2,"brace knees during bite");
+assert(R.V(0,0,0).constructor.Distance(straightTip,angler.prop.rodTip.getAbsolutePosition())>.15);
+const tip=angler.prop.rodTip.getAbsolutePosition();
+assert(R.V(0,0,0).constructor.Distance(tip,angler.prop.line.getAbsolutePosition())<.005,"line follows bent tip");
+for(const caught of [true,false]){
+ angler.fishResult={at:4000,caught};angler.casting=false;angler.fishBite=null;
+ for(let t=4000;t<4900;t+=40)frame(t);
+ assert.equal(angler.prop.landed.isEnabled(),caught);
+ assert(angler.prop.line.isEnabled());
+ for(let t=4900;t<7200;t+=40)frame(t);
+ assert(!angler.prop.landed.isEnabled()&&!angler.prop.line.isEnabled());
+ assert(angler.prop.rodJoints.every(j=>Math.abs(j.rotation.x)<.001));
+}
+console.log("Flexible rod, attached line, braced stance, successful trout lift and empty recoil passed");

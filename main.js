@@ -11,7 +11,7 @@ import {household,folk,homes,populate,lieDown} from "./life.js";
 import {trips} from "./routes.js";
 import * as Camp from "./camp.js";
 import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
-import { stable, horses, ride, nearby, activity } from "./outdoors.js";
+import { stable, horses, ride, nearby, activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import * as T from "./town.js";
 import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
 import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
@@ -196,7 +196,7 @@ const pose = () => ({
   mount: world.state?.mount,
   loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
   leading:world.state?.leading,leadPos:activity.leadPos?.(),
-  cast: !!f?.casting, fishYaw:boat.mine&&held()?.sku==="rod"?f?.fishHeading:null,
+  cast: !!f?.casting, fishBite:f?.fishBite||null, fishResult:f?.fishResult||null, fishYaw:boat.mine&&held()?.sku==="rod"?f?.fishHeading:null,
   started: activity.swimming?null:world.state?.started,
   seat: seat?.height || 0,
 });
@@ -1389,7 +1389,8 @@ activity.beginCast=()=>{
 function updateFishing(len,dt){
   const state=world.state,rod=held()?.sku==="rod";
   const ready=rod&&!activity.swimming&&!mounted&&!sleeping&&!seat&&!passage&&!activity.down;
-  const aim=state.bite&&Number.isFinite(activity.castHeading)?activity.castHeading:yaw;
+  const result=rod&&activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration&&len<=.09?activity.fishResult:null;
+  const aim=(state.bite||result)&&Number.isFinite(activity.castHeading)?activity.castHeading:yaw;
   const target=ready&&T.cachedCastTarget(f,pos,aim,!!boat.mine);
   const near=!!target;
   if(activity.near!==near){activity.near=near;draw()}
@@ -1397,8 +1398,10 @@ function updateFishing(len,dt){
   if(state.bite&&!f.casting&&!reeling&&world.online){
     reeling=true;request("uncast").finally(()=>setTimeout(()=>reeling=false,800));
   }
+  f.fishBite=f.casting&&fishingPhase(state.bite,world.now())==="bite"?state.bite:null;
+  f.fishResult=result;
   f.fishHeading=rod?aim:null;
-  if(f.casting&&!boat.mine)facing=turn(facing,aim,dt*12);
+  if((f.casting||result)&&!boat.mine)facing=turn(facing,aim,dt*12);
 }
 function walk(dt) {
   let x =

@@ -3,7 +3,7 @@ import {finds} from "./gather.js";
 import {audio} from "./audio.js";
 import {homes} from "./life.js";
 import {boat} from "./skiff.js";
-import { activity } from "./outdoors.js";
+import { activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import { world, request, say } from "./network.js";
 import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
@@ -99,6 +99,21 @@ function targetSubject(a) {
   if(a.sku)return itemSubject(a);
   return "Seat";
 }
+function fishingActions(row,s,i){
+  const phase=fishingPhase(s.bite,world.now());
+  if(activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration){
+    part(row,"small","",activity.fishResult.caught?"Landed trout…":"Fish escaped…");
+    return;
+  }
+  if(phase==="bite"){
+    const b=button(row,"Pull line",()=>act("fish","pull"));
+    b.style.borderColor="#e6bb74";b.style.color="#ffe2a3";
+  }else if(phase==="waiting")part(row,"small","","Waiting for a bite…");
+  if(s.bite)button(row,"Stop fishing",()=>act("uncast"));
+  else if(!s.mount&&activity.near&&!currentSeat())button(row,"Fish",()=>act("cast"));
+  button(row,"Stow",()=>act("stow",i.id));
+  if(!boat.mine&&!s.bite)button(row,"Drop",()=>transfer("drop",i));
+}
 function button(parent, text, click) {
   let b = document.createElement("button");
   b.textContent = text;
@@ -110,6 +125,7 @@ async function act(op, id) {
   if (busy) return;
   if(activity.swimming&&!(op==="pickup"&&choice?.waterDrop&&choice.id===String(id).split("|").at(-1))&&!["stow","stop","read"].includes(op))return note("Swim to shore first");
 
+  if(op==="fish"&&fishingPhase(world.state.bite,world.now())!=="bite")return;
   if(op==="cast"&&!activity.beginCast?.())return note("Aim toward reachable water");
   trading=null;
   busy = true;
@@ -125,7 +141,7 @@ async function act(op, id) {
     const s=world.state;
     if(ok && (op==="read" ? !!s.chest :
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
-      op==="fish" ? s.bag.length>old.bag.length :
+      op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(ok&&op==="cook")note("Cooking · 10 seconds");
     if(ok&&op==="store")note("Log stored in chest");
@@ -139,8 +155,16 @@ async function act(op, id) {
     }
     if(op==="map" && s.bag.length>old.bag.length) note("World map added to your bag");
     if(op==="rod" && s.bag.length>old.bag.length) note("Fishing rod added to your bag");
-    if(op==="fish" && s.bag.length>old.bag.length) note("River trout caught and stored");
-    if(op==="fish" && s.bite===old.bite) await request("uncast");
+    if(ok&&op==="fish"&&!s.bite){
+      const caught=s.bag.filter(i=>i.sku==="fish").length>old.bag.filter(i=>i.sku==="fish").length;
+      activity.fishResult={at:world.now(),caught};
+      audio.cue("splash",caught?.8:.5);
+      note(caught?"River trout caught and stored":"The fish got away");
+    }
+    if(ok&&op==="uncast"&&id==="expired"&&old.bite&&!s.bite){
+      activity.fishResult={at:world.now(),caught:false};
+      note("The fish got away");
+    }
     if(op==="dismount") activity.stepDown(!s.mount);
   } finally {
     busy = false;
@@ -189,7 +213,8 @@ export function draw() {
     if(a?.waterDrop)actionRow(bar,itemSubject(a),row=>button(row,"Pick up "+label(a),()=>transfer("pickup",a)));
     return;
   }
-  const key = JSON.stringify([activity.campTask,a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, !!s.bite, activity.near, !!currentSeat()]);
+  if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
+  const key = JSON.stringify([activity.campTask,a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -222,9 +247,7 @@ export function draw() {
     });
     });
     if(i?.sku==="rod")actionRow(panel,itemSubject(i),row=>{
-      if(s.bite)button(row,"Stop fishing",()=>act("uncast"));
-      else if(activity.near)button(row,"Fish",()=>act("cast"));
-      button(row,"Stow",()=>act("stow",i.id));
+      fishingActions(row,s,i);
     });
     return;
   }
@@ -239,6 +262,10 @@ export function draw() {
     }));
     if(!i)return;
     a=choice=null;
+  }
+  if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration)){
+    actionRow(panel,itemSubject(i),row=>fishingActions(row,s,i));
+    return;
   }
   actionRow(panel,targetSubject(a),bar=>{
   const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
@@ -670,8 +697,16 @@ export function ui(opts) {
   };
   setInterval(() => {
     counter();
-    if (world.state?.bite && !busy && !document.hidden && world.now()>world.state.bite+250)
-      act(world.now()>world.state.bite+60000 ? "uncast":"fish");
+    if(!document.hidden&&!busy&&world.state){
+      const bite=world.state.bite, phase=fishingPhase(bite,world.now());
+      if(phase==="bite"&&activity.lastBite!==bite){
+        activity.lastBite=bite;
+        audio.cue("splash",.65);
+        note("A bite! Pull the line.",3400);
+      }
+      if(phase==="expired")act("uncast","expired");
+      if(bite||activity.fishResult){draw();if(activity.fishResult&&world.now()-activity.fishResult.at>=fishResultDuration)activity.fishResult=null;}
+    }
     if (
       world.state?.started &&
       !busy &&
