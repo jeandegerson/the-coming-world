@@ -67,7 +67,8 @@ function make({x,z}){
   const wood=part("Kindling",.065),heat=part("Coals",.065),rack=part("Gridiron",.33),flame=firelight(root,V(0,.13,0),1.08);
   rack.setEnabled(false);
   layFuel(wood,heat);
-  Oval("Ash",root,V(0,.017,0),V(1.05,.065,1.05),coal);
+  const ash=part("Ash bed",0);
+  Oval("Ash",ash,V(0,.017,0),V(1.05,.065,1.05),coal);
   // Exactly the five fieldstones consumed by the recipe, with realistic
   // gaps for air and irregular shapes. Coals are separate, not extra stones.
   const allStonePoints=[],stoneNodes=[];
@@ -97,7 +98,7 @@ function make({x,z}){
     return m;
   });
   bake();
-  return {root,wood,heat,rack,flame,motes,stoneNodes,allStonePoints,stonePoints:allStonePoints,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
+  return {root,wood,heat,rack,flame,ash,motes,stoneNodes,allStonePoints,stonePoints:allStonePoints,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
 }
 export function sync(rows){
   const ids=new Set(rows.map(c=>c.id));
@@ -125,6 +126,14 @@ export function tick(now,pos,strike){
     // Cold rings are scenery. Do not keep animating dormant fire, smoke
     // and coals just because the stones are still in the world.
     if(state==="cold"){
+      // Slowly thin the ash over the second elapsed day. Quantized hourly
+      // so a cold ring needs no continuous geometry processing.
+      const ashStage=Math.max(0,Math.min(24,Math.floor((now-c.fade-86400000)/3600000)));
+      if(c.ashStage!==ashStage){
+        c.ashStage=ashStage;
+        c.ash.scaling.set(.35+.65*(1-ashStage/24),1-ashStage/24,.35+.65*(1-ashStage/24));
+        c.ash.setEnabled(ashStage<24);
+      }
       if(c.visualState!=="cold"){
         c.root.scaling.y=1;
         c.wood.setEnabled(false);c.heat.setEnabled(false);c.flame.setEnabled(false);
@@ -134,6 +143,7 @@ export function tick(now,pos,strike){
       continue;
     }
     c.visualState=state;
+    if(c.ashStage!==0||!c.ash.isEnabled()){c.ashStage=0;c.ash.scaling.setAll(1);c.ash.setEnabled(true);}
     const t=now*.001+c.id,intensity=burn?Math.min(1,.15+(now-c.lit)/10000,.14+(c.fade-now)/120000):0;
     const pulse=Math.sin(t*5.7+.93*Math.sin(t*2.3));
     const flicker=.92+.115*pulse+.062*Math.sin(t*16.41)+.041*Math.sin(t*27.37);

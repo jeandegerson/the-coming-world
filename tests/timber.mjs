@@ -23,9 +23,17 @@ for(const sku of ["axe","log","axe","sword"]){
 for(let ms=0;ms<30000;ms+=40){workForge(npc,ms,R.V(12,0,42));assert(npc.hammer.computeWorldMatrix(true).asArray().every(Number.isFinite))}
 const b=R.solids.find(b=>b.tree&&b.name==="Ash trunk");
 const key=R.treeKey(b.p);
+const trees=BABYLON.EngineStore.LastCreatedScene.meshes.filter(m=>m.name==="Ash trunk");
+const treeVertices=trees.map(m=>Array.from(m.getVerticesData("position")));
 R.syncForest({[key]:[100,1]},T.floorHeight);
 for(let i=0;i<90;i++)R.fallTrees(100+i*20);
-console.log("Forge, axe swings, carrying and tree fall passed",key);
+assert(trees.some((m,i)=>Array.from(m.getVerticesData("position")).some((v,j)=>v!==treeVertices[i][j])),"tree visually fell");
+R.syncForest({},T.floorHeight);
+for(let i=0;i<trees.length;i++)assert(Array.from(trees[i].getVerticesData("position")).every((v,j)=>Math.abs(v-treeVertices[i][j])<.0001),"regrowth restores exact original artwork within GPU precision");
+R.syncForest({[key]:[2000,1]},T.floorHeight);R.fallTrees(4000);
+R.syncForest({},T.floorHeight);
+for(let i=0;i<trees.length;i++)assert(Array.from(trees[i].getVerticesData("position")).every((v,j)=>Math.abs(v-treeVertices[i][j])<.0001),"already-felled load can regrow");
+console.log("Forge, axe swings, carrying, tree fall and exact mesh regrowth passed",key);
 const {world}=await import("../network.js"),{activity}=await import("../outdoors.js"),{ui,choose,held}=await import("../ui.js");
 const elements={};
 function el(){return {hidden:true,dataset:{},style:{},children:[],addEventListener(){},setAttribute(){},querySelector:el,replaceChildren(){this.children=[]},append(c){this.children.push(c)},insertAdjacentHTML(){},set innerHTML(value){this.children=[];this.heading=value}}}

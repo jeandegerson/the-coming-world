@@ -758,5 +758,118 @@ assert(available>=3);
 const repaired=await play(0,"restorecamp",String(repair.id),-75,60);
 assert.equal(repaired.camps.find(i=>i.id===repair.id).stones,5);assert.equal(stoneN(repaired),available-3);
 console.log("Server piles merge nearby drops and conserve individual items; partial ring removal, cross-player counts, legacy recovery and repair passed");
+// Organic renewal: the migration changes no inventory or placed object.
+await db.exec("reset role");
+const snapshot=async()=> (await db.query("select id,sku,place,owner,x,z,remaining,loft,coffer,hearth_id,dropped_ms from tcw.objects order by id")).rows;
+const capacity=async()=> (await db.query("select floor(x/50)::int cx,floor(z/50)::int cz,sku,count(*)::int n from tcw.gathering where enabled group by 1,2,3 order by 1,2,3")).rows;
+const oldObjects=await snapshot(),oldCapacity=await capacity();
+await db.exec(readFileSync(new URL("../db/organic-renewal.sql",import.meta.url),"utf8"));
+assert.deepEqual(await snapshot(),oldObjects);
+assert.deepEqual(await capacity(),oldCapacity);
+assert.equal((await db.query("select has_function_privilege('anon','tcw.renew_nature(bigint,real,real)','execute') allowed")).rows[0].allowed,false);
+assert((await db.query("select count(*)::int n from tcw.gathering where not enabled and suitable and id like 'wild:renew%'")).rows[0].n>1000);
+const ecologyClock=()=>db.query("select floor(extract(epoch from clock_timestamp())*1000)::bigint ms").then(r=>Number(r.rows[0].ms));
+let clock=await ecologyClock();
+// A quiet test habitat with three natural stones. Existing catalogue rows
+// are untouched; synthetic positions are confined to the local test DB.
+await db.exec("insert into tcw.gathering(id,sku,x,z,height,enabled) values ('wild:test-renew-1','stone',-101,-1301,.066,true),('wild:test-renew-2','stone',-104,-1304,.066,true),('wild:test-renew-3','stone',-107,-1307,.066,true),('wild:test-renew-a','stone',-111,-1311,.066,false),('wild:test-renew-b','stone',-115,-1315,.066,false),('wild:test-renew-c','stone',-120,-1320,.066,false)");
+const natural=async()=> (await db.query("select id,enabled,ready,retry_after from tcw.gathering where id like 'wild:test-renew-%' order by id")).rows;
+const active=async()=> (await natural()).filter(r=>r.enabled&&Number(r.ready)===0);
+const move=async(n,x,z)=>{await db.exec("update tcw.players set stamp=0");return play(n,"save","",x,z)};
+const gatherTest=async(n,id,x,z)=>{await move(n,x,z);return play(n,"pickup",id,x,z)};
+// Synthetic coordinates must be in actual accessible world bounds. Move
+// fixture to far western cell, avoiding any live catalogue ID collisions.
+
+for(let i=1;i<=3;i++){
+ const x=-98-i*3,z=x-1200,id="wild:test-renew-"+i;
+ const collected=await gatherTest(0,id,x,z);
+ const material=(await db.query("select id,origin,source_site from tcw.objects where source_site=$1",[id])).rows[0];
+ assert.equal(material.origin,"wild");assert(collected.bag.some(i=>i.id===material.id));
+ await assert.rejects(play(1,"pickup",id,x,z),/another/);
+}
+assert.equal((await active()).length,0);
+const queue=(await natural()).filter(r=>r.enabled).map(r=>Number(r.ready)).sort((a,b)=>a-b);
+assert(queue[0]-clock>=1079000&&queue[0]-clock<=2525000);
+for(let i=1;i<queue.length;i++)assert(queue[i]-queue[i-1]>=1079000&&queue[i]-queue[i-1]<=2525000);
+const renew=async(ms)=>{await db.exec("update tcw.renewal_clock set last_run=0 where singleton");return db.query("select tcw.renew_nature($1)",[ms])};
+await db.exec("delete from tcw.renewal_presence;update tcw.players set stamp=0;delete from tcw.places");
+await renew(queue[0]-1);assert.equal((await active()).length,0);
+await db.query("insert into tcw.renewal_presence values((select uid from tcw.players limit 1),-110,-1310,$1)",[queue[0]]);
+await renew(queue[0]);assert.equal((await active()).length,0,"stationary observer must prevent materialisation");
+await db.exec("delete from tcw.renewal_presence");
+await renew(queue[0]+200000);assert.equal((await active()).length,1);assert((await active())[0].id.endsWith("a")||(await active())[0].id.endsWith("b")||(await active())[0].id.endsWith("c"));
+for(let j=0;j<5;j++)await renew(queue[2]+86400000+j*200000);assert.equal((await active()).length,3,"offline catch-up only fills debts");
+await renew(queue[2]+172800000);assert.equal((await active()).length,3);
+assert.equal((await natural()).filter(r=>r.enabled).length,3);assert.equal((await natural()).length,6,"the catalogue never grows on renewal");
+// Two clients start from the same observed world state and request the
+// same available site. Exactly one response can succeed.
+const sourceItem=(await db.query("select id from tcw.objects where source_site='wild:test-renew-1'")).rows[0].id;
+const contested=(await active())[0],spot2=(await db.query("select x,z from tcw.gathering where id=$1",[contested.id])).rows[0];
+const pa=await move(0,spot2.x,spot2.z),pb=await move(1,spot2.x,spot2.z);
+const attempt=(n,rev)=>db.query("select public.tcw_play($1,$2,$3,$4,0,$5,$6)",["pickup",contested.id,spot2.x,spot2.z,rev,players[n]]);
+const beforeContested=(await db.query("select count(*)::int n from tcw.objects where source_site=$1",[contested.id])).rows[0].n;
+const pair=await Promise.allSettled([attempt(0,pa.rev),attempt(1,pb.rev)]);
+assert.equal(pair.filter(r=>r.status==="fulfilled").length,1);
+assert.equal((await db.query("select count(*)::int n from tcw.objects where source_site=$1",[contested.id])).rows[0].n,beforeContested+1);
+const debtBefore=await natural();
+await move(0,-101,-1301);
+await play(0,"hold",sourceItem,-101,-1301);
+let drop=await play(0,"drop","2|"+sourceItem,-101,-1301);
+assert(drop.floor.some(o=>o.id===sourceItem));
+await play(0,"pickup","2|"+sourceItem,-101,-1301);
+assert.deepEqual(await natural(),debtBefore,"moving harvested items never creates resource debt");
+const provenance=(await db.query("select origin,source_site from tcw.objects where id=$1",[sourceItem])).rows[0];
+assert.equal(provenance.source_site,"wild:test-renew-1");assert.equal(provenance.origin,"wild");
+// Explicit ring material identity and provenance survive partial recovery.
+await db.exec(`insert into tcw.camps(x,z,lit,fade,expires,stones,stone_sources) values(-110,-1301,0,0,0,2,'[{"id":"renew-ring-a","origin":"wild","source_site":"wild:historic"},{"id":"renew-ring-b","origin":"player"}]')`);
+const ringState=await move(0,-110,-1301),rRing=ringState.camps.find(c=>c.x===-110&&c.z===-1301);
+const recovered=await play(0,"clearcamp","1|"+rRing.id,-110,-1301);
+assert(recovered.bag.some(o=>o.id==="renew-ring-a"));assert.equal(recovered.camps.find(c=>c.id===rRing.id).stones,1);
+assert.equal((await db.query("select source_site from tcw.objects where id='renew-ring-a'")).rows[0].source_site,"wild:historic");
+await play(0,"clearcamp","1|"+rRing.id,-110,-1301);
+assert.equal((await db.query("select count(*)::int n from tcw.objects where id like 'renew-ring-%'")).rows[0].n,2);
+// Real construction recipe carries the consumed stone identities into the
+// ring; dismantling returns them, not five unrelated newly generated items.
+await move(0,-115,-1350);
+const builder=(await db.query("select owner from tcw.objects where id=$1",[sourceItem])).rows[0].owner;
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining,origin,source_site) select '00-renew-stone-'||i,'stone','bag',$1,1,'wild','wild:recipe-'||i from generate_series(1,5)i",[builder]);
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) select '00-renew-log-'||i,'log','bag',$1,1 from generate_series(1,2)i",[builder]);
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) select '00-renew-branch-'||i,'branch','bag',$1,1 from generate_series(1,3)i",[builder]);
+await play(0,"hold","00-renew-log-1",-115,-1350);
+await play(0,"plan","-115:-1348.5",-115,-1350);
+await db.exec("update tcw.camp_build set started=started-11000");
+const built=await play(0,"build","",-115,-1350),builtRing=built.camps.find(c=>c.x===-115&&c.z===-1348.5);
+assert.equal(builtRing.stones,5);
+assert.equal((await db.query("select count(*)::int n from tcw.objects where id like '00-renew-stone-%'")).rows[0].n,0);
+assert.equal((await db.query("select jsonb_array_length(stone_sources) n from tcw.camps where id=$1",[builtRing.id])).rows[0].n,5);
+await play(0,"clearcamp","2|"+builtRing.id,-115,-1350);
+await play(0,"clearcamp","3|"+builtRing.id,-115,-1350);
+assert.equal((await db.query("select count(*)::int n from tcw.objects where id like '00-renew-stone-%' and origin='wild' and source_site like 'wild:recipe-%'")).rows[0].n,5);
+// All timings are configurable and vary within the declared margins.
+for(const [sku,average] of [["branch",1200000],["stone",1800000],["chamomile",2700000],["mushroom",2700000]]){
+ const rate=(await db.query("select interval_ms from tcw.renewal_config where sku=$1",[sku])).rows[0];
+ assert.equal(Number(rate.interval_ms),average);
+}
+// Regrow after the slow elapsed-time threshold; never destroy old yield.
+await db.exec("insert into tcw.timber(key,x,z,yield,cut,angle) values('-13000:-133000',-130,-1330,2,1,0)");
+await db.exec("delete from tcw.renewal_presence;update tcw.players set stamp=0");
+await renew(queue[2]+172800000);
+assert.equal((await db.query("select cut from tcw.timber where key='-13000:-133000'")).rows[0].cut,null);
+await move(0,-130,-1330);
+const axe=(await play(0)).bag.find(o=>o.sku==="axe");
+if(axe){
+ await play(0,"hold",axe.id,-130,-1330);
+ const cut=await play(0,"chop","-13000:-133000",-130,-1330);
+ const firstIds=cut.floor.filter(o=>o.id.startsWith("wood/-13000:-133000/")).map(o=>o.id);
+ assert.equal(firstIds.length,2);
+ // Earlier yield is deliberately moved away from the regrowing trunk.
+ await db.exec("update tcw.objects set x=-140 where source_site='-13000:-133000' and place='floor';update tcw.timber set cut=1 where key='-13000:-133000';delete from tcw.renewal_presence;update tcw.players set stamp=0");
+ await renew(queue[2]+172800000);
+ await move(0,-130,-1330);
+ const recut=await play(0,"chop","-13000:-133000",-130,-1330);
+ assert.equal(recut.floor.filter(o=>o.id.startsWith("wood/-13000:-133000/")).length,4);
+}
+assert.equal((await db.query("select count(*)::int n from tcw.objects where id='old-coin-loft'")).rows[0].n,1);
+console.log("Organic renewal: unchanged initial capacities and objects, staggered depletion, observer guard, bounded offline recovery, conserved provenance through stack/ring, slow tree regrowth and unique re-felling passed");
 await db.close();
 }

@@ -54,6 +54,10 @@ assert(!c.root.isEnabled());
 camp.tick(row.expires+86400000,p);
 assert(c.root.isEnabled()&&c.root.scaling.y===1);
 assert(!camp.site(p,0,()=>true),"old stone rings still occupy the camp site");
+camp.tick(lit.fade+172800001,p);
+assert(!c.ash.isEnabled()&&c.stonePoints.length===5,"only ash disappears; stones remain");
+camp.sync([{...lit,lit:900000000,fade:900610000}]);camp.tick(900015000,p);
+assert(c.ash.isEnabled()&&c.flame.isEnabled(),"relighting restores ashes and flame");
 for(const sku of ["flint","branch","stone"]){
  const item={sku,remaining:1,wild:true};
  assert.equal(portion(item,null,0),1);

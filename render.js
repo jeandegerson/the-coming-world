@@ -950,7 +950,7 @@ function registerTree(t,mesh){
 const distantCuts=new Map();
 export function distantPines(trees,wood,needles){
   if(!scene.getEngine().getCaps().instancedArrays)return null;
-  const live=trees.filter(([x,,z])=>!cuts[treeKey({x,z})]);
+  const live=trees;
   if(!live.length)return ()=>{};
   const mesh=new B.Mesh("Distant pine stand",scene);
   const data=new D();
@@ -973,12 +973,13 @@ export function distantPines(trees,wood,needles){
   live.forEach(([x,y,z,h],i)=>{
     const key=treeKey({x,z});
     keys.push(key);
-    B.Matrix.Compose(V(h,h,h),Q.RotationYawPitchRoll(x,0,0),V(x,y,z)).copyToArray(transforms,16*i);
-    distantCuts.set(key,()=>{
-      transforms.fill(0,16*i,16*i+16);
-      transforms[16*i+15]=1;
-      mesh.thinInstanceBufferUpdated("matrix");
-    });
+    const setStanding=(show,upload=true)=>{
+      if(show)B.Matrix.Compose(V(h,h,h),Q.RotationYawPitchRoll(x,0,0),V(x,y,z)).copyToArray(transforms,16*i);
+      else {transforms.fill(0,16*i,16*i+16);transforms[16*i+15]=1;}
+      if(upload)mesh.thinInstanceBufferUpdated("matrix");
+    };
+    setStanding(!cuts[key],false);
+    distantCuts.set(key,setStanding);
   });
   mesh.material=mat;mesh.isPickable=false;
   mesh.thinInstanceSetBuffer("matrix",transforms,16,false);
@@ -988,9 +989,23 @@ export function distantPines(trees,wood,needles){
 export function syncForest(state,floor,onCut){
   groundAt=floor;
   for(const key in state)if(!cuts[key]){
-    distantCuts.get(key)?.();
+    distantCuts.get(key)?.(false);
     if(standing.has(key))falling.add(standing.get(key));
     onCut?.(key,state[key][0]);
+  }
+  // The authoritative cut map also removes entries when a tree regrows.
+  // Restore only the changed vertex range; never rebuild the whole forest.
+  for(const key in cuts)if(!state[key]){
+    distantCuts.get(key)?.(true);
+    const t=standing.get(key);
+    if(t){
+      falling.delete(t);
+      if(t.base){
+        const m=t.batch.mesh,data=m.getVerticesData("position");
+        for(let i=0;i<t.base.length;i++)data[t.start*3+i]=t.base[i];m.setVerticesData("position",data,true,3);
+        t.base=null;
+      }
+    }
   }
   cuts=state;
 }
@@ -1002,12 +1017,12 @@ export function fallTrees(now){
     let data=changed.get(m);
     if(!data){data=m.getVerticesData("position");changed.set(m,data)}
     const k=Math.min(1,Math.max(0,(now-start)/1500));
+    t.base??=data.slice(t.start*3,t.end*3);
     if(k===1){
       data.fill(0,t.start*3,t.end*3);
-      falling.delete(t);t.base=null;
+      falling.delete(t);
       continue;
     }
-    t.base??=data.slice(t.start*3,t.end*3);
     const {x,z}=t.p,y=groundAt(x,z),u=Math.sin(a),v=Math.cos(a);
     const angle=1.53*k*k, c=Math.cos(angle),s=Math.sin(angle);
     for(let i=0;i<t.base.length;i+=3){
