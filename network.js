@@ -1,3 +1,4 @@
+import {validExchange} from "./dialogue.js";
 import {finds} from "./gather.js";
 const url = "https://tiohseyhyuvczlslvnzj.supabase.co",
   key = "sb_publishable_Ybi6NO7xNEjeBXRm1L894Q_gcvvclcp";
@@ -170,6 +171,13 @@ export async function connect(current, callbacks) {
       peer.lessonAfter=performance.now()+1200;
       events.lesson?.(p.key,p.x,p.z);
     })
+    .on("broadcast",{event:"npc-talk"},({payload:e})=>{
+      if(!validExchange(e,world.now())||e.id===world.state.id)return;
+      const peer=world.peers.get(e.id),a=peer?.samples.at(-1);
+      if(!a||performance.now()-peer.last>4000||a.sleeping||a.mount||a.aboard||
+          Math.hypot(a.x-e.tx,a.z-e.tz)>1.2||Math.abs(a.t-e.at)>3000)return;
+      events.dialogue?.(e,a);
+    })
     .on("broadcast", { event: "say" }, ({ payload: p }) => {
       let peer = world.peers.get(p?.id),
         a = peer?.samples.at(-1),
@@ -239,6 +247,12 @@ export function sendLesson(key,point){
   const id=world.state.id;
   send("move",{...pose(),id,t:world.now()});
   send("lesson",{id,key,x:point.x,z:point.z});
+}
+export async function sendDialogue(e) {
+  if(!world.online)return false;
+  send("move",{...pose(),id:world.state.id,t:world.now()});
+  const result=await channel.send({type:"broadcast",event:"npc-talk",payload:e},{timeout:4500}).catch(()=>"error");
+  return result==="ok";
 }
 export async function say(text) {
   if (!world.online) return false;

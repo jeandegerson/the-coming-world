@@ -1,3 +1,4 @@
+import {specialName} from "./dialogue-lines.js";
 import {portraits} from "./portraits.js";
 import {finds} from "./gather.js";
 import {audio} from "./audio.js";
@@ -82,7 +83,7 @@ function targetSubject(a) {
   if(!a)return "";
   if(a.person!=null){
     const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
-    return name&&!/^Resident \d+$/.test(name)?name:shops[a.person]||"Person";
+    return name||specialName(a.person)||shops[a.person]||"Person";
   }
   if(a.horse)return a.horse;
   if(a.tree)return a.treeLabel||"Tree";
@@ -95,7 +96,7 @@ function targetSubject(a) {
   if(a.board)return "Boat";
   if(a.bed!=null)return "Bed";
   if(a.chest!=null||a.coffer)return "Chest";
-  if(a.practice)return "Sword practice";
+  if(a.practice)return "Sword master";
   if(a.house!=null)return "House";
   if(a.sku)return itemSubject(a);
   return "Seat";
@@ -183,7 +184,6 @@ export function selectedTarget(){
 }
 export function focusAction(a){
   if(busy || !$("items").hidden || trading!=null)return;
-  if(a?.person!=null&&!shops[a.person])a=null;
   if(!a&&!choice)return;
   choice=a;
   draw();
@@ -352,6 +352,7 @@ export function draw() {
     else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
   }
   else if(a?.practice){
+    button(bar,"Talk",()=>activity.talk(61));
     button(bar,"Practise",()=>activity.practice(true));
     button(bar,"Duel",()=>activity.practice(false));
   }
@@ -359,11 +360,13 @@ export function draw() {
     button(bar,"Mount",()=>enter("mount",a.horse));
     button(bar,"Lead horse",()=>enter("lead",a.horse));
   }
-  else if(shops[a?.person]&&!home?.worker?.asleep)
-    button(bar,"Trade",()=>{
+  else if(a?.person!=null){
+    button(bar,"Talk",()=>activity.talk(a.person));
+    if(shops[a.person]&&!home?.worker?.asleep&&!home?.worker?.common)button(bar,"Trade",()=>{
       if(!activity.atShop(a.person))return note("Move closer to the merchant");
       choose(null);receipt="";trading=a.person;lastBag=null;$("items").hidden=false;bag();
     });
+  }
   else if(a?.sku && a.floor)
     button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>transfer("pickup",a));
   else if (a && !home && a.camp==null)
@@ -597,9 +600,9 @@ function bag() {
   if(!s.bag.length)part(grid,"small","","Empty bag");
 }
 export const bubbles = new Map();
-export function speech(id, text, distance=0) {
+export function speech(id, text, distance=0, name=null) {
   audio.chat(id,text,distance);
-  logLine((id===world.state.id?"You · ":"")+text);
+  logLine((name?name+" · ":id===world.state.id?"You · ":"")+text);
   const el=document.createElement("div");
   el.className = "bubble";
   el.textContent = text;

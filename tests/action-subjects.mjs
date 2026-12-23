@@ -4,9 +4,9 @@ import {runInNewContext} from "node:vm";
 const el=(tag="div")=>({tag,children:[],hidden:true,style:{},dataset:{},append(c){this.children.push(c)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v}});
 const elements={actions:el(),items:el(),bag:el(),message:el(),timer:el()};
 const world={state:{bag:[],floor:[],stock:[]},now:()=>1000};
-let looked=0,chopped=null;
+let looked=0,chopped=null,talked=null;
 let now=1000;world.now=()=>now;
-const ctx={world,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{},portion:()=>1,
+const ctx={world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{},portion:()=>1,
  document:{getElementById:k=>elements[k],createElement:el}};
 const source=readFileSync("ui.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 runInNewContext(source+"\ncurrentSeat=()=>null; stand=()=>{};",ctx);
@@ -21,7 +21,10 @@ let before=buttons()[0];ctx.draw();assert.equal(buttons()[0],before);
 hand("cookedMeat");select(null);
 assert.deepEqual(rows(),[["Cooked meat:","timer","Eat","Stow","Drop"]]);
 select({person:0});
-assert.deepEqual(rows(),[["Agnès:","Trade"],["Cooked meat:","timer","Eat","Stow","Drop"]]);
+assert.deepEqual(rows(),[["Agnès:","Talk","Trade"],["Cooked meat:","timer","Eat","Stow","Drop"]]);
+buttons()[0].onclick();assert.equal(talked,0);
+hand(null);select({person:6});assert.equal(buttons()[0].textContent,"Talk");buttons()[0].onclick();assert.equal(talked,6);
+select({practice:true});assert.deepEqual(rows(),[["Sword master:","Talk","Practise","Duel"]]);
 hand("axe");select({tree:"1:2",treeLabel:"Oak",x:1,z:2});
 assert.deepEqual(rows(),[["Oak:","Chop"],["Axe:","Stow","Drop"]]);
 buttons()[0].onclick();assert.equal(chopped.treeLabel,"Oak");

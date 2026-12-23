@@ -1,3 +1,5 @@
+import {conversation,routineTime} from "./dialogue.js";
+import {regionalName} from "./dialogue-lines.js";
 import {stations} from "./stations.js";
 import {visits} from "./visits.js";
 import {homes as alpine,errands} from "./alp.js";
@@ -66,7 +68,7 @@ export const roster=[
  [20,"André","Gardener monk","hoe","herb seeds",[-14.2,78.2],[-14.5,87.4]],
  [21,"Rémi","Cook monk","ladle","cellar key",[-25,81.5],[-25,83.5]],
  [22,"Benoît","Cantor","gradual","quill",[-.65,84.8],[-23.7,89]],
- ...[...residents,...alpine].map(h=>[h.id,"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
+ ...[...residents,...alpine].map(h=>[h.id,regionalName(h.id)||"Resident "+h.id,h.job,h.item,h.keep,...h.paths[2]]),
  [23,"Paul","Sacristan","taper","altar linen",[1.2,86.05],[1,75]]
 ];
 
@@ -350,7 +352,11 @@ export function routines(dt,now,viewer) {
     w.elapsed=w.updated&&now>w.updated?Math.min(.45,(now-w.updated)/1000):dt;
     w.updated=now;
     const {i,f,h,routes:[room,commute,local]}=w;
-    const {t,n,length,rest,asleep,carrying}=rhythm(i,now), speed=1.17+(i%4)*.058;
+    const timing=rhythm(i,now);
+    // Sleep and the communal Office always outrank a brief conversation.
+    const talk=!timing.asleep&&!w.common&&conversation(i,now);
+    const adjusted=timing.asleep||w.common||h.cell?now:routineTime(i,now);
+    const {t,n,length,rest,asleep,carrying}=adjusted===now?timing:rhythm(i,adjusted), speed=1.17+(i%4)*.058;
     const round=w.exchange && draw(i,n,8)%3===0?w.exchange:local;
     const root=f.root;
     if(!w.restElbow)w.restElbow=f.rightElbow.rotation.clone();
@@ -416,15 +422,17 @@ export function routines(dt,now,viewer) {
     }
     if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
     if(w.bread?.isEnabled())w.bread.setEnabled(false);
-    w.angle=angle;
-    w.moving=moving;
+    w.greeting=talk||null;
+    w.talk=talk&&!(h.cell&&moving)?talk:null;
+    w.angle=w.talk?Math.atan2(talk.tx-root.position.x,talk.tz-root.position.z):angle;
+    w.moving=w.talk?false:moving;
   }
   // Resolve glances only after everyone has arrived at their shared position.
   for(const w of folk){
     if(w.asleep||w.skip) continue;
     const {f,i,moving}=w,root=f.root;
     let angle=w.angle;
-    if(w.quiet){
+    if(w.quiet&&!w.talk){
       let best=3.25;
       for(const other of folk){
         if(other===w || !other.onSite || other.moving || other.action==="At prayer") continue;
@@ -440,6 +448,14 @@ export function routines(dt,now,viewer) {
     root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,w.elapsed*9);
     T.Animate(f,moving?.87:0,false,w.elapsed);
     if(w.common){communalPose(w,clock);continue}
+    if(w.talk){
+      f.head.rotation.x=.05+.045*Math.sin(clock*3+i);
+      f.head.rotation.y=0;
+      f.rightElbow.rotation.copyFrom(w.restElbow);
+      w.kit.rotation.x=-f.rightArm.rotation.x-f.rightElbow.rotation.x-f.body.rotation.x;
+      if(w.sit)T.PoseSeated(f,.49,w.sit);
+      continue;
+    }
     const beat=Math.sin(clock*(1.2+i%4*.56)+i);
     if(w.quiet || (!moving && !w.onSite)){
       f.head.rotation.y=.32*Math.sin(clock*.23+i);
@@ -491,6 +507,10 @@ export function routines(dt,now,viewer) {
       }else T.bend(f,f.body.rotation.x,Math.abs(f.body.rotation.x)*.85);
     }
     if(w.sit)T.PoseSeated(f,.49,w.sit);
+    if(w.greeting&&moving){
+      const d=Math.atan2(w.greeting.tx-root.position.x,w.greeting.tz-root.position.z)-root.rotation.y;
+      f.head.rotation.y=Math.max(-.88,Math.min(.88,Math.atan2(Math.sin(d),Math.cos(d))));
+    }
     if(i===21 && !moving && w.onSite && !w.quiet){
       const serve=w.action==="Serving meals";
       const phase=clock*(serve?1.65:w.action==="Infusing herbs"?1.1:2.6);

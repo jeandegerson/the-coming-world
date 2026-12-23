@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import {lines,rareLines,regionalName} from "../dialogue-lines.js";
+import B from "babylonjs";
+globalThis.BABYLON=B;
+const {roster}=await import("../life.js");
+import * as a from "../dialogue.js?one";
+import * as b from "../dialogue.js?two";
+const ids=[...roster.map(r=>r[0]),60,61];
+assert.deepEqual(Object.keys(lines).map(Number).sort((x,y)=>x-y),ids.sort((x,y)=>x-y));
+assert.equal(new Set(roster.map(r=>r[1])).size,roster.length);
+for(const pool of Object.values(lines)){
+  assert(pool.length>=3&&pool.every(t=>typeof t==="string"&&t.length<=160));
+  assert.equal(new Set(pool).size,pool.length);
+}
+assert.equal(Object.values(rareLines).flat().length,10);
+const time=2000000, e=(npc,id,at,line=0,rare=false)=>({npc,id,at,line,rare,x:0,y:0,z:0,tx:2,tz:0});
+assert.equal(a.textFor(e(0,"a",time)),"Come in. You must be soaked.");
+assert(!a.validExchange({...e(0,"a",time),tx:5},time));
+assert(!a.validExchange(e(0,"a",time,99),time));
+assert(!a.validExchange(e(5,"a",time),time));
+assert(!a.validExchange(e(0,"a",time-2000),time));
+const delivered=[[],[]],first=e(0,"a",time),second=e(0,"b",time+5,1);
+a.enqueue(second,time+10);a.enqueue(first,time+15);
+b.enqueue(first,time+15);b.enqueue(second,time+17);
+a.flush(time+300,()=>assert.fail("too early"));
+for(const [i,c] of [a,b].entries()){
+  c.flush(time+700,(item,text)=>delivered[i].push([item.id,text]));
+  c.enqueue(first,time+750);
+  c.flush(time+800,()=>assert.fail("duplicated"));
+  assert(!c.eligible(0,"b",time+4000));
+  assert(!c.eligible(2,"a",time+4000));
+  assert(c.eligible(2,"b",time+4000));
+  assert(c.conversation(0,time+1000));
+  assert.equal(c.routineTime(0,time+1800),time+600);
+  assert.equal(c.conversation(0,time+2401),null);
+  assert.equal(c.routineTime(0,time+6800),time+6800);
+}
+assert.deepEqual(delivered[0],delivered[1]);assert.equal(delivered[0].length,1);
+assert.equal(delivered[0][0][0],"a");
+const repeat=a.chooseLine(0,"a",time+5000,()=>0);
+assert(!repeat.rare&&repeat.line!==first.line);
+assert(a.enqueue({...repeat,...e(0,"a",time+5000,repeat.line)},time+5000));
+a.flush(time+5700,()=>{});
+assert(!a.chooseLine(0,"a",time+10000,()=>0).rare,"spam must not roll rare");
+const rare=a.chooseLine(0,"a",time+100000,()=>0);
+assert(rare.rare);a.enqueue({...e(0,"a",time+100000,rare.line,true)},time+100000);
+a.flush(time+100700,()=>{});
+assert(!a.chooseLine(0,"a",time+200000,()=>0).rare,"rare encounter cooldown");
+let count=0;
+for(let i=0;i<1000;i++)if(b.chooseLine(19,"z",time+i,()=>i/1000).rare)count++;
+assert.equal(count,50);
+console.log("Every existing NPC has individual dialogue; opposite-order multiplayer arbitration, proximity payload, deduplication, 5s cooldown, 5% rare eligibility and pause recovery passed");

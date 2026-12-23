@@ -897,8 +897,8 @@ export function strokeBack(f,a,t){
 }
 
 // Walk the short arc between the anvil, hearth and quenching tub.
-export function workForge(f,now,listener){
- const t=(now%29000)/1000;
+export function workForge(f,now,listener,talk=null,clock=now){
+ const t=(clock%29000)/1000;
  const pulse=(a,b,c,d)=>smooth((t-a)/(b-a))-smooth((t-c)/(d-c));
  const heat=pulse(0,1.7,6,7.7),cool=pulse(17,18.55,20.5,22);
  const walk=pulse(0,.3,1.45,1.7)+pulse(6,6.3,7.45,7.7)+pulse(17,17.3,18.25,18.55)+pulse(20.5,20.8,21.7,22);
@@ -907,8 +907,8 @@ export function workForge(f,now,listener){
  const dist=Vec.Distance(listener,p),gain=clamp(1-dist/30)**2;
  const rest=pulse(22,22.9,27.8,28.98),attend=rest*clamp((4.5-dist)/2);
  const yaw=Math.PI-1.8*heat-.86*cool;
- f.root.rotation.y=turn(yaw,Math.atan2(listener.x-p.x,listener.z-p.z),attend);
- T.Animate(f,.58*walk);
+ f.root.rotation.y=talk?turn(f.root.rotation.y,Math.atan2(talk.tx-p.x,talk.tz-p.z),T.Time.deltaTime*7):turn(f.root.rotation.y,Math.atan2(listener.x-p.x,listener.z-p.z),attend);
+ T.Animate(f,talk?0:.58*walk);
  const blows=[8.49,9.32,10.08,10.99,12.69,13.55,14.33,15.28,16.13];
  let lift=0,impact=9;
  for(const b of blows){
@@ -916,26 +916,27 @@ export function workForge(f,now,listener){
   lift+=smooth((u+.64)/.44)*(1-smooth((u+.20)/.2));
   if(u>=0)impact=Math.min(impact,u);
  }
- if(t>=f.forgeTime&&t-f.forgeTime<.3){
+ if(!talk&&t>=f.forgeTime&&t-f.forgeTime<.3){
   if(blows.some(b=>b>f.forgeTime&&b<=t))audio.cue("anvil",gain*.78);
   if([2.1,3.73,5.12].some(b=>b>f.forgeTime&&b<=t))audio.cue("bellows",gain);
   if(f.forgeTime<18.82&&t>=18.82)audio.cue("hiss",gain);
  }
  f.forgeTime=t;
- const dip=pulse(18.55,18.9,19.9,20.4);
+ if(talk)lift=0;
+ const dip=talk?0:pulse(18.55,18.9,19.9,20.4);
  f.body.rotation.x+=.09-.16*lift+.17*dip-.11*rest;
  f.head.rotation.x=.29-.24*rest-.12*lift;
- f.head.rotation.y=.13*Math.sin(t*2.3)*(1-attend);
+ f.head.rotation.y=talk?0:.13*Math.sin(t*2.3)*(1-attend);
  const grip=(tool,left,point,angle)=>{
    const fore=reachPalm(f,point,left);
    tool.position.set(0,-.308,0);
    tool.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));
  };
- const idle=Math.max(heat,cool,rest,walk);
+ const idle=talk?1:Math.max(heat,cool,rest,walk);
  grip(f.hammer,false,V(.14+.19*idle,.301+.409*lift-.18*idle,.267-.10*lift-.14*idle),-1.21*lift+.84*idle);
  grip(f.tongs,true,V(-.052-.128*idle,.18+.037*Math.sin(4*t)*heat-.055*dip,.118+.152*heat+.062*cool),.30*dip-.19*rest);
  for(const [i,s] of f.sparks.entries()){
-  const active=impact<.22+.018*i&&dist<23;
+  const active=!talk&&impact<.22+.018*i&&dist<23;
   s.setEnabled(active);
   if(active){
    const r=impact*(.63+i*.137);

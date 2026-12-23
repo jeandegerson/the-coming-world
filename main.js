@@ -1,3 +1,5 @@
+import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
+import {specialName} from "./dialogue-lines.js";
 import {instructor,train,bout,inWard,lessons,masterPose,spectate} from "./fencing.js";
 import {channel} from "./village.js";
 
@@ -14,7 +16,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import * as T from "./town.js";
 import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request, sendLog, sendBell } from "./network.js";
+import { world, connect, publish, request, sendLog, sendBell, sendDialogue } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
@@ -230,7 +232,7 @@ function voices(sale=false){
   const now=performance.now();
   if(!sale && now<listenAfter) return;
   listenAfter=now+1300;
-  const nearby=folk.filter(w=>!w.asleep && Math.abs(w.f.root.position.y-pos.y)<1.8 &&
+  const nearby=folk.filter(w=>!w.asleep && !w.talk && Math.abs(w.f.root.position.y-pos.y)<1.8 &&
     B.Vector3.DistanceSquared(w.f.root.position,pos)<(sale?25:81));
   if(sale){
     const w=nearby.find(w=>w.onSite && [0,2,3,4,17].includes(w.i));
@@ -949,7 +951,7 @@ function updateFocus(time){
     }
   }
   function person(root){
-    if(!root.isEnabled()||!root.action||!activity.canTrade(root.action.person)||!activity.atShop(root.action.person))return;
+    if(!root.isEnabled()||!root.action||!activity.canTalk(root.action.person))return;
     for(const h of [.72,1.18,1.58])test(root.position.add(V(0,h,0)),root.action);
   }
   person(smith.root);
@@ -972,7 +974,7 @@ function updateFocus(time){
     test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
-    if(!h.worker.asleep)person(r);
+    if(!h.worker.asleep&&!h.worker.common)person(r);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
   for (let o of targets) if (!o.action.door && !o.action.sku && Math.abs(o.position.x-pos.x)<=4.1 && Math.abs(o.position.z-pos.z)<=4.1 && o.mesh.isEnabled()) test(o.position, o.action);
@@ -1255,6 +1257,50 @@ function swordFrame(now){
 }
 
 let smith,cutting;
+function npc(id){
+  return id===60?smith:id===61?activity.tutor?.f:homes[id]?.worker?.f;
+}
+function npcName(id){return homes[id]?.worker?.name||specialName(id)||"Person";}
+function npcReady(id){
+  const w=homes[id]?.worker,t=activity.tutor;
+  if(id===61)return !!t&&!t.b&&!t.watching&&!t.fallen&&world.now()>=t.until;
+  return id===60||!!w&&!w.asleep&&!w.common;
+}
+activity.canTalk=id=>{
+  const root=npc(id)?.root;
+  return root?.isEnabled()&&npcReady(id)&&B.Vector3.Distance(pos,root.position)<=TALK_REACH;
+};
+function receiveDialogue(e,sender){
+  const root=npc(e.npc)?.root;
+  if(!root||!npcReady(e.npc))return false;
+  const q=root.position;
+  // All listeners resolve the same scheduled NPC. Allow a short network
+  // transit tolerance for a villager walking between two nearby waypoints.
+  if(Math.hypot(q.x-e.x,q.y-e.y,q.z-e.z)>2.4||
+     Math.hypot(pos.x-e.x,pos.y-e.y,pos.z-e.z)>HEARING+5)return false;
+  const height=sender?.stair?.y??(e.npc===61&&inWard(V(e.tx,15,e.tz))?15:sender?.loft?T.floorHeight(sender.x,sender.z)+2.2:T.floorHeight(e.tx,e.tz));
+  if(Math.abs(height-e.y)>1.95)return false;
+  return enqueue(e,world.now());
+}
+activity.talk=id=>{
+  if(!activity.canTalk(id)||activity.swimming||mounted||boat.mine||sleeping||cutting||activity.down||
+     (id===61&&!inWard(pos))||stair||reading||passage||world.state.leading)return note("Move closer");
+  const root=npc(id).root,q=root.position;
+  if(obstructed(pos.add(V(0,1.25,0)),q.add(V(0,1.25,0)),{}))return note("Move closer");
+  const now=world.now(),who=world.state.id;
+  if(!world.online&&!world.preview)return note("Conversation unavailable while reconnecting");
+  const line=chooseLine(id,who,now);
+  if(!line)return note("Give them a moment");
+  const e={...line,id:who,at:now,x:q.x,y:q.y,z:q.z,tx:pos.x,tz:pos.z};
+  if(!enqueue(e,now))return;
+  if(world.online)sendDialogue(e).then(ok=>{if(!ok)note("Connection interrupted; others may not have heard")});
+};
+function speakDialogue(e,text){
+  const root=npc(e.npc)?.root;
+  if(!root)return;
+  const distance=Math.hypot(e.x-pos.x,e.y-pos.y,e.z-pos.z);
+  if(distance<=HEARING)speech("npc:"+e.npc,text,voiceDistance(root.position,distance),npcName(e.npc));
+}
 activity.atShop=id=>{
  const worker=homes[id]?.worker;
  const merchant=id===60?smith:worker?.f;
@@ -1666,7 +1712,7 @@ function view(dt) {
     flow,dry,dry?audio.indoorRain(pos,T.doors,rainWindows):x< -175 && x> -1300?1-.33*ease((-x-175)/67)*ease((x+1300)/55)*ease(clearing(-x,z)/11):1,ease((x+420)/245)*(1-ease((z-226)/190)*ease((x-60)/30)),
   );
   for (let [id, b] of bubbles) {
-    let root = id===masterVoice ? activity.tutor.f.root : id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
+    let root = id.startsWith("npc:") ? npc(Number(id.slice(4)))?.root : id===masterVoice ? activity.tutor.f.root : id === world.state.id ? f.root : world.peers.get(id)?.f?.root;
     b.hidden = true;
     if (!root) continue;
     let p = project(root.position.add(V(0, (id===world.state.id ? mounted : world.peers.get(id)?.f?.riding) ? 2.76 : 1.87, 0)));
@@ -1740,8 +1786,10 @@ function playFrame() {
 function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
+  flush(now,speakDialogue);
   actors(dt, now,pos);
-  workForge(smith,now,pos);
+  workForge(smith,now,pos,conversation(60,now),routineTime(60,now));
+  activity.tutor.talk=conversation(61,now);
   swordFrame(now);
   if(!spectate(activity.tutor,world.peers,pos,now,dt)){
     train(activity.tutor,now,dt,pos,facing,f.blade,mounted?null:held(),stagger,note,losePractice,clearWard,separate,f);
@@ -1871,6 +1919,7 @@ async function run() {
       inventory,
       note,
       lesson:masterSpeech,
+      dialogue:receiveDialogue,
       speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d)),
       bell: strike,
       fire:addLog,

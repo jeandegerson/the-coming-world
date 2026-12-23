@@ -522,6 +522,9 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
     const x=40.5-q.x,z=136.8-q.z;
     if(Math.hypot(x,z)>.1){vx=x;vz=z;look=Math.atan2(x,z)}
   }
+  if(!master.b&&master.talk&&!master.fallen&&now>=master.until){
+    vx=vz=0;look=Math.atan2(master.talk.tx-q.x,master.talk.tz-q.z);
+  }
   const goal=master.b?p:{x:40.5,z:136.8};
   const via=route(q,goal);
   if(via!==goal&&(vx||vz)){
@@ -569,7 +572,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
   }
   if(master.b&&!f.blade&&now<master.b.salute){
     f.blade={mode:"guard",side:0,at:master.b.salute-760};
-  }else if(!master.b&&now>master.until&&d>5&&Math.hypot(vx,vz)<.1){
+  }else if(!master.b&&!master.talk&&now>master.until&&d>5&&Math.hypot(vx,vz)<.1){
     const beat=now%11500,side=sides[Math.floor(now/11500)%4];
     if(beat<900)f.blade={mode:"wind",side,at:now-beat};
     else if(beat<2010)f.blade={mode:"cut",side,at:now-beat+900,power:2/3};
