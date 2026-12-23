@@ -15,7 +15,7 @@ const floor=[rod,{...rod,id:"wet-rod",x:cx},{...rod,id:"wet-gold",sku:"gold",x:c
 const wild=[{...rod,id:"wild-stone",sku:"stone",x:cx}];
 const context={T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
  world:{now:()=>2000,state:{},preview:true},Camp:{camps:new Map()},makeResourceBatches:()=>({sync(){}}),
- activity:{},stair:false,sleeping:false,passage:false,mounted:false,boat:{},cutting:false,yaw:0,pitch:0,
+ activity:{},stair:false,sleeping:false,passage:false,mounted:false,boat:{},cutting:false,shearJob:null,yaw:0,pitch:0,
  project:p=>({x:p.x*100,y:p.z*100,z:.5}),obstructed:()=>false,focusAction:a=>context.selected=a,
  f:{},reading:false,$:()=>({hidden:true}),document:{}};
 runInNewContext(src.slice(src.indexOf("function stackLogs"),src.indexOf("const grid ="))+

@@ -5,6 +5,7 @@ export const finds={
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
   chestnut:["Chestnut","🌰",true],mushroom:["Mushroom","🍄"],chamomile:["Chamomile","🌼"],
   flower:["Wildflowers","💐"],branch:["Fallen branch","🌿"],log:["Log","🪵"],
+  shears:["Shears",""],wool:["Wool",""],
   stone:["Stone","🪨"],feather:["Feather","🪶"]
 };
 const dye=(...rgb)=>Surface("Gathered",rgb,2);
@@ -62,7 +63,12 @@ export function specimen(root,k,wild,id=""){
 
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
-  if(k==="branch"){
+  if(k==="wool"){
+    const fleece=dye(194,181,151),shade=dye(166,153,129);
+    Oval("Raw fleece",root,V(),V(.30,.15,.25),fleece);
+    for(let j=0;j<7;j++){const a=j*2.399;Oval("Fold of wool",root,V(.091*Math.cos(a),.037+.022*Math.sin(j),.071*Math.sin(a)),V(.119,.10,.108),j%3?fleece:shade)}
+    if(wild)root.rotation.y=seed*.19;
+  }else if(k==="branch"){
     branch(root,seed);
     if(!root.parent)root.rotation.x=Math.PI/2;
     root.scaling.setAll(root.parent?.75:.92+(seed%9)*.026);

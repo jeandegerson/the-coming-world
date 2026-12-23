@@ -1,3 +1,4 @@
+import {sheepClock,woolGrowth,occupied,REGROW_MS} from "./shearing.js";
 import {animals as alpine} from "./alp.js";
 import {fauna} from "./woodmap.js";
 import {sheltered,Joint,V,Form,Oval,Surface,bake} from "./render.js";
@@ -15,7 +16,7 @@ const ease=x=>clamp(x)**2*(3-2*clamp(x));
 function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
   const id=animals.length,cat=["cat","hare","squirrel","marmot"].includes(kind),dog=["dog","fox","boar"].includes(kind),deer=kind==="deer",
     hen=kind==="hen",crow=kind==="crow"||kind==="owl",bird=hen||crow,sheep=["sheep","goat","cow"].includes(kind);
-  const root=Joint(null,kind,V()),body=Joint(root,"Back",V()),legs=[],wings=[];
+  const root=Joint(null,kind,V()),body=Joint(root,"Back",V()),legs=[],wings=[],legFleece=[];
   root.scaling.setAll(size);
   const oval=(parent,p,s,m)=>Oval(kind,parent,V(...p),V(...s),m);
   // Longitudinal sections are measured from the hips towards the chest.
@@ -30,15 +31,17 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
   const d=deer?.256:sheep?.302:cat?.149:dog?.195:hen?.168:.113;
   const face=sheep?dark:coat;
   const hide=deer||dog?dark:cat?coat:ink;
-  section(body,coat,[-l,w*.32,d*.43,-d*.2],[-l*.76,w*.92,d*.93,-d*.08],
+  const fleece=kind==="sheep"?Joint(body,"Fleece shape",V()):null;
+  const tufts=kind==="sheep"?Joint(body,"Wool lobes",V()):null;
+  section(fleece||body,coat,[-l,w*.32,d*.43,-d*.2],[-l*.76,w*.92,d*.93,-d*.08],
     [-l*.39,w,d*.98],[0,w*(dog?.82:1),d*(dog?.83:1),dog?-.017:0],
     [l*.44,w,d*1.05,d*.08],[l*.76,w*.83,d*.96],[l,w*.38,d*.56]);
   if(sheep){
     // Uneven shoulders, haunches and a short fringe of wool.
     for(const i of [-1,1]){
-      oval(body,[0,.042,i*.287],[.556,.581,.51],coat);
+      oval(tufts||body,[0,.042,i*.287],[.556,.581,.51],coat);
       for(let j=0;j<4;j++)
-        oval(body,[i*.18,-.108,j*.177-.26],[.186,.282,.248],coat);
+        oval(tufts||body,[i*.18,-.108,j*.177-.26],[.186,.282,.248],coat);
     }
   }else if(!bird){
     oval(body,[0,-d*.37,l*.57],[w*1.38,d*1.49,l*.84],cat&&coat===ink?silver:linen);
@@ -91,7 +94,9 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
       const knee=Joint(hip,"Hock",V(0,-bone,0));
       const b=bird?.012:deer?.026:sheep?.035:cat?.031:.034;
       const fur=bird?hen?gold:ink:sheep?dark:coat;
-      Form(hip,kind,coat,[-bone-.016,b*1.19,b*1.22],[-bone*.59,b*1.65,b*2.12],
+      const sleeve=kind==="sheep"?Joint(hip,"Upper leg fleece",V()):hip;
+      if(kind==="sheep")legFleece.push(sleeve);
+      Form(sleeve,kind,coat,[-bone-.016,b*1.19,b*1.22],[-bone*.59,b*1.65,b*2.12],
         [-.048,w*.46,d*(end<0?.79:.58)],[.085,w*.3,d*.39]);
       Form(knee,kind,fur,[-bone,b*.85,b*.92],[-bone*.37,b*.79,b*.82],[.016,b*1.14,b*1.23]);
       if(bird){
@@ -121,7 +126,7 @@ function add(kind,x,z,dx,dz,coat,size,walk,rest,y=0,dy=0){
     oval(body,[0,.05,.12],[.55,.48,.79],dark);
     oval(skull,[0,-.04,.28],[.16,.12,.08],ink);
   }
-  animals.push({id,kind,x,z,dx,dz,walk,rest,y,dy,root,body,head,skull,legs,wings,tail,h,cat,dog,deer,hen,crow,sheep,bird,until:0,flight:0});
+  animals.push({id,kind,x,z,dx,dz,walk,rest,y,dy,root,body,head,skull,legs,wings,tail,h,cat,dog,deer,hen,crow,sheep,bird,fleece,tufts,legFleece,until:0,flight:0});
 }
 export function populateAnimals(){
   add("cat",3,6,0,4,russet,.46,7,24);
@@ -254,7 +259,17 @@ function fly(a,now,floor,pos,request,peers){
   return 0;
 }
 let nextForage=0;
-export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,peers){
+export function applyFleece(a,row,now,regrow=REGROW_MS){
+ if(!a.fleece)return;
+ const g=Math.floor(woolGrowth(row,now,regrow)*100)/100;
+ if(a.growth===g)return;
+ a.growth=g;
+ a.fleece.scaling.set(.69+.31*g,.72+.28*g,.91+.09*g);
+ a.tufts.scaling.set(.52+.48*g,.47+.53*g,.83+.17*g);
+ a.tufts.setEnabled(g>.12);
+ for(const sleeve of a.legFleece)sleeve.scaling.set(.73+.27*g,1,.76+.24*g);
+}
+export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,peers,fleece={},regrow=REGROW_MS){
   if(now>=nextForage){nextForage=now+600;if(floor.length)forage(now,floor,pos,peers)}
   const pan=(p,d)=>((p.x-pos.x)*Math.cos(yaw)-(p.z-pos.z)*Math.sin(yaw))/Math.max(1,d);
   for(const h of horses){
@@ -273,10 +288,12 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,
     a.next=now+(far>45?180:far>28?105:58);
     // Pause for contact, then gradually rejoin the shared route.
     a.delay=a.resume ? (now<=a.resume?now-a.pauseAt:(a.resume-a.pauseAt)*(1-ease((now-a.resume)/14000))):0;
-    const t=(now-a.delay)/1000+id*19.731,half=walk+rest,phase=t%(2*half),back=phase>=half;
+    const wool=a.kind==="sheep"?fleece[id]:null,shornContact=occupied(wool,now);
+    if(a.fleece)applyFleece(a,wool,now,regrow);
+    const t=(a.fleece?sheepClock(wool,now):now-a.delay)/1000+id*19.731,half=walk+rest,phase=t%(2*half),back=phase>=half;
     const time=phase%half,progress=clamp(time/walk),moving=time<walk;
     let u=back?1-progress:progress;
-    const active=now<a.until;
+    const active=shornContact||now<a.until;
     if((a.deer||id>=36&&id<=40||kind==="marmot")&&active){
       const left=(a.until-now)/1000;
       u+=(a.escape-u)*ease((12-left)/2.4)*ease(left/6);
@@ -346,7 +363,7 @@ export function updateAnimals(now,dt,pos,alarm,yaw=0,horses=[],floor=[],request,
     head.rotation.x=dip*(a.deer?1.97:a.sheep?1.48:a.hen?1.96:1.24)+down*.89-.23*pet+.033*Math.sin(t*1.9)+.044*a.pace*Math.sin(step);
     head.position.y=.046-dip*(a.deer?.207:a.sheep?.173:a.hen?.054:.124);
     a.skull.rotation.x=.11-head.rotation.x*.59+dip*.27+.056*Math.sin(t*4.7)*dip;
-    head.rotation.y=.19*Math.sin(t*.86)+.12*Math.sin(t*1.7)+down*.92;
+    head.rotation.y=.19*Math.sin((shornContact?now/1000:t)*.86)+.12*Math.sin(t*1.7)+down*.92;
     a.skull.rotation.y=(dist<4&&!active&&!moving?.32*Math.sin(t*1.3):0)+.23*Math.tanh(3*Math.sin(t*(a.bird?2.8:.51)))*(1-down)*(1-dip);
     if(!a.deer&&dist<32&&now>=(a.callAt??0)){
       if(a.callAt&&down<.5)audio.animal(kind,dist,pan(root.position,dist));

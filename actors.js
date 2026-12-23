@@ -1,3 +1,4 @@
+import {SHEAR_MS,sheepClock,occupied} from "./shearing.js";
 import {attackPace} from "./nourishment.js";
 import {finds,specimen} from "./gather.js";
 import {homes,lieDown,routines} from "./life.js";
@@ -255,6 +256,8 @@ export function actors(dt, now,viewer) {
       f.bind=p.master.student;
       f.checkBlade=p.master.bind?.result!=="hit"?p.master.bind:null;
     }
+    const lease=p.item?.sku==="shears"?Object.values(world.state?.fleece||{}).find(s=>s.holder===id&&occupied(s,now)):null;
+    f.shearing=lease?{start:lease.start,duration:world.state?.shearRules?.duration??SHEAR_MS}:null;
     f.blade=p.blade;f.reading=!!p.reading;f.chopping=p.chopping??null;f.chopPace=p.chopPace??1;
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;
@@ -354,6 +357,26 @@ export function prop(item, parent, p, fraction) {
     for(let j=0;j<7;j++)Block("Grip binding",V(0,-.095+j*.03,0),V(.04,.005,.036),T.iron,false,root);
     Oval("Disc pommel",root,V(0,-.144,0),V(.087,.084,.048),T.iron);
     if(!parent)root.rotation.z=1.57;
+  } else if(sku==="shears"){
+    // One forged iron bow, two spring arms and opposed inward edges.
+    root.jaws=[];
+    for(let j=0;j<9;j++){
+      const a=Math.PI+j*Math.PI/8,b=a+Math.PI/8;
+      const mid=(a+b)/2;
+      if(j===8)break;
+      const segment=Block("Bow spring",V(.049*Math.cos(mid),-.065+.049*Math.sin(mid),0),V(.022,.031,.020),T.iron,false,root);
+      segment.rotation.z=mid;
+    }
+    for(const sign of [-1,1]){
+      const jaw=Joint(root,"Spring arm",V(sign*.048,-.065,0));
+      root.jaws.push(jaw);
+      Block("Forged arm",V(-sign*.005,.056,0),V(.024,.127,.019),T.iron,false,jaw).rotation.z=sign*.07;
+      const edge=Form(jaw,"Triangular shear blade",T.paving,[.111,.028,.008],[.174,.023,.006,0],[.25,.012,.005],[.294,.001,.001]);
+      edge.position.x=sign*.018;
+      Block("Dark spine",V(sign*.028,.174,0),V(.013,.12,.017),T.iron,false,jaw).rotation.z=sign*.11;
+      jaw.rotation.z=-sign*.22;
+    }
+    if(!parent)root.rotation.x=Math.PI/2;
   } else if(sku==="axe"){
     Block("Ash haft",V(0,.15,0),V(.046,.81,.045),T.timber,false,root);
     Block("Poll",V(0,.487,.02),V(.087,.115,.18),T.iron,false,root);
@@ -734,6 +757,28 @@ function animateItem(f, item, start, now, local) {
       reachPalm(f,support,true,weight);
       f.head.rotation.x=nod;
     }
+    return;
+  }
+  if(item.sku==="shears"){
+    const job=f.shearing,age=job?now-job.start:-1,active=age>=0&&age<job.duration+350;
+    const weight=active?smooth(age/450)*smooth(Math.max(.2,(job.duration-age)/350)):0;
+    const beat=age/720,stroke=.5-.5*Math.cos(beat*2*Math.PI);
+    const snip=active?smooth((stroke-.25)/.48):0;
+    if(active){
+      T.bend(f,.87*weight,1.53*weight);
+      f.head.rotation.x=.24*weight;f.stroking=true;
+    }
+    const grip=active?V(.15+.10*Math.sin(beat*.72),-.115+.035*stroke,.39+.095*stroke):V(.34,.105,.31);
+    const fore=reachPalm(f,grip);
+    if(active)reachPalm(f,V(-.17,-.07,.44),true,weight);
+    f.prop.position=V(0,-.308,0);
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(active?1.22+.23*stroke:.55,active?.18*Math.sin(beat*.72):0,0)));
+    for(const [i,jaw] of f.prop.jaws.entries())jaw.rotation.z=(i===0?1:-1)*(.22-.48*snip);
+    if(active&&age>400&&Math.floor(beat)!==f.shearBeat&&stroke>.5){
+      f.shearBeat=Math.floor(beat);
+      if(local||f.audible)audio.cue("shearSnip",local?.58:.32);
+    }
+    if(!active)f.shearBeat=null;
     return;
   }
   if(item.sku==="log"||item.sku==="axe"){

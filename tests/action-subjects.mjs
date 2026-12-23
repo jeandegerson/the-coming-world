@@ -4,9 +4,9 @@ import {runInNewContext} from "node:vm";
 const el=(tag="div")=>({tag,children:[],hidden:true,style:{},dataset:{},append(c){this.children.push(c)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v}});
 const elements={actions:el(),items:el(),bag:el(),message:el(),timer:el()};
 const world={state:{bag:[],floor:[],stock:[]},now:()=>1000};
-let looked=0,chopped=null,talked=null;
+let looked=0,chopped=null,talked=null,sheared=null;
 let now=1000;world.now=()=>now;
-const ctx={world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{},portion:()=>1,
+const ctx={world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{shear(id){sheared=id},talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{shears:["Shears",""],wool:["Wool",""]},portion:()=>1,
  document:{getElementById:k=>elements[k],createElement:el}};
 const source=readFileSync("ui.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 runInNewContext(source+"\ncurrentSeat=()=>null; stand=()=>{};",ctx);
@@ -62,3 +62,12 @@ assert.deepEqual(rows(),[["Campfire:","timer","Pick up stones · 2"]]);
 world.state.bag=[{id:"s1",sku:"stone"},{id:"s2",sku:"stone"},{id:"s3",sku:"stone"}];ctx.draw();
 assert(buttons().some(b=>b.textContent==="Replace 3 stones"));
 console.log("Partial ring count and repair availability update with inventory");
+
+hand("shears");select({animal:11,kind:"sheep",shear:true});
+assert.deepEqual(rows(),[["Sheep:","Pet","Shear"],["Shears:","Stow","Drop"]]);
+buttons().find(b=>b.textContent==="Shear").onclick();
+assert.equal(sheared,11);
+select({animal:11,kind:"sheep",shear:false});
+assert.deepEqual(rows(),[["Sheep:","Pet"],["Shears:","Stow","Drop"]]);
+hand("wool");select(null);assert.deepEqual(rows(),[["Wool:","Stow","Drop"]]);
+console.log("Grounded sheep contextual actions and non-edible inventory items passed");

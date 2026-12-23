@@ -925,5 +925,86 @@ ns=await publicAction(0,"save","!n:51000:",nx,nz);nearN(ns.nourishment,0);assert
 assert(!(await db.query("select has_function_privilege('anon','tcw.food_nourishment(text,bigint)','execute') as a")).rows[0].a);
 console.log("Nourishment: full defaults, exact effort retries, no time drain, partial and complete food credit, cap, server-authoritative fractional sword scoring, five levels and private helpers passed");
 }
+
+{
+await db.exec("reset role");
+const oldObjects=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+await db.exec(readFileSync(new URL("../db/shearing.sql",import.meta.url),"utf8"));
+assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,oldObjects);
+assert.deepEqual((await db.query("select id from tcw.sheep_fleece order by id")).rows.map(r=>r.id),[11,12,13,14,15,16,17,25,26,32,33,41,46]);
+assert.deepEqual((await db.query("select ask,bid from tcw.offers where kind='shears' order by merchant")).rows,[{ask:8,bid:4},{ask:8,bid:4}]);
+await db.exec("delete from tcw.places;update tcw.horses set rider=null;update tcw.players set stamp=0,loft=false,hand=null,started=null,gold=50");
+const buyer=await play(0,"trade","60:shears",13,42),second=await play(1,"trade","60:shears",13,42);
+assert.equal(buyer.bag.find(x=>x.sku==="gold").count,42);
+const tool=buyer.bag.find(o=>o.sku==="shears").id,tool2=second.bag.find(o=>o.sku==="shears").id;
+const owner=(await db.query("select uid from tcw.players where id=$1",[buyer.id])).rows[0].uid;
+await play(0,"hold",tool,13,42);await play(1,"hold",tool2,13,42);
+await assert.rejects(play(0,"start",tool,13,42),/Inedible/);
+const point=async(id)=> (await db.query("select q.x,q.z from tcw.sheep_fleece a cross join lateral tcw.sheep_position(a,floor(extract(epoch from clock_timestamp())*1000)::bigint) q where a.id=$1",[id])).rows[0];
+const stand=async(n,id)=>{const q=await point(id);await move(n,q.x,q.z);return q};
+await assert.rejects(play(0,"shear_begin","11",13,42),/closer/);
+let q=await stand(0,11);
+let first=await play(0,"shear_begin","11",q.x,q.z),lease=first.fleece[11];
+assert.equal(lease.holder,buyer.id);
+assert.equal((await play(1)).fleece[11].holder,buyer.id);
+q=await stand(1,11);
+await assert.rejects(play(1,"shear_begin","11",q.x,q.z),/already being shorn/);
+await assert.rejects(play(0,"shear_finish","11:"+lease.start,q.x,q.z),/not completed/);
+await play(0,"shear_cancel","11:"+lease.start,q.x,q.z);
+assert.equal((await play(1)).fleece[11].holder,null);
+assert(!(await play(0)).bag.some(i=>i.sku==="wool"));
+await db.exec("update tcw.sheep_fleece set ends=ends-2000 where id=11");
+q=await stand(0,11);
+first=await play(0,"shear_begin","11",q.x,q.z);lease=first.fleece[11];
+await db.query("update tcw.sheep_fleece set started=started-10001,frozen=frozen-10001 where id=11");
+let current=(await play(0)).fleece[11];q=await point(11);await move(0,q.x,q.z);
+const target="11:"+current.start;
+const success=await play(0,"shear_finish",target,q.x,q.z);
+assert(success.shearReward.bag>=2&&success.shearReward.bag<=3);
+assert.equal(success.shearReward.floor,0);
+assert.equal(success.bag.filter(o=>o.sku==="wool").length,success.shearReward.bag);
+assert(success.fleece[11].shorn>0);assert.equal(success.fleece[12],undefined);
+assert.equal((await play(1)).fleece[11].shorn,success.fleece[11].shorn);
+await assert.rejects(play(0,"shear_finish",target,q.x,q.z),/not completed/);
+await assert.rejects(play(0,"shear_begin","11",q.x,q.z),/still growing/);
+const wool=success.bag.filter(o=>o.sku==="wool");await play(0,"hold",wool[0].id,q.x,q.z);
+let dropped=await play(0,"drop","2|"+wool[0].id,q.x,q.z);
+assert.equal(dropped.floor.filter(o=>wool.some(w=>w.id===o.id)).length,2);
+const pile=dropped.floor.find(o=>o.id===wool[0].id);
+await move(1,pile.x,pile.z);
+let picked=await play(1,"pickup","2|"+wool[0].id,pile.x,pile.z);
+assert.equal(picked.bag.filter(o=>wool.some(w=>w.id===o.id)).length,2);
+await play(0,"hold",tool,q.x,q.z);
+// The timestamp alone permits regrowth after a prolonged absence.
+await db.exec("update tcw.sheep_fleece set shorn=shorn-3600001 where id=11;update tcw.sheep_fleece set ends=ends-17000 where id=11");
+q=await stand(0,11);first=await play(0,"shear_begin","11",q.x,q.z);
+assert.equal(first.fleece[11].holder,buyer.id);
+// Moving away cancels; expiry causes no reward and another person can reserve.
+await db.exec("update tcw.players set stamp=0");
+await play(0,"save","",q.x+8,q.z);
+assert.equal((await play(0)).fleece[11].holder,null);
+await play(1,"hold",tool2,pile.x,pile.z);
+q=await stand(1,12);first=await play(1,"shear_begin","12",q.x,q.z);
+await db.exec("update tcw.sheep_fleece set ends=ends-20000 where id=12");
+assert.equal((await play(1)).fleece[12].holder,null);
+assert.equal((await db.query("select shorn from tcw.sheep_fleece where id=12")).rows[0].shorn,0);
+// Two concurrent starts from separate guests must yield precisely one reservation.
+q=await stand(0,14);await stand(1,14);
+const before0=await play(0),before1=await play(1);
+const concurrency=await Promise.allSettled([0,1].map((n)=>db.query("select public.tcw_play('shear_begin','14',$1,$2,0,$3,$4) s",[q.x,q.z,n===0?before0.rev:before1.rev,players[n]])));
+assert.equal(concurrency.filter(x=>x.status==="fulfilled").length,1);
+const winner=concurrency[0].status==="fulfilled"?0:1;
+const won=concurrency[winner].value.rows[0].s;
+await play(winner,"shear_cancel","14:"+won.fleece[14].start,q.x,q.z);
+// Capacity fallback (normal rule is unlimited).
+await db.exec("create or replace function tcw.shear_rules() returns jsonb language sql immutable set search_path='' as $$select jsonb_build_object('duration',10000,'regrow',3600000,'minYield',2,'maxYield',2,'grace',6000,'bagCapacity',0)$$");
+q=await stand(0,13);first=await play(0,"shear_begin","13",q.x,q.z);
+await db.exec("update tcw.sheep_fleece set started=started-10001,frozen=frozen-10001 where id=13");
+q=await stand(0,13);const st=(await play(0)).fleece[13].start;
+const fallback=await play(0,"shear_finish","13:"+st,q.x,q.z);
+assert.deepEqual(fallback.shearReward,{bag:0,floor:2});assert.equal(fallback.floor.filter(o=>o.id.startsWith("wool/13/")).length,2);
+assert(!(await db.query("select has_table_privilege('anon','tcw.sheep_fleece','select') a")).rows[0].a);
+console.log("Shearing: both smiths, exact tool, 13 independent routes, shared reservation, early/duplicate rejection, cancel/expiry, two-to-three wool, stacks/transfers, regrowth, capacity fallback and private state passed");
+}
 await db.close();
 }

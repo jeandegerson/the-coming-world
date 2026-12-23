@@ -1,3 +1,4 @@
+import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
 import {specialName} from "./dialogue-lines.js";
@@ -852,7 +853,7 @@ function campAction(c){
   return {camp:c.id,phase:Camp.phase(c,world.now()),stones:c.stones??5,sit:d>.95};
 }
 function pick(x,y){
-  if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
+  if(stair||sleeping||passage||mounted||boat.mine||cutting||shearJob)return;
   let best=34;
   tapped=null;
   for(const o of drops.values()){
@@ -884,7 +885,7 @@ function updateFocus(time){
   if(activity.down||time<nextFocus || !world.state)return;
   nextFocus=time+65;
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
-  if(passage || (stair&&!activity.bell) || cutting || mounted || sleeping || boat.mine || world.state.leading)
+  if(passage || (stair&&!activity.bell) || cutting || shearJob || mounted || sleeping || boat.mine || world.state.leading)
     return focusAction(null);
   if(f.blade)return;
   if(tapped){
@@ -971,8 +972,11 @@ function updateFocus(time){
     }
   }
   nearby(test);
-  for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())
-    test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind});
+  for(const a of animals)if((a.id<36||a.kind==="sheep")&&!a.deer&&!a.crow&&a.root.isEnabled()){
+    const wool=world.state.fleece?.[a.id];
+    test(a.root.position.add(V(0,a.h*a.root.scaling.y,0)),{animal:a.id,kind:a.kind,
+      ...(a.kind==="sheep"?{shear:!!world.state.shearRules&&world.online&&held()?.sku==="shears"&&canShear(a,wool,world.now(),world.state.shearRules.regrow)}:{})});
+  }
   for(const h of homes) if(h.worker){
     const r=h.worker.f.root;
     if(!h.worker.asleep&&!h.worker.common)person(r);
@@ -1345,6 +1349,64 @@ activity.campSeat=id=>{
   const p=Camp.camps.get(id).p;
   return {position:pos.clone(),height:.12,heading:Math.atan2(p.x-pos.x,p.z-pos.z)/degree};
 };
+let shearJob=null;
+function stopShear(job=shearJob,send=true){
+ if(!job||shearJob!==job)return;
+ shearJob=null;activity.shearTask=false;
+ if(f)f.shearing=null;
+ if(send&&job.start&&world.online)request("shear_cancel",job.id+":"+job.start);
+ draw();
+}
+activity.cancelShear=()=>stopShear();
+activity.shear=async id=>{
+ const a=animals[id],w=world.state.fleece?.[id],now=world.now(),q=a?.root.position;
+ if(!a||!q||shearJob||task||cutting||mounted||seat||sleeping||boat.mine||passage||reading||activity.swimming||
+    activity.down||stair||held()?.sku!=="shears"||!world.online||!world.state.shearRules||
+    !canShear(a,w,now,world.state.shearRules.regrow))return;
+ if(B.Vector3.Distance(pos,q)>REACH||obstructed(pos.add(V(0,1,0)),q.add(V(0,.38,0)),{}))return note("Move closer");
+ const job=shearJob={id,hand:held().id,origin:pos.clone(),start:0,pending:true};
+ activity.pet=null;activity.shearTask=true;draw();
+ const ok=await request("shear_begin",String(id));
+ const row=world.state?.fleece?.[id];
+ if(!ok||row?.holder!==world.state.id||!row.start){
+   if(shearJob===job)stopShear(job,false);
+   return;
+ }
+ job.start=row.start;job.pending=false;job.duration=world.state.shearRules.duration;
+ // A cancellation while the reservation RPC was in flight still releases it.
+ if(shearJob!==job){request("shear_cancel",id+":"+job.start);return}
+};
+function shearFrame(now,dt){
+ const job=shearJob;if(!job)return;
+ const a=animals[job.id],row=world.state.fleece?.[job.id],q=a.root.position;
+ if(held()?.id!==job.hand||mounted||seat||sleeping||boat.mine||passage||reading||
+    activity.swimming||activity.down||f.jumpState||!world.online||!$("items").hidden||
+    Math.hypot(stick.x,stick.z)>.09||keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||
+    keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight)return stopShear(job);
+ if(job.pending||!job.start)return;
+ if(row?.holder!==world.state.id||row.start!==job.start||now>row.end||
+    B.Vector3.Distance(pos,q)>REACH+.15)return stopShear(job);
+ const dx=q.x-pos.x,dz=q.z-pos.z,d=Math.hypot(dx,dz),angle=Math.atan2(dx,dz);
+ facing=turn(facing,angle,dt*10);
+ if(d>1.06){
+   const step=Math.min(d-1.06,dt*1.45);
+   const next=pos.add(V(dx*step/d,0,dz*step/d));
+   if(free(next,true))pos=next;
+   else if(d>1.5)return stopShear(job);
+ }
+ f.root.position=pos;f.root.rotation.y=facing;
+ if(d>1.4&&now-job.start>1800)return stopShear(job);
+ f.shearing=d<=1.4?{start:job.start,duration:job.duration}:null;
+ if(now>=job.start+job.duration&&d<=1.4){
+   job.pending=true;f.shearing=null;
+   request("shear_finish",job.id+":"+job.start).then(ok=>{
+     if(ok){const r=world.state.shearReward;
+       if(r?.bag>0)personalMessage("You gathered "+r.bag+" bundle"+(r.bag===1?"":"s")+" of wool.");
+       if(r?.floor>0)personalMessage(r.floor+" bundle"+(r.floor===1?"":"s")+" of wool left beside the sheep.");
+     }
+   }).finally(()=>stopShear(job,false));
+ }
+}
 let task=null;
 activity.cancelCamp=()=>{task=null;activity.campTask=null;choose(null)};
 activity.startCamp=async(op,id)=>{
@@ -1848,6 +1910,7 @@ function frame() {
     const bend=Math.sin(Math.PI*reach);
     if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
+  shearFrame(now,dt);
   f.reading=reading;
   f.inSaddle=!!mounted;f.afloat=!!boat.mine;
   if(!mounted&&!boat.mine)hold(f, f.downAt||task||activity.swimming?null:held(), activity.swimming?null:world.state.started, now, true);
@@ -1882,7 +1945,7 @@ function frame() {
   if(passenger && now<ferry.departed+9000)passenger.root.position=T.punt.position.add(V(0,.04,0));
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
-  updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers);
+  updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers,world.state.fleece,world.state.shearRules?.regrow);
   view(dt);
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);
@@ -1891,7 +1954,7 @@ function frame() {
   stream(pos);pineStream(pos);
   if(mobile&&!smoothGraphics){
     const sample=[pos.x,pos.y,pos.z,yaw,pitch];
-    if(!graphicsPose||sample.some((v,i)=>Math.abs(v-graphicsPose[i])>.0005)||f.blade||f.jumpState||f.chopping||task||boat.mine||mounted){
+    if(!graphicsPose||sample.some((v,i)=>Math.abs(v-graphicsPose[i])>.0005)||f.blade||f.jumpState||f.chopping||shearJob||task||boat.mine||mounted){
       wakeGraphics();
       graphicsPose=sample;
     }else if(!idleGraphics&&performance.now()-lastGraphicsMotion>6000){

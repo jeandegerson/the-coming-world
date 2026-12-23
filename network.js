@@ -347,7 +347,7 @@ async function rpc(op, target = "", retried=false, checkpointTarget=effortTarget
   if(data.nourished>=.5)events.nourished?.(data.nourishment);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if ((op==="contact"&&data.accepted)||["build","ignite","fuel","douse","clearcamp","restorecamp","cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
+    if ((op==="contact"&&data.accepted)||["shear_begin","shear_finish","shear_cancel","build","ignite","fuel","douse","clearcamp","restorecamp","cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 // Keep one unsent checkpoint and one pending refresh. Always capture the

@@ -220,7 +220,7 @@ export function draw() {
     return;
   }
   if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
-  const key = JSON.stringify([activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -229,6 +229,10 @@ export function draw() {
   bar.replaceChildren();
 
   const panel=bar;
+  if(activity.shearTask){
+    actionRow(panel,"Sheep",row=>{part(row,"small","","Shearing…");button(row,"Cancel",activity.cancelShear);});
+    return;
+  }
   if(activity.campTask){
     actionRow(panel,"Campfire",row=>{
       part(row,"small","",activity.campTask+"…");
@@ -289,10 +293,11 @@ export function draw() {
   else if(a?.tree){
     if(i?.sku==="axe")button(bar,"Chop",()=>{choose(null);activity.chop(a)});
   }else if(a?.animal!=null){
-    const pet=a.kind==="cat"||a.kind==="dog";
+    const pet=a.kind==="cat"||a.kind==="dog"||a.kind==="sheep";
     const food=pet?["fish"]:a.kind==="hen"?["bread","strawberry"]:["apples","pear"];
     const touch=event=>{choose(null);activity.touchAnimal(a.animal,event);};
     if(pet)button(bar,"Pet",()=>touch("pet"));
+    if(a.kind==="sheep"&&a.shear&&i?.sku==="shears")button(bar,"Shear",()=>{choose(null);activity.shear(a.animal)});
     if(!s.started&&food.includes(i?.sku))button(bar,"Feed",()=>touch("offer"));
     else if(!pet)a=choice=null;
   }
