@@ -44,3 +44,39 @@ assert(Math.abs(peer.root.position.y-deep.y)<.01);
 assert(peer.body.rotation.x>0);
 world.peers.clear();
 console.log("River and tarn wading/swimming, bridges, floating pose, remote swimmer and separate transparent water pass");
+
+// A moving swimmer has distinct reach, catch, pull and kick/glide phases;
+// both arms and both legs must return continuously to the start of a cycle.
+const swimmer=traveler("stroke-test");
+swimmer.root.position=R.V(center,deep.y,45);
+let handRange=[Infinity,-Infinity],kickRange=[Infinity,-Infinity],maxStep=0,previousHand=null;
+for(let i=0;i<240;i++){
+ T.Animate(swimmer,1,false,1/60);
+ swimPose(swimmer,deep,1/60,1.19);
+ const shoulder=swimmer.leftArm.computeWorldMatrix(true).getTranslation();
+ const elbow=swimmer.leftElbow.computeWorldMatrix(true).getTranslation();
+ const palm=B.Vector3.TransformCoordinates(R.V(0,-.308,0),swimmer.leftElbow.computeWorldMatrix(true));
+ const hip=swimmer.leftLeg.computeWorldMatrix(true).getTranslation();
+ const knee=swimmer.leftKnee.computeWorldMatrix(true).getTranslation();
+ const head=swimmer.head.computeWorldMatrix(true).getTranslation();
+ assert(Math.abs(B.Vector3.Distance(shoulder,elbow)-.274)<.002);
+ assert(Math.abs(B.Vector3.Distance(hip,knee)-.364)<.002);
+ assert(head.y>deep.level-.02);
+ if(i>60){
+   handRange=[Math.min(handRange[0],Math.abs(palm.x-center)),Math.max(handRange[1],Math.abs(palm.x-center))];
+   kickRange=[Math.min(kickRange[0],swimmer.leftKnee.rotation.x),Math.max(kickRange[1],swimmer.leftKnee.rotation.x)];
+   if(previousHand)maxStep=Math.max(maxStep,B.Vector3.Distance(previousHand,palm));
+   previousHand=palm;
+ }
+}
+assert(handRange[1]-handRange[0]>.32,"distinct reach and pull");
+assert(kickRange[1]-kickRange[0]>.8,"separate kick and glide");
+assert(maxStep<.10,"continuous stroke");
+for(let i=0;i<60;i++){T.Animate(swimmer,0,false,1/60);swimPose(swimmer,deep,1/60,0);}
+assert(swimmer.body.rotation.x<.25,"gentle treading instead of forward strokes");
+// Exit the water without leaving either arm attached to an IK pose.
+for(let i=0;i<75;i++){T.Animate(swimmer,1,false,1/60);swimPose(swimmer,null,1/60,2.25);}
+assert.equal(swimmer.swimWeight,0);
+assert.equal(swimmer.leftArm.rotationQuaternion,null);
+assert.equal(swimmer.rightArm.rotationQuaternion,null);
+console.log("Breaststroke reach, catch, pull, delayed kick, head clearance, smooth idle and walking reset passed",handRange,kickRange,maxStep);

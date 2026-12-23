@@ -177,36 +177,67 @@ export function recover(f,now){
   }
 }
 
-// A surface breaststroke blends with the existing articulated walking rig.
-// The simulated root remains near the water surface; legs and arms trail
-// under the water, while the neck keeps the swimmer's face above it.
+// A leisurely breaststroke: reach and glide, outsweep, catch and pull,
+// recover the hands while folding the heels, then kick and close the legs.
+// Coordinates for the palms live in torso space so the arms actually reach
+// in the direction of travel rather than simply rotating like paddles.
+// [hand width, height, depth, thigh pitch, knee flex, thigh spread, ankle,
+//  chest lift] at evenly spaced instants in a closed stroke cycle.
+const breaststroke=[
+  [.13,.94,.22, -.02,.08,.035,-.05,0],
+  [.19,.93,.21, -.02,.08,.035,-.05,0],
+  [.49,.81,.19, -.06,.12,.06,-.06,.24],
+  [.64,.57,.22, -.14,.32,.12,-.12,.76],
+  [.42,.39,.32, -.38,.92,.28,-.37,1],
+  [.17,.48,.34, -.48,1.30,.39,-.55,.85],
+  [.12,.76,.28, -.31,.84,.49,-.33,.42],
+  [.13,.94,.22, -.05,.17,.42,-.08,.10],
+  [.13,.94,.22,  .02,.08,.14,-.06,0],
+  [.13,.94,.22, -.02,.08,.035,-.05,0],
+];
+function strokeSample(phase){
+  const t=phase*breaststroke.length,i=Math.floor(t),u=t-i,n=breaststroke.length;
+  const a=breaststroke[(i+n-1)%n],b=breaststroke[i%n],c=breaststroke[(i+1)%n],d=breaststroke[(i+2)%n];
+  // Periodic cubic interpolation avoids a stop or jerk at phase boundaries.
+  return b.map((v,j)=>v+.5*u*(c[j]-a[j]+u*(2*a[j]-5*v+4*c[j]-d[j]+u*(3*(v-c[j])+d[j]-a[j]))));
+}
 export function swimPose(f,water,dt,speed=f.groundSpeed||0){
-  const weight=water?.swim||0;
+  const target=water?.swim||0;
+  const prev=f.swimWeight??target;
+  f.swimWeight=prev+(target-prev)*(1-Math.exp(-dt*9));
+  if(Math.abs(f.swimWeight-target)<.003)f.swimWeight=target;
+  const weight=f.swimWeight;
   if(weight<.001){f.swimMotion=0;return}
   const moving=clamp(speed/1.15);
-  f.swimMotion=(f.swimMotion||0)+(moving-(f.swimMotion||0))*(1-Math.exp(-dt*8));
+  f.swimMotion=(f.swimMotion||0)+(moving-(f.swimMotion||0))*(1-Math.exp(-dt*5));
   const motion=f.swimMotion;
-  f.swimCycle=(f.swimCycle||0)+dt*(2.1+2.65*motion);
-  const beat=f.swimCycle,stroke=.5+.5*Math.sin(beat);
-  const pitch=.12+1.04*motion;
-  const lerp=(a,b,w=weight)=>a+(b-a)*w;
-  f.body.position.y=lerp(f.body.position.y,.43+.48*motion+.034*Math.sin(beat*2));
-  f.body.position.z=lerp(f.body.position.z,.05*motion);
+  f.swimCycle=((f.swimCycle||0)+dt*(.47+.24*motion))%1;
+  const phase=f.swimCycle,beat=phase*Math.PI*2;
+  const [width,reach,depth,thigh,knee,splay,ankle,lift]=strokeSample(phase);
+  const mix=(a,b,w)=>a+(b-a)*w,lerp=(a,b)=>mix(a,b,weight);
+  const pitch=mix(.11,1.27-.24*lift,motion);
+  f.body.position.y=lerp(f.body.position.y,mix(.535+.018*Math.sin(beat*2),.85+.075*lift,motion));
+  f.body.position.z=lerp(f.body.position.z,.065*lift*motion);
   f.body.rotation.x=lerp(f.body.rotation.x,pitch);
-  f.body.rotation.y=lerp(f.body.rotation.y,0);
-  f.body.rotation.z=lerp(f.body.rotation.z,.04*Math.sin(beat)*motion);
-  f.head.rotation.x=lerp(f.head.rotation.x,-.81*pitch+.045*Math.sin(beat));
-  f.cape.rotation.x=lerp(f.cape.rotation.x,-.24-motion*.19);
-  for(const [i,leg,knee,arm,elbow] of [[0,f.leftLeg,f.leftKnee,f.leftArm,f.leftElbow],[1,f.rightLeg,f.rightKnee,f.rightArm,f.rightElbow]]){
-    const side=i?1:-1,offset=motion>.4?0:i*Math.PI;
-    const kick=.5+.5*Math.cos(beat+offset+.9);
-    arm.rotationQuaternion=elbow.rotationQuaternion=null;
-    arm.rotation.set(lerp(arm.rotation.x,-.67-1.02*motion*(1-stroke)),lerp(arm.rotation.y,side*.2*stroke),lerp(arm.rotation.z,side*(.58+.8*stroke)));
-    elbow.rotation.set(lerp(elbow.rotation.x,-.30-.77*stroke),0,0);
-    leg.rotation.set(lerp(leg.rotation.x,-.19+.23*kick),0,lerp(leg.rotation.z,side*(.12+.29*kick)*motion));
-    knee.rotation.x=lerp(knee.rotation.x,.25+1.02*kick);
-    f.boots[i].rotation.x=lerp(f.boots[i].rotation.x,.22+.42*motion);
+  f.body.rotation.y=lerp(f.body.rotation.y,.025*Math.sin(beat)*(1-motion));
+  f.body.rotation.z=lerp(f.body.rotation.z,.025*Math.cos(beat));
+  f.head.rotation.x=lerp(f.head.rotation.x,-.91*pitch+.035*Math.sin(beat));
+  f.cape.rotation.x=lerp(f.cape.rotation.x,-.12-.08*motion+.055*Math.sin(beat-.9));
+  f.cape.rotation.z=lerp(f.cape.rotation.z,.025*Math.sin(beat-.7));
+  for(const [i,leg,joint] of [[0,f.leftLeg,f.leftKnee],[1,f.rightLeg,f.rightKnee]]){
+    const side=i?1:-1;
+    // Idle swimmers scull with the hands and alternate small supporting kicks.
+    const scull=beat+i*.46,kick=.5+.5*Math.sin(beat+i*Math.PI);
+    const x=mix(.43+.12*Math.cos(scull),width,motion);
+    const y=mix(.25+.07*Math.sin(scull),reach,motion);
+    const z=mix(.24+.10*Math.sin(scull+.7),depth,motion);
+    reachPalm(f,V(side*x,y,z),!i,weight,V(side*.92,-.65,-.32));
+    leg.rotation.set(lerp(leg.rotation.x,mix(-.24+.13*kick,thigh,motion)),0,
+      lerp(leg.rotation.z,side*mix(.16+.08*kick,splay,motion)));
+    joint.rotation.set(lerp(joint.rotation.x,mix(.48+.37*kick,knee,motion)),0,0);
+    f.boots[i].rotation.x=lerp(f.boots[i].rotation.x,mix(.13,ankle,motion));
   }
+  f.swimArms=true;
   f.stroking=true;
 }
 export const chopBeat=1160;
@@ -281,9 +312,9 @@ export function actors(dt, now,viewer) {
         if(p.support)f.body.position.y+=Math.max(0,p.support-(state?.height||0));
       }
       recover(f,now);
-      if(wet&&!p.aboard&&!p.sleeping&&!p.seat&&!p.downAt)swimPose(f,wet,dt,reset?0:Math.hypot(r.position.x-prev.x,r.position.z-prev.z)/Math.max(.001,dt));
-      else f.swimMotion=0;
-    }
+      if(!p.aboard&&!p.sleeping&&!p.seat&&!p.downAt)swimPose(f,wet,dt,reset?0:Math.hypot(r.position.x-prev.x,r.position.z-prev.z)/Math.max(.001,dt));
+      else f.swimMotion=f.swimWeight=0;
+    }else f.swimMotion=f.swimWeight=0;
   }
 }
 export function portion(item, started, now) {
@@ -479,7 +510,7 @@ export function prop(item, parent, p, fraction) {
 }
 // The elbow joint is 27.4 cm from the shoulder. The centre of the palm
 // sits another 30.8 cm down the forearm, in the figure's local space.
-function reachPalm(f, palm, left=false, weight=1) {
+function reachPalm(f, palm, left=false, weight=1, pole=null) {
   const shoulder=left?f.leftArm:f.rightArm, joint=left?f.leftElbow:f.rightElbow;
   const upper = 0.274,
     lower = 0.308;
@@ -490,7 +521,7 @@ function reachPalm(f, palm, left=false, weight=1) {
   );
   const axis = reach.normalize();
   const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
-  const bend = V(left?-.78:.78, -1, -0.24);
+  const bend = pole??V(left?-.78:.78, -1, -0.24);
   bend.subtractInPlace(axis.scale(Vec.Dot(axis, bend))).normalize();
   const elbow = axis
     .scale(along)
@@ -502,8 +533,8 @@ function reachPalm(f, palm, left=false, weight=1) {
   const arm = aim(elbow),
     fore = aim(wrist);
   const relative=Q.Inverse(arm).multiply(fore);
-  shoulder.rotationQuaternion=left?Q.Slerp(Q.FromEulerVector(shoulder.rotation),arm,weight):arm;
-  joint.rotationQuaternion=left?Q.Slerp(Q.FromEulerVector(joint.rotation),relative,weight):relative;
+  shoulder.rotationQuaternion=weight<1?Q.Slerp(Q.FromEulerVector(shoulder.rotation),arm,weight):arm;
+  joint.rotationQuaternion=weight<1?Q.Slerp(Q.FromEulerVector(joint.rotation),relative,weight):relative;
   return fore;
 }
 function rotate(v, q) {

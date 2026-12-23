@@ -11,7 +11,7 @@ for(const [x,z,expected] of [[0,0,1],[-622,brook(622),0],[-947,183,0],[-300,18,.
   boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch:.5,
   sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,
   yaw:0,boom:4,V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},
-  T:{RiverCenter:()=>30,riverWidth:()=>8,floorHeight:()=>0,inChurch:()=>false},inChapel:()=>x===-947,
+  T:{RiverCenter:()=>30,riverWidth:()=>8,floorHeight:()=>0,cameraGround:()=>0,waterContact:()=>null,inChurch:()=>false},inChapel:()=>x===-947,
   sheltered:()=>false,brook,clearing,acousticSources:null,world:{now:()=>1},
   audio:{surroundings(){},VillageSoundscape(...args){sound=args}},bubbles:[]
  });
@@ -19,3 +19,52 @@ for(const [x,z,expected] of [[0,0,1],[-622,brook(622),0],[-947,183,0],[-300,18,.
  assert(sound[1]>=0&&sound[1]<=1&&sound[3]>0);
 }
 console.log("First camera and sound updates passed");
+
+// Exercise the real camera with the real river and tarn terrain, crossing
+// both shores in both directions and looking in four compass directions
+// at the steepest ordinary downward/upward camera angles.
+const {T}=await import("../tools/scene.mjs");
+function shoreTrace(x,z,toX,toZ,yaw,pitch,dt){
+ const ctx={boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch,
+  sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,yaw,boom:4.48,
+  V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},T,inChapel:()=>false,
+  sheltered:()=>false,brook,clearing,channel:()=>126,acousticSources:null,world:{now:()=>1},
+  audio:{surroundings(){},VillageSoundscape(){}},bubbles:[]};
+ runInNewContext(view+"\nthis.step=view;",ctx);
+ let max=0,nearMax=0,angular=0,past=null,pastTilt,swimChanges=0,lastSwim=false,minClearance=Infinity;
+ const length=Math.hypot(toX-x,toZ-z);
+ let travel=0;
+ for(let j=0;;j++){
+   ctx.pos.x=x+(toX-x)*travel/length;ctx.pos.z=z+(toZ-z)*travel/length;
+   const wet=T.waterContact(ctx.pos.x,ctx.pos.z);
+   ctx.pos.y=wet?.y??T.floorHeight(ctx.pos.x,ctx.pos.z);
+   const swimming=(wet?.swim||0)>.28;
+   ctx.activity.water=wet;ctx.activity.swimming=swimming;
+   ctx.step(dt);
+   const q=ctx.camera.position,water=T.waterContact(q.x,q.z,true);
+   if(water?.depth>=.38)minClearance=Math.min(minClearance,q.y-water.level);
+   if(past){
+     const delta=Vector3.Distance(q,past);
+     max=Math.max(max,delta);
+     if(swimming!==lastSwim){swimChanges++;nearMax=Math.max(nearMax,delta);}
+     angular=Math.max(angular,Math.abs(ctx.camera.rotation.x-pastTilt));
+   }
+   past=q.clone();pastTilt=ctx.camera.rotation.x;lastSwim=swimming;
+   if(travel>=length)break;
+   travel=Math.min(length,travel+dt*(wet?.depth>.03?2.25-.78*smooth(wet.depth/.75)-.28*wet.swim:2.25));
+ }
+ assert(swimChanges>=1);
+ assert(minClearance>=.259,"camera underwater");
+ return {max,nearMax,angular};
+}
+let worst=0,threshold=0,angle=0;
+const c=T.RiverCenter(45),w=T.riverWidth(45);
+for(const dt of [1/30,1/60])for(const pitch of [-22*Math.PI/180,4*Math.PI/180,.65])
+ for(const yaw of [0,Math.PI/2,Math.PI,3*Math.PI/2])
+  for(const [x,z,tx,tz] of [[c-w-7,45,c+w+7,45],[c+w+7,45,c-w-7,45],[113,167,113,147],[113,147,113,167]]){
+   const r=shoreTrace(x,z,tx,tz,yaw,pitch,dt);
+   worst=Math.max(worst,r.max);threshold=Math.max(threshold,r.nearMax);angle=Math.max(angle,r.angular);
+   assert(r.max<.22,"shoreline orbit snap: "+JSON.stringify({x,z,tx,tz,yaw,pitch,dt,...r}));
+   assert(r.nearMax<.14,"snap at swim threshold: "+JSON.stringify({x,z,tx,tz,yaw,pitch,dt,...r}));
+  }
+console.log("River and tarn camera sweeps, 30/60 FPS, four bearings and three angles:",{worst,threshold,angle});

@@ -2407,6 +2407,10 @@ export function bend(f,pitch,knee){
 }
 export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
   for(const ankle of f.boots)ankle.rotation.x=0;
+  if(f.swimArms){
+    f.rightArm.rotationQuaternion=f.rightElbow.rotationQuaternion=null;
+    f.swimArms=false;
+  }
   if(f.stroking){
     f.leftArm.rotationQuaternion=f.leftElbow.rotationQuaternion=null;
     f.leftElbow.rotation=rot(-16,0,0);
@@ -2874,6 +2878,15 @@ export function waterContact(x,z,underBridge=false){
    const level=alpineWater(z);return make(level,Math.min(level,floorHeight(x,z)),"torrent");
  }
  return null;
+}
+// Camera collision uses the actual underwater terrain, not the old flat
+// village walking plane. A camera above a bridge still respects the deck;
+// below its arch it can continue to follow a swimmer.
+export function cameraGround(x,z,pivotY){
+ const water=waterContact(x,z,true);
+ if(!water)return floorHeight(x,z);
+ const deck=deckAt(x,z);
+ return deck!==null&&pivotY>=deck+.12?deck:water.bed;
 }
 const valleyY = (z) =>
   Math.max(0, z - 1260) * 0.067 + Math.min(0, z + 140) * 0.008;

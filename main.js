@@ -1717,7 +1717,7 @@ function walk(dt) {
   }
   f.root.rotation.y = facing;
 }
-let followHeight,followRange,boomProbe;
+let followHeight,followRange,boomProbe,followPivotY,wetFollow=false,lastPivotX,lastPivotZ;
 function view(dt) {
   if(boat.mine && held()?.sku!=="rod" && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
@@ -1731,35 +1731,70 @@ function view(dt) {
   // independently. The -9 degree input limit clears even the rising river.
   const tilt=pitch;
   const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:4.48;
-  const height=sleeping?.89:mounted?2.17:activity.swimming?1.86:1.46;
+  const height=sleeping?.89:mounted?2.17:1.46+.40*(activity.water?.swim||0);
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
   followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
   if(Math.abs(followRange-range)<.0001)followRange=range;
   if(Math.abs(followHeight-height)<.0001)followHeight=height;
   const pivot=(seat&&startSeat?startSeat:pos).add(V(0,followHeight,0));
+  // Keep the orbit responsive horizontally, but damp the change in shoreline
+  // elevation until the character is back on dry land. Never lag a teleport.
+  const close=followPivotY!==undefined&&Math.hypot(pivot.x-lastPivotX,pivot.z-lastPivotZ)<2;
+  if(close&&!mounted&&!sleeping&&!boat.mine&&!seat&&(activity.water||wetFollow)){
+    followPivotY+=(pivot.y-followPivotY)*(1-Math.exp(-dt*9));
+    wetFollow=!!activity.water||Math.abs(followPivotY-pivot.y)>.002;
+    if(wetFollow)pivot.y=followPivotY;
+    else followPivotY=pivot.y;
+  }else {followPivotY=pivot.y;wetFollow=!!activity.water;}
+  lastPivotX=pivot.x;lastPivotZ=pivot.z;
   const back=V(-Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
-  let desired=followRange;
+  let desired=followRange,terrainLift=0;
   if(!boat.mine){
-    const probe=[pivot.x,pivot.y,pivot.z,back.x,back.y,back.z,followRange];
-    if(boomProbe && probe.every((v,i)=>v===boomProbe[i]))desired=boomProbe[7];
-    else {
+    // At a low viewing angle, raise the orbit gently over a rising bank
+    // before shortening it. Otherwise the first contact with dry ground
+    // can collapse the boom by a metre in a single frame, even after
+    // the swimmer has already returned to walking. Tall obstacles still
+    // shorten the boom, and the normal collision limit is retained.
+    const liftLimit=mounted||sleeping||seat?0:2.6*ease(-tilt/.20);
+    const probe=[pivot.x,pivot.y,pivot.z,back.x,back.y,back.z,followRange,liftLimit];
+    if(boomProbe && probe.every((v,i)=>v===boomProbe[i])){
+      desired=boomProbe[8];terrainLift=boomProbe[9];
+    }else {
       for (let d = 0.06; d <= desired; d += 0.08) {
         const px=pivot.x+back.x*d,pz=pivot.z+back.z*d;
-        if (pivot.y+back.y*d < (activity.swimming?(T.waterContact(px,pz,true)?.level??T.floorHeight(px,pz)):T.floorHeight(px,pz)) + 0.15) {
-          desired = Math.max(0, d - 0.12);
+        // floorHeight is the old dry-travel plane inside the village.
+        // Over water use the actual riverbed, regardless of swim state.
+        const ground=T.cameraGround(px,pz,pivot.y);
+        const gap=ground+.15-(pivot.y+back.y*d);
+        if(gap<=0)continue;
+        const lift=gap*followRange/d;
+        terrainLift=Math.max(terrainLift,Math.min(liftLimit,lift));
+        if(lift>liftLimit){
+          desired=Math.max(0,d-.12);
           break;
         }
       }
-      boomProbe=[...probe,desired];
+      boomProbe=[...probe,desired,terrainLift];
     }
   } else boomProbe=null;
   boom = Math.min(desired, boom + dt * 6);
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
   camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
   camera.position=pivot.add(back.scale(boom));
-  if(activity.swimming){const w=T.waterContact(camera.position.x,camera.position.z,true);if(w)camera.position.y=Math.max(camera.position.y,w.level+.26);}
-  camera.rotation=V(tilt-(1.6*degree*boom)/4.48,yaw,0);
+  camera.position.y+=terrainLift*boom/Math.max(.001,followRange);
+  // Water is not a solid obstacle for the boom. Keep the eye above the
+  // surface continuously, even when the player is merely wading or on shore.
+  // The shallow margin eases the correction to zero rather than toggling it
+  // at the swimming threshold. Preserve aim at the same pivot if lifted.
+  let cameraLift=0;
+  if(!boat.mine){
+    const w=T.waterContact(camera.position.x,camera.position.z,true);
+    if(w)cameraLift=Math.max(0,w.level+.26-camera.position.y)*ease(w.depth/.38);
+    camera.position.y+=cameraLift;
+  }
+  const aimTilt=terrainLift+cameraLift>0?Math.atan2(camera.position.y-pivot.y,Math.max(.001,Math.cos(tilt)*boom)):tilt;
+  camera.rotation=V(aimTilt-(1.6*degree*boom)/4.48,yaw,0);
   const impact=f.bind?.time>=(f.checkBlade?.time??0)?f.bind:f.checkBlade;
   if(impact&&impact.result!=="hit"&&impact.force>.62){
     const t=(world.now()-impact.time)/156;
@@ -1922,8 +1957,8 @@ function frame() {
     recover(f,now);
     if(!f.downAt){activity.down=false;choose(null)}
   }
-  if(activity.water&&!mounted&&!boat.mine&&!sleeping&&!seat&&!passage&&!activity.down)swimPose(f,activity.water,dt);
-  else f.swimMotion=0;
+  if(!mounted&&!boat.mine&&!sleeping&&!seat&&!passage&&!activity.down)swimPose(f,activity.water,dt);
+  else f.swimMotion=f.swimWeight=0;
   if(activity.pet){
     const {a,start}=activity.pet,t=(performance.now()-start-580)/1960;
     if(t>=1||sleeping||boat.mine||passage)activity.pet=null;
