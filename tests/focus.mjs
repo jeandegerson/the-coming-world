@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import B from "babylonjs";
+import {attackPace,footSpeed,waterSpeed,movementEffort,swingEffort} from "../nourishment.js";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTalk:()=>true,canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -253,3 +254,28 @@ clock+=2000;ctx.swordFrame(clock);
 ctx.stick=V();press();ctx.stick=V(0,0,1);release();
 assert.equal(ctx.f.blade.side,0);
 console.log("Neutral thrust, buffered release direction and descending cut passed");
+
+// Exercise the real walk() at all nourishment levels, preserving the earlier
+// fully nourished movement and input tests above.
+let factor=1,spent=0;
+Object.assign(ctx,{physical:()=>factor,spendEffort:a=>{spent+=a},EFFORT:(await import("../nourishment.js")).EFFORT,
+  waterSpeed,footSpeed,movementEffort,held:()=>null,mounted:null,seat:null,reading:false,passage:false,
+  sleeping:false,landing:null,activity:{...ctx.activity,swimming:false,water:null,tutor:null,down:false},
+  stick:V(0,0,1),keys:{},pos:V(),facing:0,yaw:0,free:()=>true,updateWater:()=>null,draw(){},choose(){}});
+ctx.f.blade=null;ctx.f.jumpState=null;ctx.f.rebound=null;ctx.f.sprint=0;ctx.f.casting=false;
+for(const p of [.9,.925,.95,.975,1]){
+ factor=p;ctx.activity.water=null;ctx.activity.swimming=false;
+ for(const [pace,speed] of [[0,2.25],[.5,3.425],[1,4.6*p]]){
+  ctx.stick.sprint=pace;ctx.f.sprint=pace;const begin=ctx.pos.z;
+  for(let i=0;i<60;i++)ctx.walk(1/60);
+  assert(Math.abs(ctx.pos.z-begin-speed)<.001,JSON.stringify([p,pace,ctx.pos.z-begin,speed]));
+ }
+ ctx.activity.water={depth:2,swim:1};ctx.activity.swimming=true;
+ const begin=ctx.pos.z;ctx.f.sprint=0;
+ for(let i=0;i<60;i++)ctx.walk(1/60);
+ assert(Math.abs(ctx.pos.z-begin-waterSpeed(ctx.activity.water,p,true))<.001);
+}
+ctx.stick=V();const beforeSpend=spent;for(let i=0;i<60;i++)ctx.walk(1/60);assert.equal(spent,beforeSpend);
+ctx.activity.swimming=false;ctx.activity.water=null;ctx.stick=V(0,0,1);ctx.stick.sprint=.5;ctx.f.sprint=.5;
+for(let i=0;i<60;i++)ctx.walk(1/60);assert.equal(spent,beforeSpend);
+console.log("Actual walk/swim integrator at all five nourishment levels, no drain while idle or jogging passed");

@@ -1,3 +1,4 @@
+import {physicalFactor,clampNourishment,effortTarget,attackPace} from "./nourishment.js";
 import {validExchange} from "./dialogue.js";
 import {finds} from "./gather.js";
 const url = "https://tiohseyhyuvczlslvnzj.supabase.co",
@@ -9,12 +10,44 @@ export const world = {
   peers: new Map(),
   now: () => Date.now() + world.offset,
 };
+let effortOwner=null,effortAck=0,effortPending=0,lastEffortCache=0;
+const effortKey=()=>effortOwner?"tcw.effort."+effortOwner:null;
+function cacheEffort(){
+  const key=effortKey();if(!key)return;
+  try{
+    const target=effortTarget(effortAck,effortPending);
+    if(target>effortAck)localStorage.setItem(key,String(target));
+    else localStorage.removeItem(key);
+  }catch{}
+}
+function syncEffort(data){
+  if(!Number.isSafeInteger(data.effortMilli)||data.effortMilli<0)return;
+  if(effortOwner!==data.id){
+    effortOwner=data.id;effortAck=data.effortMilli;effortPending=0;
+    try{
+      const saved=Number(localStorage.getItem(effortKey()));
+      if(Number.isSafeInteger(saved)&&saved>effortAck&&saved-effortAck<=100000)effortPending=(saved-effortAck)/1000;
+    }catch{}
+  }else{
+    effortPending=Math.max(0,effortPending-Math.max(0,data.effortMilli-effortAck)/1000);
+    effortAck=Math.max(effortAck,data.effortMilli);
+  }
+  cacheEffort();
+}
+export function nourishment(){return clampNourishment((world.state?.nourishment??100)-(effortTarget(effortAck,effortPending)-effortAck)/1000)}
+export function physical(){return physicalFactor(nourishment(),world.state?.maxLoss??.10)}
+export function spendEffort(amount){
+  if(!world.online||document.hidden||!Number.isSafeInteger(world.state?.effortMilli)||!Number.isFinite(amount)||amount<=0)return;
+  effortPending+=Math.min(amount,nourishment());
+  const now=performance.now();
+  if(now-lastEffortCache>=1000){lastEffortCache=now;cacheEffort();}
+}
 function readBlade(move,time){
   if(!["guard","wind","cut","lower","stun"].includes(move?.mode)||
         !Number.isFinite(move.at)||move.at>time+100||
         (["cut","lower"].includes(move.mode)&&!(Number.isFinite(move.power)&&move.power>=0&&move.power<=1))||
         (move.mode==="stun"&&!(Number.isFinite(move.length)&&move.length>0&&move.length<=1500)))return null;
-  return {quick:move.mode==="cut"&&move.quick===true,drive:Number.isFinite(move.drive)?Math.max(-1,Math.min(1,move.drive)):0,mode:move.mode,at:move.at,auto:move.auto===true,
+  return {physical:attackPace(move),quick:move.mode==="cut"&&move.quick===true,drive:Number.isFinite(move.drive)?Math.max(-1,Math.min(1,move.drive)):0,mode:move.mode,at:move.at,auto:move.auto===true,
         since:Number.isFinite(move.since)&&move.since<=move.at?move.since:move.at,
         side:[-1,0,1,2,3].includes(move.side)?move.side:0,
         changed:Number.isFinite(move.changed)&&move.changed>=move.at&&move.changed<=time+100?move.changed:move.at,
@@ -121,6 +154,7 @@ export async function connect(current, callbacks) {
       p.fishBite=p.cast&&p.item?.sku==="rod"&&Number.isFinite(p.fishBite)&&p.fishBite<=p.t+500&&p.fishBite>=p.t-11000?p.fishBite:null;
       const fr=p.fishResult;
       p.fishResult=p.item?.sku==="rod"&&Number.isFinite(fr?.at)&&fr.at<=p.t+500&&fr.at>=p.t-3000?{at:fr.at,caught:fr.caught===true}:null;
+      p.chopPace=attackPace({physical:p.chopPace});
       p.water=p.water===true&&!p.mount&&!p.aboard&&!p.sleeping&&!p.seat;
       p.downAt=Number.isFinite(p.downAt)&&p.downAt<=p.t+100&&p.downAt>p.t-5400?p.downAt:0;
       p.engaged=p.engaged===true&&p.item?.sku==="sword";
@@ -216,10 +250,11 @@ export async function connect(current, callbacks) {
     if (world.online && !document.hidden) request("read");
   }, 30000);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) checkpoint();
+    if (document.hidden) {cacheEffort();checkpoint();}
     else {lastPose=null;lastSend=0;request("read");}
   });
   window.addEventListener("online", () => request("read"));
+  window.addEventListener("pagehide",cacheEffort);
 }
 function send(event, payload) {
   if (world.online) channel.send({ type: "broadcast", event, payload });
@@ -267,14 +302,19 @@ export async function say(text) {
   events.speech(world.state.id, text);
   return true;
 }
-async function rpc(op, target = "", retried=false) {
+async function rpc(op, target = "", retried=false, checkpointTarget=effortTarget(effortAck,effortPending)) {
   const a = pose(),
     before = Date.now();
+  let wireTarget=(op==="save" || op==="release") && a.leadPos ? JSON.stringify(a.leadPos) :
+        op==="save" && a.loft ? "loft" : op==="drop" && a.loft ? "loft:"+target : target;
+  if(effortOwner&&checkpointTarget>effortAck){
+    wireTarget="!n:"+checkpointTarget+":"+wireTarget;
+    cacheEffort();
+  }
   let { data, error } = await db
     .rpc("tcw_play", {
       op,
-      target: (op==="save" || op==="release") && a.leadPos ? JSON.stringify(a.leadPos) :
-        op==="save" && a.loft ? "loft" : op==="drop" && a.loft ? "loft:"+target : target,
+      target:wireTarget,
       px: a.x,
       pz: a.z,
       heading: a.yaw,
@@ -283,6 +323,7 @@ async function rpc(op, target = "", retried=false) {
     })
     .abortSignal(AbortSignal.timeout(8500));
   if (error) throw error;
+  syncEffort(data);
   if (Date.now() - before < 3000)
     world.offset = data.now - (Date.now() + before) / 2;
   if (op==="save") lastSave=a;
@@ -299,10 +340,11 @@ async function rpc(op, target = "", retried=false) {
      world.now()-Number(target.split(":")[0])<1100){
     await new Promise(resolve=>setTimeout(resolve,220));
     world.state=data;
-    return rpc("contact",target,true);
+    return rpc("contact",target,true,checkpointTarget);
   }
   world.state = data;
   events.inventory(data);
+  if(data.nourished>=.5)events.nourished?.(data.nourishment);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
     if ((op==="contact"&&data.accepted)||["build","ignite","fuel","douse","clearcamp","restorecamp","cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
@@ -318,10 +360,11 @@ export function request(op, target) {
   }
   const merge=op==="save" || op==="read";
   if(merge && pending.get(op)===queue)return queue;
+  const checkpointTarget=effortTarget(effortAck,effortPending);
   queue = queue
     .then(async () => {
       if(merge && pending.get(op)===result)pending.delete(op);
-      await rpc(op,target);
+      await rpc(op,target,false,checkpointTarget);
       return true;
     })
     .catch(async (e) => {
@@ -336,7 +379,7 @@ export function request(op, target) {
 function checkpoint() {
   let p = pose();
   if (
-    p.aboard || p.sleeping || p.leading || p.mount || !lastSave || p.loft !== lastSave.loft ||
+    effortTarget(effortAck,effortPending)>effortAck || p.aboard || p.sleeping || p.leading || p.mount || !lastSave || p.loft !== lastSave.loft ||
     Math.hypot(p.x - lastSave.x, p.z - lastSave.z) > 0.05 ||
     Math.abs(p.yaw - lastSave.yaw) > 0.05
   )
@@ -350,7 +393,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      !!p.master || !!lastPose.master || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      !!p.master || !!lastPose.master || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.chopPace!==lastPose.chopPace || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
       p.fishYaw!==lastPose.fishYaw || p.fishBite!==lastPose.fishBite || p.fishResult!==lastPose.fishResult || p.water!==lastPose.water || p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >

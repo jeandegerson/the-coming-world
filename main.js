@@ -1,3 +1,4 @@
+import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
 import {specialName} from "./dialogue-lines.js";
 import {instructor,train,bout,inWard,lessons,masterPose,spectate} from "./fencing.js";
@@ -16,7 +17,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import * as T from "./town.js";
 import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request, sendLog, sendBell, sendDialogue } from "./network.js";
+import { world, connect, publish, request, sendLog, sendBell, sendDialogue, physical, spendEffort } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
@@ -27,7 +28,7 @@ import {
   smooth,swimPose,
 } from "./actors.js";
 import { audio } from "./audio.js";
-import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note } from "./ui.js";
+import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note, personalMessage } from "./ui.js";
 if (!window.BABYLON?.Engine.isSupported()) {
   audio.PaintTownMenu();
   $("warning").textContent =
@@ -186,7 +187,7 @@ activity.look=()=>{
 };
 const pose = () => ({
   master:masterPose(activity.tutor,world.now()),
-  support:f?.support||0,engaged:!!f?.engaged,wear:f?.wear||0,fallSide:f?.fallSide,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,
+  support:f?.support||0,engaged:!!f?.engaged,wear:f?.wear||0,fallSide:f?.fallSide,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,chopPace:f?.chopPace??1,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
   stair: stair ? {...stair,y:pos.y} : null,
@@ -258,7 +259,7 @@ function inventory(s) {
   if(d&&d.at>duelUpdate){
     duelUpdate=d.at;duelWear=d.done?0:d.theirs/d.goal;
     note(d.done?(d.mine>=d.goal?"Duel won · Opponent disarmed":"Duel lost · Sword dropped"):
-      "Duel · You "+d.mine+" – "+d.theirs+" opponent · First to "+d.goal);
+      "Duel · You "+Math.min(d.goal-1,Math.round(d.mine))+" – "+Math.min(d.goal-1,Math.round(d.theirs))+" opponent · First to "+d.goal);
     if(d.done&&d.theirs>=d.goal){
       if(f&&world.now()-d.at<fallDuration){
         if(s.mount)request("dismount").then(()=>{if(!mounted)defeat(world.now())});
@@ -1119,7 +1120,7 @@ function clearPending(){
 }
 function beginBlade(mode,id,button,now){
   swordInput={id,button,label:mode};
-  f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()??0};
+  f.blade={mode:mode==="Attack"?"wind":"guard",at:now,side:bladeSide()??0,physical:mode==="Attack"?physical():1};
   aimBlade(now);
 }
 activity.blade=(mode,id,button)=>{
@@ -1160,14 +1161,16 @@ activity.endBlade=(id,commit,releasedSide)=>{
     const drive=f.advance||0;
     const quick=now<riposteUntil||!!(feint&&now<feint.until&&side!==feint.side);
     feint=null;riposteUntil=0;
-    f.blade={mode:"cut",power,side,at,drive,quick};
-    readyAt=now+bladeDuration(power,side);
-    guardAt=now+370+power*270+(side===3?150*power-40:0);
+    const pace=physical();
+    f.blade={mode:"cut",power,side,at,drive,quick,physical:pace};
+    readyAt=now+bladeDuration(power,side)/pace;
+    guardAt=now+(370+power*270+(side===3?150*power-40:0))/pace;
     // Reserve extra recovery for a committed running miss. Contact refunds it.
-    const extra=Math.round(230*(f.sprint||0)*Math.max(0,drive)*power);
+    const extra=Math.round(230*(f.sprint||0)*Math.max(0,drive)*power/pace);
     f.overreach=extra?{at,extra}:null;
     readyAt+=extra;guardAt+=extra;
     if(world.online&&world.peers.size)request("swing",at+":"+(power<1/3?1:power<2/3?2:3));
+    spendEffort(swingEffort(power));
     audio.cue("cloth",.65+power*.35);
   }
 };
@@ -1323,14 +1326,14 @@ function chopFrame(now){
      if(free(next,true)){pos=next;return}
      if(d>1.65){cutting=null;return note("Move closer to the trunk")}
    }
-   f.chopping=now;
+   f.chopping=now;f.chopPace=physical();
  }
- const t=now-f.chopping;
+ const t=(now-f.chopping)*(f.chopPace||1);
  if(held()?.sku!=="axe"||mounted||seat||sleeping||boat.mine||world.state.cuts?.[cutting.tree]||Math.hypot(pos.x-cutting.x,pos.z-cutting.z)>1.75){
   cutting=null;f.chopping=null;return;
  }
  if(t>=chopBeat*(.87+cutting.hits)){
-  audio.cue("axeBite",.82+.04*(cutting.hits%3));cutting.hits++;
+  audio.cue("axeBite",.82+.04*(cutting.hits%3));cutting.hits++;spendEffort(EFFORT.chopBlow);
   if(cutting.hits===cutting.blows){
     const id=cutting.tree;cutting=null;f.chopping=null;
     request("chop",id);
@@ -1555,7 +1558,7 @@ function walk(dt) {
   if(mounted&&held())acceleration=Math.min(.5,acceleration);
   acceleration+=Math.max(-dt*2.7,Math.min(dt*1.55,gaitTarget-acceleration));
   let len = Math.hypot(x, z),
-    step = ((mounted ? 2.85+4.6*acceleration+1.7*Math.max(0,acceleration-.5) : wet?.depth>.03?2.25-.78*smooth(wet.depth/.75)-.28*wet.swim:2.25+2.35*f.sprint) * dt) / Math.max(1, len),
+    step = ((mounted ? 2.85+4.6*acceleration+1.7*Math.max(0,acceleration-.5) : wet?.depth>.03?waterSpeed(wet,physical(),activity.swimming):footSpeed(f.sprint,physical())) * dt) / Math.max(1, len),
     c = Math.cos(yaw),
     s = Math.sin(yaw);
   if(len>.09||seat||mounted||world.state.started||f.casting)activity.pet=null;
@@ -1605,6 +1608,8 @@ function walk(dt) {
     if (len <= 0.09) keys.moving = false;
     const forward=((pos.x-before.x)*Math.sin(facing)+(pos.z-before.z)*Math.cos(facing))/dt;
     f.groundSpeed=Math.hypot(pos.x-before.x,pos.z-before.z)/dt;
+    if(!mounted&&!boat.mine&&!sleeping&&!activity.down&&!reading&&!passage&&!seat&&len>.09)
+      spendEffort(movementEffort(dt,f.sprint,activity.swimming,f.groundSpeed*dt));
     const lateral=((pos.x-before.x)*Math.cos(facing)-(pos.z-before.z)*Math.sin(facing))/dt;
     f.lateral=(f.lateral||0)+(Math.max(-1,Math.min(1,lateral/2.25))-(f.lateral||0))*(1-Math.exp(-dt*15));
     f.advance=(f.advance||0)+(Math.max(-1,Math.min(1,forward/2.25))-(f.advance||0))*(1-Math.exp(-dt*15));
@@ -1920,6 +1925,7 @@ async function run() {
       note,
       lesson:masterSpeech,
       dialogue:receiveDialogue,
+      nourished:n=>personalMessage(n>=75?"You feel well nourished.":"You feel nourished."),
       speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d)),
       bell: strike,
       fire:addLog,

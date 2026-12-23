@@ -871,5 +871,59 @@ if(axe){
 }
 assert.equal((await db.query("select count(*)::int n from tcw.objects where id='old-coin-loft'")).rows[0].n,1);
 console.log("Organic renewal: unchanged initial capacities and objects, staggered depletion, observer guard, bounded offline recovery, conserved provenance through stack/ring, slow tree regrowth and unique re-felling passed");
+
+{
+// Nourishment migration preserves all existing players and possessions.
+const preserved=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+await db.exec(readFileSync(new URL("../db/nourishment.sql",import.meta.url),"utf8"));
+assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,preserved);
+assert.equal((await db.query("select count(*)::int n from tcw.players where nourishment<>100 or effort_milli<>0")).rows[0].n,0);
+assert.equal((await guest("9")).nourishment,100);
+const nx=13,nz=42;
+await db.exec("delete from tcw.places;update tcw.horses set rider=null;update tcw.players set stamp=0,hand=null,started=null");
+const nstate=await move(0,nx,nz),otherState=await move(1,14,nz);
+const nOwner=(await db.query("select uid from tcw.players where id=$1",[nstate.id])).rows[0].uid;
+const otherOwner=(await db.query("select uid from tcw.players where id=$1",[otherState.id])).rows[0].uid;
+const nearN=(a,b,eps=.08)=>assert(Math.abs(Number(a)-b)<eps,JSON.stringify([a,b]));
+const publicAction=async(n,op,target,x=nx,z=nz,revision=null)=>(await db.query("select public.tcw_play($1,$2,$3,$4,0,$5,$6) s",[op,target,x,z,revision,players[n]])).rows[0].s;
+let ns=await publicAction(0,"save","!n:25000:");nearN(ns.nourishment,75);assert.equal(ns.effortMilli,25000);
+ns=await publicAction(0,"save","!n:25000:");nearN(ns.nourishment,75); // same checkpoint cannot debit twice
+ns=await publicAction(0,"read","!n:50000:");nearN(ns.nourishment,50);assert.equal(ns.effortMilli,50000);
+await db.exec("update tcw.players set stamp=stamp-86400000");
+ns=await play(0);nearN(ns.nourishment,50); // elapsed time is irrelevant
+await db.query("update tcw.players set nourishment=0,stamp=0,hand=null,started=null where uid=$1",[nOwner]);
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) values ('nutr-bread','bread','bag',$1,40000),('nutr-stew','stew','bag',$1,40000),('nutr-sword','sword','bag',$1,1)",[nOwner]);
+await play(0,"hold","nutr-bread",nx,nz);
+let start=await play(0,"start","nutr-bread",nx,nz);nearN(start.nourishment,0);
+await db.query("update tcw.players set started=started-20000 where uid=$1",[nOwner]);
+ns=await play(0,"stop","nutr-bread",nx,nz);nearN(ns.nourishment,12.5);assert(ns.nourished>12);
+await assert.rejects(publicAction(0,"stop","nutr-bread",nx,nz,ns.rev),/Already stopped/);
+nearN((await play(0)).nourishment,12.5);
+await play(0,"start","nutr-bread",nx,nz);
+await db.query("update tcw.players set started=started-40001 where uid=$1",[nOwner]);
+ns=await play(0);nearN(ns.nourishment,25,.001);assert(!ns.bag.some(i=>i.id==="nutr-bread"));
+nearN((await play(0)).nourishment,25,.001);
+await play(0,"hold","nutr-stew",nx,nz);await play(0,"start","nutr-stew",nx,nz);
+await db.query("update tcw.players set started=started-40001 where uid=$1",[nOwner]);
+ns=await play(0);nearN(ns.nourishment,100,.001);
+const snapshot=await db.query("select tcw.food_nourishment(k,d)::float8 n from (values ('blackberry',40000),('cheese',40000),('cookedFish',40000),('cookedMeat',40000),('pie',40000),('stew',40000),('ale',90000),('stone',40000)) v(k,d)");
+assert.deepEqual(snapshot.rows.map(r=>r.n),[10,30,50,60,80,100,2.5,0]);
+await db.query("update tcw.players set nourishment=0,stamp=0,hand='nutr-sword',started=null where uid=$1",[nOwner]);
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) values ('nutr-foe-sword','sword','bag',$1,1)",[otherOwner]);
+await db.query("update tcw.players set nourishment=100,stamp=0,hand='nutr-foe-sword',started=null where uid=$1",[otherOwner]);
+await db.exec("delete from tcw.swings;delete from tcw.duels");
+let at=Date.now(),shot=await play(0,"swing",at+":3",nx,nz);
+nearN((await db.query("select strength::float8 n from tcw.swings where fighter=$1",[nstate.id])).rows[0].n,.9,.000001);
+let landed=await play(1,"contact",at+":"+nstate.id+":nutr-foe-sword:0:full",14,nz);assert(landed.accepted);nearN(landed.duel.theirs,2.7,.000001);
+assert(!(await play(1,"contact",at+":"+nstate.id+":nutr-foe-sword:0:full",14,nz)).accepted);
+for(const [n,factor] of [[0,.9],[25,.925],[50,.95],[75,.975],[100,1]]){
+ await db.query("update tcw.players set nourishment=$1 where uid=$2",[n,nOwner]);
+ nearN((await db.query("select tcw.nourishment_factor($1::numeric)::float8 a",[n])).rows[0].a,factor,.000001);
+}
+await db.query("update tcw.players set nourishment=0 where uid=$1",[nOwner]);
+ns=await publicAction(0,"save","!n:51000:",nx,nz);nearN(ns.nourishment,0);assert.equal(ns.effortMilli,51000);
+assert(!(await db.query("select has_function_privilege('anon','tcw.food_nourishment(text,bigint)','execute') as a")).rows[0].a);
+console.log("Nourishment: full defaults, exact effort retries, no time drain, partial and complete food credit, cap, server-authoritative fractional sword scoring, five levels and private helpers passed");
+}
 await db.close();
 }

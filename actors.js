@@ -1,3 +1,4 @@
+import {attackPace} from "./nourishment.js";
 import {finds,specimen} from "./gather.js";
 import {homes,lieDown,routines} from "./life.js";
 import { V, rot, Joint, Surface, bake, Block, Form, Oval } from "./render.js";
@@ -55,19 +56,19 @@ export function edge(side,phase,drive=0){
 export const sweepSpan=power=>134+power*24;
 export function contactForce(cut,along){
   const leverage=.32+.68*smooth((along-.15)/.59);
-  return clamp((.15+.78*cut.power+.24*(cut.drive||0))*leverage);
+  return clamp((.15+.78*cut.power+.24*(cut.drive||0))*leverage)*attackPace(cut);
 }
 // Integrate the path between updates. Keep a separate cursor per target so
 // slow frames and late movement packets never skip the middle of a swing.
-export const strikeDelay=cut=>impactDelay(cut.power)-(cut.side===3?54:0)-(cut.quick?60:0);
+export const strikeDelay=cut=>(impactDelay(cut.power)-(cut.side===3?54:0)-(cut.quick?60:0))/attackPace(cut);
 function pointPath(phase,power){
   const extension=1-smooth(Math.abs(phase)/1.12);
   return {x:.025,y:.39,z:.34+(.36+.148*power)*extension,pitch:Math.PI/2,roll:0};
 }
 export function sweep(cut,attacker,defender,guard,now,tracker,key){
   if(cut?.mode!=="cut"||tracker[key]===cut.at)return;
-  const thrust=cut.side===3,mid=cut.at+strikeDelay(cut),span=thrust?98:sweepSpan(cut.power);
-  if(now<mid-span*.62||now>cut.at+620)return;
+  const thrust=cut.side===3,mid=cut.at+strikeDelay(cut),span=(thrust?98:sweepSpan(cut.power))/attackPace(cut);
+  if(now<mid-span*.62||now>cut.at+620/attackPace(cut))return;
   const cursor=key+"Cursor",previous=tracker[cursor];
   const from=previous?.at===cut.at?previous.time:mid-span*.62;
   const end=Math.min(now,mid+span*.62);
@@ -254,12 +255,12 @@ export function actors(dt, now,viewer) {
       f.bind=p.master.student;
       f.checkBlade=p.master.bind?.result!=="hit"?p.master.bind:null;
     }
-    f.blade=p.blade;f.reading=!!p.reading;f.chopping=p.chopping??null;
+    f.blade=p.blade;f.reading=!!p.reading;f.chopping=p.chopping??null;f.chopPace=p.chopPace??1;
     f.inSaddle=!!p.mount;
     f.saddleItem=p.item;
     f.saddleStart=p.started;
     if(Number.isFinite(f.chopping)){
-      const beat=Math.floor((now-f.chopping)/chopBeat-.87);
+      const beat=Math.floor((now-f.chopping)*(f.chopPace||1)/chopBeat-.87);
       if(beat>=0 && f.lastStroke!==beat)audio.cue("axeBite",.62*(1-Vec.Distance(f.root.getScene().activeCamera?.position??v,v)/21));
       f.lastStroke=beat;
     }
@@ -561,11 +562,11 @@ function animateItem(f, item, start, now, local) {
     return;
   }
   if(item.sku==="sword"){
-    const m=f.blade, t=m?Math.max(0,now-m.at):0;
+    const m=f.blade, pace=m?.mode==="cut"||m?.mode==="wind"?attackPace(m):1, t=m?Math.max(0,now-m.at)*pace:0;
     const power=m?.power||0,cut=m?.mode==="cut";
     // Extend the preparation before contact, then accelerate through the cut.
     const point=m?.side===3&&(cut||m.mode==="wind");
-    const delay=cut?strikeDelay(m):0;
+    const delay=cut?strikeDelay(m)*pace:0;
     if(cut&&f.sounded!==m.at&&t>=delay-173&&t<delay+30&&(local||f.audible)){
       f.sounded=m.at;
       audio.cue(point?"pointRush":power<.45?"flick":"cleave",(local?.75:.51)*(.68+.32*power));
@@ -579,7 +580,7 @@ function animateItem(f, item, start, now, local) {
       (1-smooth((swingTime-55)/190))*smooth((power*1350+2*t)/300):0;
     // Reconstruct the same load from the replicated start time and carry it into release.
     const load=wind*(cut?power:clamp(t*(m?.pace??1)/1350));
-    const miss=cut&&f.overreach?.at===m.at&&f.bind?.at!==m.at?f.overreach.extra:0;
+    const miss=cut&&f.overreach?.at===m.at&&f.bind?.at!==m.at?f.overreach.extra*pace:0;
     const recovery=cut?smooth((swingTime-315)/(bladeDuration(power,m.side)+miss-delay-120)):0;
     const extend=point&&cut?smooth((t-delay+184)/171)*(1-smooth((t-delay-30)/(190+power*230))):0;
     const slash=point?extend:cut?smooth((swingTime-50)/225)*(1-recovery):0;
@@ -737,7 +738,7 @@ function animateItem(f, item, start, now, local) {
   }
   if(item.sku==="log"||item.sku==="axe"){
     const log=item.sku==="log",swing=!log&&f.chopping!=null;
-    const phase=swing?Math.max(0,(now-f.chopping)/chopBeat)%1:0;
+    const phase=swing?Math.max(0,(now-f.chopping)*(f.chopPace||1)/chopBeat)%1:0;
     const lift=smooth((phase-.07)/.51),drive=smooth((phase-.58)/.29);
     const high=lift-drive, recoil=.055*Math.sin(Math.PI*clamp((phase-.87)/.13));
     const angle=log?0:swing?1.31-1.94*high-recoil:.54;

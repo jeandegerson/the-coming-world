@@ -1,3 +1,4 @@
+import {attackPace} from "./nourishment.js";
 import * as T from "./town.js";
 import {V,Surface,Block} from "./render.js";
 import {recover,fallDuration,hold,prop,turn,clash,sweep,strikeDelay,bladeDuration,smooth} from "./actors.js";
@@ -382,7 +383,7 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
       continue;
     }
     if(result==="partial"){
-      const damage=points(cut.power)-1;
+      const damage=(points(cut.power)-1)*attackPace(cut);
       b[incoming?"theirs":"mine"]+=damage;
       if(!incoming)b.evade=now+400;
       return damage>0;
@@ -394,7 +395,7 @@ export function contact(b,now,me,foe,blade,stagger,separate=()=>{}){
       b.ready=Math.max(b.ready,now+length);b.next=b.ready+90;b.follow=b.redirect=null;
     }
     if(result==="hit"){
-      b[incoming?"theirs":"mine"]+=points(cut.power);
+      b[incoming?"theirs":"mine"]+=points(cut.power)*attackPace(cut);
       return true;
     }
     return false;
@@ -473,7 +474,7 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
           if(b.practice){
             // Stop at the final touch. Both swords stay in hand for another lesson.
             master.until=now+1900;master.saluteAt=now;
-            note("Practice · You "+b.mine+" – Master "+b.theirs);
+            note("Practice · You "+Math.round(b.mine)+" – Master "+Math.round(b.theirs));
             master.say?.(feedback(b));
           }else{
             master.until=now+fallDuration+1040;
@@ -483,12 +484,12 @@ export function train(master,now,dt,p,yaw,blade,weapon,stagger,note,drop,clear,s
             if(b.mine>=b.goal){
               f.downAt=now;
               master.fallen=prop(sword,null,q.add(V(.36,1,.04)),1);
-              note("Duel won · "+b.mine+" – "+b.theirs);
+              note("Duel won · "+Math.round(b.mine)+" – "+Math.round(b.theirs));
             }else{
-              drop(weapon.id);note("Duel lost · "+b.mine+" – "+b.theirs+" · Sword dropped");
+              drop(weapon.id);note("Duel lost · "+Math.round(b.mine)+" – "+Math.round(b.theirs)+" · Sword dropped");
             }
           }
-        }else note("You "+b.mine+" · Master "+b.theirs+" · First to "+b.goal);
+        }else note("You "+Math.min(b.goal-1,Math.round(b.mine))+" · Master "+Math.min(b.goal-1,Math.round(b.theirs))+" · First to "+b.goal);
       }
       if(b.studentBind&&b.studentBind!==b.lastCheck){
         b.lastCheck=b.studentBind;

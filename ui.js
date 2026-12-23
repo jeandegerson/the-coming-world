@@ -615,6 +615,7 @@ export function speech(id, text, distance=0, name=null) {
     if (bubbles.get(id) === el) bubbles.delete(id);
   }, 5800);
 }
+export function personalMessage(text){logLine(text,true)}
 function logLine(text,receipt=false){
   const line=document.createElement("div");
   line.textContent=text;
