@@ -8,6 +8,12 @@ assert(camp.site(p,0,()=>true));
 const row={id:1000,x:-75,z:61.55,lit:null,fade:null,expires:4500000};
 camp.sync([row]);
 const c=camp.camps.get(1000);
+assert.equal(camp.stoneCount,5);assert.equal(c.stonePoints.length,5);
+assert.equal(new Set(c.stonePoints.map(p=>p.toString())).size,5);
+for(const point of c.stonePoints){
+ assert(Math.abs(Math.hypot(point.x-c.x,point.z-c.z)-.46)<.02);
+ assert(point.y>T.floorHeight(point.x,point.z)&&point.y<T.floorHeight(point.x,point.z)+.15);
+}
 assert(!camp.site(p,0,()=>true));
 camp.tick(0,p,1000);
 assert(!c.flame.isEnabled());
@@ -37,6 +43,7 @@ assert(!c.heat.isEnabled());
 camp.tick(row.expires+86400000,p);
 assert(c.root.isEnabled()&&c.root.scaling.y===1);
 assert(!c.wood.isEnabled()&&!c.flame.isEnabled()&&!c.heat.isEnabled()&&R.campLight.w===0);
+assert.equal(c.stonePoints.length,5,"all five fieldstones persist while cold");
 assert(c.root.getChildMeshes().some(mesh=>mesh.name==="Ash"&&mesh.isEnabled()));
 camp.tick(row.expires+86400000,R.V(c.x,p.y,c.z-100));
 assert(!c.root.isEnabled());

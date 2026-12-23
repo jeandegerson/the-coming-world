@@ -6,6 +6,7 @@ import {roads,streamX,westTrack} from "./alp.js";
 import {audio} from "./audio.js";
 
 export const camps=new Map();
+export const stoneCount=5;
 export function phase(c,now){
   return c.lit==null?"wood":now<c.fade?"burning":now<c.fade+180000?"embers":"cold";
 }
@@ -67,9 +68,18 @@ function make({x,z}){
   rack.setEnabled(false);
   layFuel(wood,heat);
   Oval("Ash",root,V(0,.017,0),V(1.05,.065,1.05),coal);
+  // Exactly the five fieldstones consumed by the recipe, with realistic
+  // gaps for air and irregular shapes. Coals are separate, not extra stones.
+  const stonePoints=[];
+  for(let j=0;j<stoneCount;j++){
+    const a=j*2*Math.PI/stoneCount+.07*Math.sin(j*4.7),r=.46+.014*Math.sin(j*7),dx=r*Math.sin(a),dz=r*Math.cos(a);
+    const size=1.13+.09*Math.cos(j*3.1),ground=T.floorHeight(x+dx,z+dz);
+    const p=V(dx,ground-y+.073*size,dz);
+    fieldstone(root,p,j+2,size);
+    stonePoints.push(V(x+dx,ground+.10*size,z+dz));
+  }
   for(let j=0;j<12;j++){
-    const a=j*Math.PI/6,r=.53+.016*Math.sin(7*j),dx=r*Math.sin(a),dz=r*Math.cos(a);
-    fieldstone(root,V(dx,T.floorHeight(x+dx,z+dz)-y+.062,dz),j,.88+.07*Math.cos(j));
+    const a=j*Math.PI/6,dx=.53*Math.sin(a),dz=.53*Math.cos(a);
     const rCoal=.27+.12*Math.sin(j*7);
     Oval("Coal",heat,V(dx*rCoal,-.006,dz*rCoal),V(.11+.043*Math.sin(j),.054,.083),j%4?red:fissure);
     Oval("Char",heat,V(dx*rCoal,.013,dz*rCoal+.007),V(.087,.03,.067),char);
@@ -85,7 +95,7 @@ function make({x,z}){
     return m;
   });
   bake();
-  return {root,wood,heat,rack,flame,motes,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
+  return {root,wood,heat,rack,flame,motes,stonePoints,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
 }
 export function sync(rows){
   const ids=new Set(rows.map(c=>c.id));

@@ -44,3 +44,12 @@ world.state.bite=null;ctx.activity.fishResult={at:now,caught:true};ctx.draw();
 assert.equal(buttons().length,0,"wait for result animation");
 now+=2200;ctx.draw();assert.equal(buttons()[0].textContent,"Fish");
 console.log("Fishing action appears only at bite and returns to manual cast after result");
+
+hand(null);select({camp:1000,phase:"cold"});
+assert.deepEqual(rows(),[["Campfire:","Pick up 5 stones"]]);
+hand("map");select({camp:1000,phase:"cold"});
+assert.deepEqual(rows(),[["Campfire:","Pick up 5 stones"],["Map:","Look","Stow","Drop"]]);
+select({camp:1000,phase:"embers"});
+assert(buttons().some(b=>b.textContent==="Extinguish"));
+assert(!buttons().some(b=>b.textContent==="Pick up 5 stones"));
+console.log("Cold ring recovery available with empty or occupied hands; hot stones protected");

@@ -144,6 +144,10 @@ async function act(op, id) {
       op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(ok&&op==="cook")note("Cooking · 10 seconds");
+    if(ok&&op==="clearcamp"){
+      const recovered=s.bag.filter(i=>i.sku==="stone").length-old.bag.filter(i=>i.sku==="stone").length;
+      if(recovered>0){note(recovered+" stones returned to your bag");activity.gathered=performance.now();}
+    }
     if(ok&&op==="store")note("Log stored in chest");
     if(ok&&op==="take")note("Carrying a log");
     if(op==="pickup" && id.startsWith("wild:") && s.hand!==old.hand)activity.gathered=performance.now();
@@ -296,18 +300,23 @@ export function draw() {
       button(bar,"Build campfire",()=>activity.startCamp("build"));
     else part(bar,"small","","Logs "+count("log")+"/2 · Branches "+count("branch")+"/3 · Stones "+count("stone")+"/5");
   }
-  else if(a?.camp!=null&&!currentSeat()&&!s.started){
+  else if(a?.camp!=null&&!s.started){
     const id=a.camp,run=op=>act(op,String(id)),hot=a.phase==="burning"||a.phase==="embers";
-    if(a.phase==="wood"){
+    const seated=!!currentSeat();
+    if(a.phase==="wood"&&!seated){
       if(i?.sku==="flint")button(bar,"Light fire",()=>activity.startCamp("ignite",id));
       else part(bar,"small","","Hold flint and steel to light");
-    }else if(i?.sku==="log")button(bar,"Add log",()=>run("fuel"));
-    if(a.phase==="burning"&&["fish","meat"].includes(i?.sku))button(bar,"Cook "+i.sku,()=>run("cook"));
-    if(hot&&!i){
-      button(bar,"Warm hands",()=>activity.startCamp("warm",id));
-      if(a.sit)button(bar,"Sit",()=>sit(activity.campSeat(id)));
-      button(bar,"Extinguish",()=>run("douse"));
-    }else if(!hot&&!i)button(bar,"Dismantle",()=>run("clearcamp"));
+    }else if(i?.sku==="log"&&!seated)button(bar,"Add log",()=>run("fuel"));
+    if(a.phase==="burning"&&!seated&&["fish","meat"].includes(i?.sku))button(bar,"Cook "+i.sku,()=>run("cook"));
+    if(hot){
+      if(a.phase==="embers")part(bar,"small","","Embers still hot");
+      if(!seated&&!i){
+        button(bar,"Warm hands",()=>activity.startCamp("warm",id));
+        if(a.sit)button(bar,"Sit",()=>sit(activity.campSeat(id)));
+      }
+      button(bar,"Extinguish",()=>{if(seated)stand();run("douse")});
+    }
+    if(!hot)button(bar,"Pick up 5 stones",()=>{if(seated)stand();run("clearcamp")});
   }
   else if(a?.fire!=null){
     if(a.food){

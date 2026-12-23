@@ -237,7 +237,7 @@ const cues={
   embers:[[1120,.032,.071],[2670,.021,.052,.095],[460,.021,.31]],
   drip:[[1710,.051,.105,0,17,2450],[880,.037,.14,.045,10]],
 };
-const actions={trade:"coins",buy:"coins",rod:"coins",hold:"bag",pickup:"bag",stow:"bag",drop:"wood",
+const actions={trade:"coins",buy:"coins",rod:"coins",hold:"bag",pickup:"bag",clearcamp:"bag",stow:"bag",drop:"wood",
   sleep:"cloth",wake:"cloth",sitboat:"wood",standboat:"wood",board:"wood",leave:"splash",
   mount:"saddle",dismount:"saddle",lead:"saddle",release:"saddle",uncast:"splash",
   fish:"splash",cross:"oar",read:"open"};

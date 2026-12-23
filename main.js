@@ -804,6 +804,13 @@ function highlightTarget(a){
 }
 
 let tapped=null;
+// The ring is a persistent object rather than five loose world drops.
+// Let a tap on any of the actual visible stones target the whole ring.
+function campAction(c){
+  const d=B.Vector3.Distance(pos,c.p);
+  if(!c.root.isEnabled()||d>2.65||activity.swimming||pans.has(c.id))return null;
+  return {camp:c.id,phase:Camp.phase(c,world.now()),sit:d>.95};
+}
 function pick(x,y){
   if(stair||sleeping||passage||mounted||boat.mine||cutting)return;
   let best=34;
@@ -821,7 +828,16 @@ function pick(x,y){
       best=d;tapped={id:a.id,yaw,pitch};
     }
   }
-  focusAction(tapped?panAction(drops.get(tapped.id)):null);
+  for(const c of activity.camps?.values()||[]){
+    const a=campAction(c);
+    if(!a)continue;
+    for(const point of c.stonePoints){
+      const pt=project(point),d=Math.hypot(pt.x-x,pt.y-y);
+      if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),point,a))continue;
+      best=d;tapped={camp:c.id,point,yaw,pitch};
+    }
+  }
+  focusAction(tapped?.camp!=null?campAction(activity.camps.get(tapped.camp)):tapped?panAction(drops.get(tapped.id)):null);
 }
 let nextFocus=0;
 function updateFocus(time){
@@ -832,6 +848,11 @@ function updateFocus(time){
     return focusAction(null);
   if(f.blade)return;
   if(tapped){
+    if(tapped.camp!=null){
+      const c=activity.camps?.get(tapped.camp),a=c&&campAction(c);
+      if(a&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
+          !obstructed(pos.add(V(0,1.25,0)),tapped.point,a))return focusAction(a);
+    }
     const o=drops.get(tapped.id);
     if(o?.isEnabled()&&(!activity.swimming||o.metadata.waterDrop)&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
        Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=3.59&&
@@ -901,7 +922,13 @@ function updateFocus(time){
   for(const [fire,h] of T.fires.entries())test(h.p,{fire});
   for(const c of activity.camps?.values()||[]){
     const d=B.Vector3.Distance(pos,c.p);
-    if(d<=2.6)test(c.p,pans.has(c.id)?{fire:c.id}:{camp:c.id,phase:Camp.phase(c,world.now()),sit:d>.95});
+    if(d<=2.6){
+      if(pans.has(c.id))test(c.p,{fire:c.id});
+      else {
+        const a=campAction(c);
+        if(a){test(c.p,a);for(const point of c.stonePoints)test(point,a);}
+      }
+    }
   }
   nearby(test);
   for(const a of animals)if(a.id<36&&!a.deer&&!a.crow&&a.root.isEnabled())

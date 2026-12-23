@@ -571,11 +571,15 @@ await assert.rejects(field("plan","-74:60"),/too close/);
 // Adding fresh wood works on an old ring, and the ring can be relit.
 await field("fuel",cid);const refuel=(await field("read","")).camps.find(c=>String(c.id)===cid);
 assert.equal(refuel.lit,null);
-await equip("flint");await field("ignite",cid);await field("stow",kit.id);await field("douse",cid);
+await equip("flint");await field("ignite",cid);await assert.rejects(field("clearcamp",cid),/Extinguish/);await field("douse",cid);
 const oldStones=(await field("read","")).bag.filter(i=>i.sku==="stone").length;
 const dismantled=await field("clearcamp",cid);
 assert.equal(dismantled.camps.length,0);
 assert.equal(dismantled.bag.filter(i=>i.sku==="stone").length,oldStones+5);
+assert.equal(dismantled.hand,kit.id,"recover stones directly to bag even with held tool");
+await assert.rejects(field("clearcamp",cid),/Move closer/);
+assert.equal((await field("read","")).bag.filter(i=>i.sku==="stone").length,oldStones+5);
+assert(!(await play(2,"read","",-75,60)).camps.some(c=>String(c.id)===cid));
 console.log("Cold camp persists across expiry and players; relighting and explicit stone recovery passed");
 await reset();await db.exec(readFileSync(new URL("../db/woodfall.sql",import.meta.url),"utf8"));
 await db.exec("insert into tcw.timber values('1201:4100',12.01,41,2,null,null)");
