@@ -327,13 +327,10 @@ export function lightPixels(){
 }
 // Tie each building's scenery to its own footprint, including doors and trim.
 // The returned callback closes the range before the next building is built.
-const buildings=[];
 export function building(...rects){
   const start=pending.length;
-  const owner={rects,storey:rects[0][4],upper:[],contains(p){
-    return rects.some(([x,z,w,d])=>Math.abs(p.x-x)<w&&Math.abs(p.z-z)<d);
-  }};
-  buildings.push(owner);
+  // Mark architectural pieces for complete rather than partial transparency.
+  const owner={rects};
   return ()=>{
     for(let i=start;i<pending.length;i++)pending[i].owner??=owner;
   };
@@ -362,16 +359,17 @@ function registerScenery(mesh,parts){
     batch.ghost?.dispose();
   });
 }
-// Fifteen sightlines sample the silhouette. Overlapping obstructions count
-// only once per ray, so several sparse branches can jointly obscure a rider.
+// Fifteen finite eye-to-player sightlines sample the character silhouette.
+// A tree is judged as one object; unrelated scenery must qualify on its own.
 const rays=new Float64Array(45),hits=[];
-let blockedTime=0,obscured=false;
+const majority=9; // 60% of the sampled silhouette
+let changing=false;
 function count(mask){
   let n=0;
   while(mask){mask&=mask-1;n++;}
   return n;
 }
-function coverage(eye,x,y,z,w,h,d,round){
+function coverage(eye,x,y,z,w,h,d){
   let mask=0;
   const X=x-eye.x,Y=y-eye.y,Z=z-eye.z;
   for(let i=0;i<15;i++){
@@ -379,15 +377,50 @@ function coverage(eye,x,y,z,w,h,d,round){
     const a=X*rays[k],b=Y*rays[k+1],c=Z*rays[k+2];
     const u=Math.abs(w*rays[k]),v=Math.abs(h*rays[k+1]),s=Math.abs(d*rays[k+2]);
     const start=Math.max(.002,a-u,b-v,c-s),end=Math.min(.96,a+u,b+v,c+s);
-    if(start>end)continue;
-    if(round){
-      const vx=1/rays[k],vz=1/rays[k+2];
-      const t=Math.min(end,Math.max(start,(X*vx+Z*vz)/(vx*vx+vz*vz)));
-      if(((vx*t-X)/w)**2+((vz*t-Z)/d)**2>1)continue;
-    }
-    mask|=1<<i;
+    if(start<=end)mask|=1<<i;
   }
   return mask;
+}
+// The bounds above are only a cheap rejection test, never evidence of
+// occlusion. Test the actual baked triangles of the individual candidate,
+// including the sloped faces and empty corners of low-poly tree crowns.
+// Transform rays into the local coordinates of hinged doors when necessary.
+function meshCoverage(part,eye,mask){
+  const mesh=(part.tree||part).batch.mesh;
+  const positions=mesh.getVerticesData("position"),indices=mesh.getIndices();
+  if(!positions||!indices)return 0;
+  let ox=eye.x,oy=eye.y,oz=eye.z,c=1,s=0;
+  if(part.parent){
+    const p=part.parent.position;
+    c=Math.cos(part.parent.rotation.y);s=Math.sin(part.parent.rotation.y);
+    const x=ox-p.x,z=oz-p.z;
+    ox=c*x-s*z;oz=s*x+c*z;oy-=p.y;
+  }
+  let result=0;
+  for(let i=0;i<15;i++){
+    const bit=1<<i;
+    if(!(mask&bit))continue;
+    const k=i*3,dx=1/rays[k],dy=1/rays[k+1],dz=1/rays[k+2];
+    const vx=c*dx-s*dz,vz=s*dx+c*dz;
+    for(let j=part.firstIndex;j<part.lastIndex;j+=3){
+      const a=indices[j]*3,b=indices[j+1]*3,d=indices[j+2]*3;
+      const ex=positions[b]-positions[a],ey=positions[b+1]-positions[a+1],ez=positions[b+2]-positions[a+2];
+      const fx=positions[d]-positions[a],fy=positions[d+1]-positions[a+1],fz=positions[d+2]-positions[a+2];
+      const px=dy*fz-vz*fy,py=vz*fx-vx*fz,pz=vx*fy-dy*fx;
+      const det=ex*px+ey*py+ez*pz;
+      if(Math.abs(det)<1e-10)continue;
+      const tx=ox-positions[a],ty=oy-positions[a+1],tz=oz-positions[a+2];
+      const u=(tx*px+ty*py+tz*pz)/det;
+      if(u<0||u>1)continue;
+      const qx=ty*ez-tz*ey,qy=tz*ex-tx*ez,qz=tx*ey-ty*ex;
+      const v=(vx*qx+dy*qy+vz*qz)/det;
+      if(v<0||u+v>1)continue;
+      const t=(fx*qx+fy*qy+fz*qz)/det;
+      // Never reveal a surface at or beyond the character's silhouette.
+      if(t>.002&&t<.96){result|=bit;break;}
+    }
+  }
+  return result;
 }
 let pass=0;
 function reveal(pos,eye,height,dt){
@@ -395,7 +428,7 @@ function reveal(pos,eye,height,dt){
   const tick=++pass, dx=eye.x-pos.x,dy=eye.y-pos.y-height,dz=eye.z-pos.z;
   const span=height>1.5?.43:.29, length=Math.hypot(dx,dz)||1;
   hits.length=0;
-  let union=0;
+  changing=false;
   for(let i=0;i<15;i++){
     const side=(i%3-1)*span;
     rays[i*3]=1/((-dx+side*dz/length)||1e-8);
@@ -421,49 +454,42 @@ function reveal(pos,eye,height,dt){
         }
         if(y+h.y<pos.y+.12||Math.abs(x-pos.x-dx*.5)>w+Math.abs(dx)*.5+1.5||
            Math.abs(z-pos.z-dz*.5)>d+Math.abs(dz)*.5+1.5)continue;
-        const mask=coverage(eye,x,y,z,w,h.y,d,part.tree);
+        const bounds=coverage(eye,x,y,z,w,h.y,d);
+        if(!bounds)continue;
+        const target=part.tree||part.coverGroup||part;
+        // A loft floor and its boards are one physical surface, but only
+        // the boards actually crossing a sightline should disappear.
+        if(target===part&&count(bounds)<majority)continue;
+        const mask=meshCoverage(part,eye,bounds);
         if(!mask)continue;
-        // Do not let a wall or roof force lap-height objects to fade.
-        // The upper two rows sample the shoulders and head. A low object
-        // can still obstruct those rays when the camera dips below it.
-        if(!part.tree && y+h.y<=pos.y+height+.12 && !(mask >> 9))continue;
-        union|=mask;
-        const target=part.tree||part;
         if(target.sample!==tick){
           hits.push(target);target.sample=tick;target.mask=0;
+          if(target.pieces)target.pieces.length=0;
         }
         target.mask|=mask;
+        if(target.pieces)target.pieces.push(part);
       }
     }
-  const total=count(union);
-  blockedTime=total>=9?blockedTime+dt:0;
-  if(total<=6)obscured=false;
-  if(blockedTime>=.10)obscured=true;
-  if(obscured)for(const part of hits){
-    const n=count(part.mask);
-    if(n<2&&!part.owner)continue;
-    part.seen=tick;
-    part.goal=part.owner?1:Math.min(1,(n-1)/8);
-    fading.add(part);
-  }
-  // Clear the whole loft together, including the off-axis planks and furniture
-  // that a ray to the torso alone would miss. Restore it on the ascent.
-  for(const house of buildings){
-    if(!house.storey||!house.contains(pos))continue;
-    const level=house.storey;
-    const amount=Math.max(0,Math.min(1,(level-pos.y)/.65,(eye.y-level+.38)/.32));
-    if(amount<=0)continue;
-    for(const part of house.upper){
-      part.goal=part.seen===tick?Math.max(part.goal,amount):amount;
-      part.seen=tick;
-      fading.add(part);
+  for(const part of hits){
+    if(count(part.mask)<majority)continue;
+    part.blocked=part.blockedPass===tick-1?(part.blocked||0)+dt:dt;
+    part.blockedPass=tick;
+    if(part.blocked<.10){changing=true;continue;}
+    if(part.pieces){
+      for(const piece of part.pieces){
+        piece.seen=tick;piece.goal=1;fading.add(piece);
+      }
+    }else{
+      part.seen=tick;part.goal=1;fading.add(part);
     }
   }
   for(const part of fading){
     const b=part.batch, old=part.fade, goal=part.seen===tick?part.goal:0;
-    let f=old+(goal-old)*(1-Math.exp(-dt*(goal>old?10:6)));
-
+    // Restore immediately once the object no longer covers a majority:
+    // walking past a tree must not leave it transparent behind the player.
+    let f=goal?old+(goal-old)*(1-Math.exp(-dt*10)):0;
     if(Math.abs(goal-f)<.003)f=goal;
+    if(f!==goal)changing=true;
     if(f===old){if(!f)fading.delete(part);continue;}
     if(!b.mask){
       b.mask=new Float32Array(b.mesh.getTotalVertices()*2);
@@ -540,6 +566,7 @@ export function bake(tile=false) {
     if(trunk)root.group={start:base,fade:0,p,id:treeKey(p)};
     if (solid && !action?.sku)
       solids.push({ name, tree, broadleaf:o.broadleaf, treeLabel:o.treeLabel, p, h: s.scale(0.5), seat: action });
+    const firstIndex=g.indices.length;
     for (let i of data.indices) g.indices.push(i + base);
     for (let i = 0; i < data.positions.length; i += 3) {
       Vec.FromArrayToRef(data.positions, i, v);
@@ -563,10 +590,10 @@ export function bake(tile=false) {
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
       if(h.x<55&&h.z<55){
-        const part={tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,fade:0};
+        const part={tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
+        if(o.owner&&/^(Loft floor|Loft plank|Upper landing|Wool runner)$/.test(name))
+          part.coverGroup=o.owner.floor??={pieces:[]};
         g.parts.push(part);
-        if(o.owner?.storey&&!parent&&part.mid.y-h.y>=o.owner.storey-.23&&name!=="Oak stair")
-          o.owner.upper.push(part);
       }
     }
   }
@@ -701,9 +728,8 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=westMap=null;
-  buildings.length=0;
   streets.clear();fading.clear();dirty.clear();
-  blockedTime=0;obscured=false;
+  changing=false;
   const makeMaterial=(blend,scenery=false)=>new B.ShaderMaterial(
     "Town dusk",
     scene,
@@ -741,7 +767,7 @@ export function renderer(s) {
   return (time, pos,height=1.05,dt=.033) =>{
     const eye=scene.activeCamera.position;
     idle+=dt;
-    if(idle>=.08||height!==previousHeight||fading.size||blockedTime>0&&!obscured||
+    if(idle>=.08||height!==previousHeight||changing||
         Vec.DistanceSquared(lastPos,pos)>.0001||Vec.DistanceSquared(lastEye,eye)>.0001){
       reveal(pos,eye,height,idle);
       lastPos.copyFrom(pos);lastEye.copyFrom(eye);previousHeight=height;idle=0;

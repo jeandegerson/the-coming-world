@@ -61,11 +61,11 @@ camera.position.set(14,3.9,26.9);
 for(let i=0;i<40;i++)shade(i,v(14,0,31),1,.033);
 const boards=scene.getMeshByName("Upper boards"),chair=scene.getMeshByName("Distant upstairs chair");
 assert.equal(amount(boards),1);
-assert.equal(amount(chair),1);
+assert.equal(amount(chair),0);
 for(let i=0;i<45;i++)shade(i,v(14,2.2,31),1,.033);
 assert.equal(amount(boards),0);
 assert.equal(amount(chair),0);
-console.log("Passage occlusion, upper floor cutaway and restoration passed");
+console.log("Passage occlusion, actual upper floor occlusion and restoration passed");
 
 R.Block("Market post",v(40,1,-2),v(.09,2,.09),stone,true);
 R.bake();
@@ -111,3 +111,72 @@ for(const x of [81,82,83]){
   assert.equal(amount(scene.getMeshByName("Inn trestle")),0);
 }
 console.log("Seated inn furniture stays solid behind a fading wall");
+
+// Broad crowns can have corners in the sightline's bounding box without
+// crossing the sampled body. A tree in front of the player (beyond the
+// silhouette), a small bush and narrow stems must stay opaque even while a
+// different object hides the character. Test both walking and turning.
+const player=v(100,0,0);
+R.Block("Occluding wall",v(100,1,-3),v(4,2.6,.2),stone,true);
+R.bake();
+R.Block("Forest trunk",v(100,2,1),v(.3,4,.3),stone);
+R.Oval("Forest crown",null,v(100,3.2,1),v(4.6,3.7,4.6),stone);
+R.bake();
+const forwardTree=scene.meshes.filter(m=>m.name==="Forest trunk").at(-1);
+R.Block("Forest trunk",v(100,1,-1),v(.12,2,.12),stone);
+R.Oval("Forest crown",null,v(100,3.2,-1),v(2,1.3,2),stone);
+R.bake();
+const sparse=scene.meshes.filter(m=>m.name==="Forest trunk").at(-1);
+R.Oval("Low bush",null,v(100,.28,-.8),v(.75,.56,.75),stone);
+R.bake();
+camera.position.set(100,1.46,-4.48);
+for(let i=0;i<60;i++)shade(i,player,1.04,.033);
+assert(amount(scene.getMeshByName("Occluding wall"))>.99);
+assert.equal(amount(forwardTree),0);
+assert.equal(amount(sparse),0);
+assert.equal(amount(scene.getMeshByName("Low bush")),0);
+
+// Turning around a real occluder must restore it on the first update, not
+// leave a transparent tree on the far side of the visible character.
+const walker=v(120,0,0);
+R.Block("Forest trunk",v(120,1,-1.6),v(.8,2,.8),stone);
+R.Oval("Forest crown",null,v(120,1.85,-1.6),v(2.8,2.6,2.8),stone);
+R.bake();
+const realTree=scene.meshes.filter(m=>m.name==="Forest trunk").at(-1);
+camera.position.set(120,1.46,-4.48);
+for(let i=0;i<60;i++)shade(i,walker,1.04,.033);
+assert(amount(realTree)>.99);
+camera.position.set(120,1.46,4.48);
+shade(61,walker,1.04,.033);
+assert.equal(amount(realTree),0);
+console.log("Foreground majority-only fades, background trees, sparse foliage and immediate recovery passed");
+
+// Layered floorboards count as one physical floor, without removing an
+// upstairs chair or a plank that does not cross any player sightline.
+const finishLoft=R.building([150,0,3,3,2.2]);
+R.Block("Loft floor",v(150,2.14,0),v(6,.12,6),stone,true);
+finishLoft();
+R.bake();
+R.Block("Loft plank",v(150,2.207,-1.2),v(6,.014,.8),stone);
+finishLoft();
+R.bake();
+const crossing=scene.meshes.filter(m=>m.name==="Loft plank").at(-1);
+R.Block("Loft plank",v(150,2.207,2.5),v(6,.014,.5),stone);
+finishLoft();
+R.bake();
+const farPlank=scene.meshes.filter(m=>m.name==="Loft plank").at(-1);
+camera.position.set(150,4,-4);
+for(let i=0;i<60;i++)shade(i,v(150,0,0),1.04,.033);
+assert(amount(crossing)>.99);
+assert.equal(amount(farPlank),0);
+console.log("Layered loft floor transparency remains local to the actual obstruction");
+
+// An oblique beam has a large AABB covering the silhouette, but only its
+// narrow solid diagonal hides the player. Bounding boxes alone would fade it.
+const beam=R.Block("Diagonal branch",v(170,1.04,-2),v(.08,3,.08),stone);
+beam.rotation.z=Math.PI/4;
+R.bake();
+camera.position.set(170,1.46,-4.48);
+for(let i=0;i<60;i++)shade(i,v(170,0,0),1.04,.033);
+assert.equal(amount(scene.getMeshByName("Diagonal branch")),0);
+console.log("Rotated geometry uses real triangle intersections, not its oversized bounds");
