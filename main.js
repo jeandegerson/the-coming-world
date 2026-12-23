@@ -339,6 +339,41 @@ function stackLogs(logs){
     }
   }
 }
+function floorPiles(rows){
+  const groups=new Map(),visible=[],layouts=new Map();
+  for(const row of rows){
+    if(row.hearth!=null||row.sku==="log"){visible.push(row);continue}
+    const key=[row.sku,row.x,row.z,!!row.loft].join("/");
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  for(const pile of groups.values()){
+    pile.sort((a,b)=>a.id.localeCompare(b.id));
+    const n=Math.min(12,pile.length);
+    for(let i=0;i<n;i++){
+      const row=pile[i];visible.push(row);
+      layouts.set(row.id,{i,n,total:pile.length});
+    }
+  }
+  return {visible,layouts};
+}
+function placeFloorPile(root,row,base,layout){
+  const {i,n,total}=layout;
+  // Keep the persistent anchor unchanged. Only the visible objects form a
+  // compact, low stack, with bounded geometry even for large gold piles.
+  root.metadata.pile=total;
+  if(n===1){root.position.set(row.x,base,row.z);return;}
+  const gold=row.sku==="gold",stone=row.sku==="stone";
+  const long=["rod","branch","sword","axe"].includes(row.sku);
+  const columns=gold?Math.min(4,Math.ceil(Math.sqrt(n/2))):long?Math.min(4,n):Math.min(5,n);
+  const layer=Math.floor(i/columns),col=i%columns;
+  const slots=Math.min(columns,n-layer*columns);
+  const a=col*2*Math.PI/columns;
+  const r=slots===1?0:gold?.076:stone?.18:long?.115:.13;
+  const dx=long?(col-(slots-1)/2)*.12:Math.cos(a)*r;
+  const dz=long?0:Math.sin(a)*r;
+  root.position.set(row.x+dx,base+layer*(gold?.023:stone?.155:long?.07:.09),row.z+dz);
+}
 let lastPatch,nextRoast=Infinity;
 const resourceBatches=makeResourceBatches((x,z)=>T.indoorHeight(x,z,0));
 const pans=new Map();
@@ -351,7 +386,7 @@ function refreshDrops(s){
   nextRoast=Infinity;
   for(const id of pans.keys())(id>=1000?Camp.camps.get(id):T.fires[id])?.rack.setEnabled(false);
   pans.clear();
-  const stacks=new Set(),farFinds=[];
+  const farFinds=[];
   const wild=(s.wild||[]).filter(i=>{
     if(!distantResource(i))return Math.hypot(i.x-pos.x,i.z-pos.z)<18;
     if(T.InRiver(i))return false;
@@ -360,12 +395,8 @@ function refreshDrops(s){
     // window are real geometry, not placeholder symbols or late discoveries.
     farFinds.push(i);return false;
   });
-  const visible=s.floor.filter(i=>{
-    if(i.hearth!=null||i.sku==="log")return true;
-    const key=[i.sku,i.x,i.z,!!i.loft].join("/");
-    if(stacks.has(key))return false;
-    stacks.add(key);return true;
-  }).concat(wild.map(i=>({...i,wild:true,remaining:40000})));
+  const piles=floorPiles(s.floor);
+  const visible=piles.visible.concat(wild.map(i=>({...i,wild:true,remaining:40000})));
   const ids=new Set(visible.map(i=>i.id));
   for (let [id, root] of drops)
     if (!ids.has(id)) {
@@ -408,6 +439,12 @@ function refreshDrops(s){
     if(i.pecks){
       o.scaling.setAll(Math.pow(1-i.pecks/5,.55));
       o.position.y=y+.087*o.scaling.y;
+    }
+    const pile=piles.layouts.get(i.id);
+    if(pile){
+      const base=y+(i.sku==="branch"?.038:i.sku==="stone"?.066:i.height??(i.sku==="gold"?.025:.087));
+      if(!o.fall)placeFloorPile(o,i,base,pile);
+      else o.metadata.pile=pile.total;
     }
     if(i.sku!=="log"&&!i.id.startsWith("limb/"))continue;
     const cut=(i.id.startsWith("wood/")||i.id.startsWith("limb/"))&&s.cuts?.[i.id.split("/")[1]];
@@ -809,7 +846,7 @@ let tapped=null;
 function campAction(c){
   const d=B.Vector3.Distance(pos,c.p);
   if(!c.root.isEnabled()||d>2.65||activity.swimming||pans.has(c.id))return null;
-  return {camp:c.id,phase:Camp.phase(c,world.now()),sit:d>.95};
+  return {camp:c.id,phase:Camp.phase(c,world.now()),stones:c.stones??5,sit:d>.95};
 }
 function pick(x,y){
   if(stair||sleeping||passage||mounted||boat.mine||cutting)return;

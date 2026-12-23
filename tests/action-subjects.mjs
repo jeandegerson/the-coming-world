@@ -46,10 +46,16 @@ now+=2200;ctx.draw();assert.equal(buttons()[0].textContent,"Fish");
 console.log("Fishing action appears only at bite and returns to manual cast after result");
 
 hand(null);select({camp:1000,phase:"cold"});
-assert.deepEqual(rows(),[["Campfire:","Pick up 5 stones"]]);
+assert.deepEqual(rows(),[["Campfire:","Pick up stones · 5"]]);
 hand("map");select({camp:1000,phase:"cold"});
-assert.deepEqual(rows(),[["Campfire:","Pick up 5 stones"],["Map:","Look","Stow","Drop"]]);
+assert.deepEqual(rows(),[["Campfire:","Pick up stones · 5"],["Map:","Look","Stow","Drop"]]);
 select({camp:1000,phase:"embers"});
 assert(buttons().some(b=>b.textContent==="Extinguish"));
-assert(!buttons().some(b=>b.textContent==="Pick up 5 stones"));
+assert(!buttons().some(b=>b.textContent==="Pick up stones · 5"));
 console.log("Cold ring recovery available with empty or occupied hands; hot stones protected");
+
+hand(null);select({camp:1000,phase:"cold",stones:2});
+assert.deepEqual(rows(),[["Campfire:","timer","Pick up stones · 2"]]);
+world.state.bag=[{id:"s1",sku:"stone"},{id:"s2",sku:"stone"},{id:"s3",sku:"stone"}];ctx.draw();
+assert(buttons().some(b=>b.textContent==="Replace 3 stones"));
+console.log("Partial ring count and repair availability update with inventory");

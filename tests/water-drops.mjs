@@ -45,3 +45,14 @@ assert(drops.get(rod.id).metadata.waterDrop);
 context.refreshDrops({floor:floor.filter(o=>o.id!=="wet-rod"),wild});
 assert(!drops.has("wet-rod"));context.updateFocus(1100);assert.equal(context.selected,null);
 console.log("Reported rod coordinates, visible wet drops, bridge height, shaft selection and swimmer retrieval passed");
+
+const pile=Array.from({length:17},(_,j)=>({...rod,id:"coin-"+String(j).padStart(2,"0"),sku:"gold",x:42,z:56}));
+const stones=Array.from({length:4},(_,j)=>({...rod,id:"stone-"+j,sku:"stone",x:43,z:56}));
+const loft={...pile[0],id:"loft-coin",loft:true};
+context.refreshDrops({floor:[...pile,...stones,loft],wild:[]});R.bake();
+assert.equal(drops.size,12+4+1);
+assert.equal(drops.get("coin-00").metadata.pile,17);assert.equal(drops.get("loft-coin").metadata.pile,1);
+assert.equal(new Set([...drops.values()].filter(o=>o.metadata.sku==="stone").map(o=>o.position.toString())).size,4);
+context.refreshDrops({floor:[pile[0],stones[0],loft],wild:[]});
+assert.equal(drops.get("coin-00").metadata.pile,1);assert.equal(drops.get("coin-00").position.x,42);
+console.log("Capped visible gold and stone piles preserve full counts; shrink after pickup, separate lofts");

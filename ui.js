@@ -48,6 +48,7 @@ function label(i) {
   let s = world.state,
     f = portion(i, s.hand === i.id ? s.started : null, world.now()),
     k = i.sku;
+  if(k==="gold"&&i.floor)return "Gold";
   return f === 1
     ? itemName(i)
     : (f >= 0.38 && f <= 0.62
@@ -144,9 +145,10 @@ async function act(op, id) {
       op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(ok&&op==="cook")note("Cooking · 10 seconds");
+    if(ok&&op==="restorecamp")note("Stone ring repaired");
     if(ok&&op==="clearcamp"){
       const recovered=s.bag.filter(i=>i.sku==="stone").length-old.bag.filter(i=>i.sku==="stone").length;
-      if(recovered>0){note(recovered+" stones returned to your bag");activity.gathered=performance.now();}
+      if(recovered>0){note(recovered+(recovered===1?" stone":" stones")+" returned to your bag");activity.gathered=performance.now();}
     }
     if(ok&&op==="store")note("Log stored in chest");
     if(ok&&op==="take")note("Carrying a log");
@@ -218,7 +220,7 @@ export function draw() {
     return;
   }
   if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
-  const key = JSON.stringify([activity.campTask,a, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -302,11 +304,16 @@ export function draw() {
   }
   else if(a?.camp!=null&&!s.started){
     const id=a.camp,run=op=>act(op,String(id)),hot=a.phase==="burning"||a.phase==="embers";
-    const seated=!!currentSeat();
-    if(a.phase==="wood"&&!seated){
+    const seated=!!currentSeat(),stones=a.stones??5,missing=5-stones;
+    if(missing>0){
+      part(bar,"small","",stones+"/5 stones");
+      if(!hot&&s.bag.filter(o=>o.sku==="stone").length>=missing)
+        button(bar,"Replace "+missing+(missing===1?" stone":" stones"),()=>{if(seated)stand();run("restorecamp")});
+    }
+    if(!missing&&a.phase==="wood"&&!seated){
       if(i?.sku==="flint")button(bar,"Light fire",()=>activity.startCamp("ignite",id));
       else part(bar,"small","","Hold flint and steel to light");
-    }else if(i?.sku==="log"&&!seated)button(bar,"Add log",()=>run("fuel"));
+    }else if(!missing&&i?.sku==="log"&&!seated)button(bar,"Add log",()=>run("fuel"));
     if(a.phase==="burning"&&!seated&&["fish","meat"].includes(i?.sku))button(bar,"Cook "+i.sku,()=>run("cook"));
     if(hot){
       if(a.phase==="embers")part(bar,"small","","Embers still hot");
@@ -316,7 +323,7 @@ export function draw() {
       }
       button(bar,"Extinguish",()=>{if(seated)stand();run("douse")});
     }
-    if(!hot)button(bar,"Pick up 5 stones",()=>{if(seated)stand();run("clearcamp")});
+    if(!hot)button(bar,"Pick up "+(stones===1?"stone":"stones · "+stones),()=>{if(seated)stand();transfer("clearcamp",{id:String(id),sku:"stone",camp:id,count:stones});});
   }
   else if(a?.fire!=null){
     if(a.food){
@@ -447,12 +454,12 @@ function part(parent,tag,style,text){
 }
 let choosingAmount=false;
 function transfer(op,item){
-  const s=world.state,drop=op==="drop";
-  const max=item.sku==="log"||item.wild||item.food?1:drop?
+  const s=world.state,drop=op==="drop",camp=op==="clearcamp";
+  const max=camp?(s.camps?.find(c=>c.id===item.camp)?.stones??item.count):item.sku==="log"||item.wild||item.food?1:drop?
     (item.sku==="gold"?item.count:s.bag.filter(o=>o.sku===item.sku).length):
     s.floor.filter(o=>o.sku===item.sku&&o.hearth==null&&!!o.loft===!!item.loft&&
-      (o.x-item.x)**2+(o.z-item.z)**2<=.25).length;
-  if(!(max>1))return act(op,item.id);
+      o.x===item.x&&o.z===item.z).length;
+  if(!(max>1))return act(op,camp?"1|"+item.id:item.id);
   const panel=$("items"),verb=drop?"Drop":"Pick up";
   choosingAmount=true;
   trading=null;lastBag=null;
@@ -478,7 +485,7 @@ function transfer(op,item){
   const confirm=button(foot,verb,()=>{
     if(drop&&world.state.hand!==item.id){choose(null);return note("Held item changed")}
     choosingAmount=false;
-    return act(op,n===1?item.id:n+"|"+item.id);
+    return act(op,!camp&&n===1?item.id:n+"|"+item.id);
   });
   function set(value){
     n=Math.max(1,Math.min(value,max));

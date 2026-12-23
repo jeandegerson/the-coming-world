@@ -70,13 +70,15 @@ function make({x,z}){
   Oval("Ash",root,V(0,.017,0),V(1.05,.065,1.05),coal);
   // Exactly the five fieldstones consumed by the recipe, with realistic
   // gaps for air and irregular shapes. Coals are separate, not extra stones.
-  const stonePoints=[];
+  const allStonePoints=[],stoneNodes=[];
   for(let j=0;j<stoneCount;j++){
     const a=j*2*Math.PI/stoneCount+.07*Math.sin(j*4.7),r=.46+.014*Math.sin(j*7),dx=r*Math.sin(a),dz=r*Math.cos(a);
     const size=1.13+.09*Math.cos(j*3.1),ground=T.floorHeight(x+dx,z+dz);
     const p=V(dx,ground-y+.073*size,dz);
-    fieldstone(root,p,j+2,size);
-    stonePoints.push(V(x+dx,ground+.10*size,z+dz));
+    const node=part("Fieldstone "+(j+1),0);
+    fieldstone(node,p,j+2,size);
+    stoneNodes.push(node);
+    allStonePoints.push(V(x+dx,ground+.10*size,z+dz));
   }
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,dx=.53*Math.sin(a),dz=.53*Math.cos(a);
@@ -95,12 +97,20 @@ function make({x,z}){
     return m;
   });
   bake();
-  return {root,wood,heat,rack,flame,motes,stonePoints,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
+  return {root,wood,heat,rack,flame,motes,stoneNodes,allStonePoints,stonePoints:allStonePoints,p:V(x,y+.23,z),log:{rotation:{y:.22}}};
 }
 export function sync(rows){
   const ids=new Set(rows.map(c=>c.id));
   for(const [id,c] of camps)if(!ids.has(id)){c.root.dispose();camps.delete(id)}
-  for(const c of rows)camps.set(c.id,Object.assign(camps.get(c.id)||make(c),c));
+  for(const row of rows){
+    const c=camps.get(row.id)||make(row),count=row.stones??stoneCount;
+    if(c.stones!==count){
+      c.stoneNodes.forEach((node,j)=>node.setEnabled(j<count));
+      c.stonePoints=c.allStonePoints.slice(0,count);
+    }
+    Object.assign(c,row,{stones:count});
+    camps.set(row.id,c);
+  }
 }
 let soundAt=0;
 const visibleHeat=[];
