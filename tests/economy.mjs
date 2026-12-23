@@ -670,12 +670,14 @@ console.log("Authoritative wading and bridge fishing, passengers, bite timers, s
 // New manual flow: seconds of waiting, a limited bite window, one
 // server-owned roll and no automatic re-cast on either land or aboard.
 await db.exec(readFileSync(new URL("../db/manual-fishing.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../db/fishing-bite-timing.sql",import.meta.url),"utf8"));
 const fishCount=s=>s.bag.filter(i=>i.sku==="fish").length;
 const setBite=async(id,delta)=>db.query("update tcw.players set bite=(extract(epoch from clock_timestamp())*1000)::bigint+$2 where id=$1",[id,delta]);
 const checkManual=async(n,id,rod,x,z)=>{
   await play(n,"hold",rod,x,z);
   const first=await play(n,"cast","",x,z),before=fishCount(first);
-  assert(first.bite>=first.now+45000&&first.bite<first.now+105000);
+  assert(first.bite>=first.now+2990&&first.bite<=first.now+60000);
+  await setBite(id,60000);
   await assert.rejects(play(n,"fish","pull",x,z),/Wait for a bite/);
   await assert.rejects(play(n,"cast","",x,z),/Already fishing/);
   await setBite(id,-2000);
@@ -684,7 +686,7 @@ const checkManual=async(n,id,rod,x,z)=>{
   await assert.rejects(play(n,"fish","",x,z),/Reload to use manual fishing/);
   const initial=new Set();
   for(let i=0;i<12;i++){
-    if(i){await play(n,"cast","",x,z);await setBite(id,-1500);}
+    if(i){const cast=await play(n,"cast","",x,z);assert(cast.bite>=cast.now+2990&&cast.bite<=cast.now+60000);await setBite(id,-1500);}
     const old=await play(n);
     // Seed both outcomes independently; no change to application RNG.
     await db.query("select setseed($1)",[-.92+i*.16]);

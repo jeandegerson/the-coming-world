@@ -3,7 +3,7 @@
 
 Use WASD or arrows and drag the view. On touchscreens drag the left side to walk and the right side to look. Tap a seat or a specific item, then choose an action. Use the bag to hold or stow an item. Nearby chat carries nine metres.
 
-To fish, hold a rod and aim at reachable water. Cast with Fish, wait for the float to dip and the rod to bend, then press Pull line within ten seconds. Every bite has a 50% chance of yielding a trout; manually cast again after a catch or escape.
+To fish, hold a rod and aim at reachable water. Cast with Fish, wait a random 3–60 seconds for the float to dip and the rod to bend, then press Pull line within ten seconds. Every bite has a 50% chance of yielding a trout; manually cast again after a catch or escape.
 
 ## Development
 Serve the root with any static HTTP server. No bundler or build step. Use Node 22+, npm install and npm test for the optional headless Babylon and PostgreSQL checks. Test the actual WebGL view at phone and desktop sizes too. Push tested files to main for GitHub Pages. Assets are generated from the original procedural definitions, including the Web Audio scores. Engine and Supabase client are pinned on jsDelivr.
