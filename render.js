@@ -178,6 +178,95 @@ export function custom(name, verts, indices, m) {
   D.ComputeNormals(positions, indices, normals);
   return geometry({ positions, indices, normals }, name, V(), one, m);
 }
+// A small reusable library of faceted crowns. Each profile has its own
+// silhouette (rather than recolouring the same cone). The existing tree
+// anchor, trunk collision and harvest ID are untouched.
+const crownRings={
+  spruce:[[0,.90],[.17,1],[.31,.55],[.27,.83],[.50,.42],[.45,.62],[.73,.25],[.67,.40],[1,.015]],
+  fir:[[0,.88],[.12,1],[.36,.47],[.30,.67],[.60,.30],[.53,.44],[.80,.14],[1,.015]],
+  pine:[[0,.22],[.19,.73],[.37,1],[.67,.91],[.87,.68],[1,.21]],
+  oak:[[0,.32],[.20,.76],[.43,1],[.69,.96],[.91,.63],[1,.20]],
+  beech:[[0,.27],[.18,.54],[.41,.88],[.72,1],[.91,.65],[1,.12]],
+  birch:[[0,.16],[.23,.51],[.43,.75],[.66,.84],[.87,.56],[1,.08]],
+  willow:[[0,.72],[.23,1],[.55,.89],[.80,.54],[1,.12]],
+  chestnut:[[0,.36],[.22,.79],[.52,1],[.77,.80],[.94,.49],[1,.16]],
+  alder:[[0,.20],[.25,.61],[.53,1],[.81,.69],[1,.15]],
+  hazel:[[0,.48],[.24,.95],[.55,1],[.82,.68],[1,.12]],
+};
+const crowns=new Map();
+export function crownData(kind){
+  if(crowns.has(kind))return crowns.get(kind);
+  const rings=crownRings[kind]||crownRings.oak,positions=[],indices=[],normals=[],uvs=[];
+  const needle=kind==="spruce"||kind==="fir",sides=7;
+  for(const [row,[h,r]] of rings.entries())for(let j=0;j<sides;j++){
+    const a=j*Math.PI*2/sides+row*.11;
+    // Uneven radial growth, a gently displaced crown and tilted top.
+    const scallop=1+(needle?.085:.15)*Math.sin(a*3+row*.96)+.045*Math.cos(a*5-row);
+    const x=Math.cos(a)*r*scallop+(needle?.035:.13)*Math.sin(h*4.1+1)*h;
+    const z=Math.sin(a)*r*scallop+(needle?.022:.10)*Math.cos(h*4.6)*h;
+    positions.push(x,h+(row&&row<rings.length-1?.022*Math.sin(a*2+row):0),z);
+    uvs.push(j/(sides-1),h);
+    if(row){
+      const k=row*sides+j,n=row*sides+(j+1)%sides;
+      indices.push(k-sides,k,n,n,n-sides,k-sides);
+    }
+  }
+  for(let i=1;i<sides-1;i++){
+    indices.push(0,i,i+1);
+    const t=(rings.length-1)*sides;indices.push(t,t+i+1,t+i);
+  }
+  D.ComputeNormals(positions,indices,normals);
+  const data={positions,indices,normals,uvs};
+  crowns.set(kind,data);return data;
+}
+export function forestCrown(name,kind,p,w,h,d,m,angle=0){
+  const o=geometry(crownData(kind),name,p,V(w,h,d),m);
+  o.rotation.y=angle;
+  return o;
+}
+// Fern rosettes use a handful of folded blades rather than spherical bushes.
+let fernShape;
+export function woodlandFern(p,s,m,angle){
+  if(!fernShape){
+    const positions=[],indices=[],normals=[],uvs=[];
+    for(let i=0;i<5;i++){
+      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),sx=-dz,sz=dx;
+      const k=positions.length/3;
+      for(const [dist,height,width] of [[.02,0,.025],[.31,.58,.13],[.65,.70,.10],[.95,.42,.003]]){
+        positions.push(dx*dist-sx*width,height,dz*dist-sz*width,dx*dist+sx*width,height,dz*dist+sz*width);
+        uvs.push(0,dist,1,dist);
+      }
+      for(let j=0;j<3;j++)indices.push(k+j*2,k+j*2+2,k+j*2+1,k+j*2+1,k+j*2+2,k+j*2+3);
+    }
+    D.ComputeNormals(positions,indices,normals);
+    fernShape={positions,indices,normals,uvs};
+  }
+  const o=geometry(fernShape,"Underwood",p,s,m);
+  o.rotation.y=angle;return o;
+}
+// Slow-changing local habitat fields yield recognisable stands: dense dark
+// conifer groves, lighter open pine woods and taller deciduous copses. A
+// separate fine-grained field prevents clones inside a stand. No generator
+// RNG is consumed here, so world layout and pickups remain byte-for-byte stable.
+const leafTones=[[58,78,51],[75,93,54],[91,105,68],[94,91,51],[48,76,53],[108,113,73]].map(c=>Surface("Shaded leaves",c,2));
+const needleTones=[[35,60,54],[42,67,61],[57,78,58],[78,88,53]].map(c=>Surface("Fir needles",c,2));
+export function crownBand(kind){
+  // Scots pines show a long bare bole and broad elevated umbrella;
+  // spruce and fir retain the characteristic tiered evergreen silhouette.
+  return kind==="pine"?[.42,.57]:kind==="fir"?[.30,.72]:kind==="spruce"?[.27,.76]:[.34,.67];
+}
+export function woodlandStyle(x,z,needle){
+  const stand=noise(x*.028+109,z*.028-73);
+  const age=noise(x*.048-91,z*.048+91);
+  const grain=noise(x*.47+19,z*.47-15);
+  const mix=noise(x*.081,z*.081);
+  const kind=needle?(stand<.38?"pine":stand>.64?"fir":"spruce"):(stand<.33?"birch":stand>.69?"oak":mix>.58?"chestnut":"beech");
+  const width=(kind==="birch"||kind==="fir" ? .69 : kind==="oak"||kind==="pine" ? 1.12 : .89)*(.78+.46*age)*(.82+.36*grain);
+  const height=(.82+.38*age)*(.92+.16*grain);
+  const material=needle?needleTones[kind==="pine"?2:kind==="fir"?1:stand>.53?0:3]:
+    leafTones[kind==="birch"?5:kind==="oak"?0:kind==="chestnut"?3:stand<.49?2:4];
+  return {kind,width,height,material,angle:grain*Math.PI*2,open:stand<.38};
+}
 export function Form(parent, name, m, ...rings) {
   let positions = [],
     indices = [],
@@ -976,41 +1065,48 @@ function registerTree(t,mesh){
 const distantCuts=new Map();
 export function distantPines(trees,wood,needles){
   if(!scene.getEngine().getCaps().instancedArrays)return null;
-  const live=trees;
-  if(!live.length)return ()=>{};
-  const mesh=new B.Mesh("Distant pine stand",scene);
-  const data=new D();
-  data.positions=[];data.indices=[];data.normals=[];data.uvs=[];data.uvs2=[];data.colors=[];
-  function tier(shape,w,h,y,m){
-    const base=data.positions.length/3;
-    for(const i of shape.indices)data.indices.push(i+base);
-    for(let i=0;i<shape.positions.length;i+=3){
-      data.positions.push(w*shape.positions[i],y+h*shape.positions[i+1],w*shape.positions[i+2]);
-      data.normals.push(shape.normals[i],shape.normals[i+1],shape.normals[i+2]);
-      data.colors.push(...m.color,0);data.uvs.push(0,0);data.uvs2.push(0,m.layer);
-    }
+  if(!trees.length)return ()=>{};
+  const stands=new Map(),keys=[],meshes=[];
+  for(const tree of trees){
+    const [x,y,z,h,k]=tree,style=woodlandStyle(x,z,true);
+    const kind=k===2?"pine":style.kind;
+    if(!stands.has(kind))stands.set(kind,[]);
+    stands.get(kind).push({x,y,z,h,style});
   }
-  tier(cube,.037,.55,.19,wood);
-  tier(pyramidShape,.44,.57,.455,needles);
-  tier(pyramidShape,.31,.54,.72,needles);
-  data.applyToMesh(mesh);
-  const transforms=new Float32Array(live.length*16);
-  const keys=[];
-  live.forEach(([x,y,z,h],i)=>{
-    const key=treeKey({x,z});
-    keys.push(key);
-    const setStanding=(show,upload=true)=>{
-      if(show)B.Matrix.Compose(V(h,h,h),Q.RotationYawPitchRoll(x,0,0),V(x,y,z)).copyToArray(transforms,16*i);
-      else {transforms.fill(0,16*i,16*i+16);transforms[16*i+15]=1;}
-      if(upload)mesh.thinInstanceBufferUpdated("matrix");
-    };
-    setStanding(!cuts[key],false);
-    distantCuts.set(key,setStanding);
-  });
-  mesh.material=mat;mesh.isPickable=false;
-  mesh.thinInstanceSetBuffer("matrix",transforms,16,false);
-  mesh.freezeWorldMatrix();
-  return ()=>{for(const key of keys)distantCuts.delete(key);mesh.dispose()};
+  for(const [kind,live] of stands){
+    const mesh=new B.Mesh("Distant "+kind+" stand",scene);
+    const data=new D();
+    data.positions=[];data.indices=[];data.normals=[];data.uvs=[];data.uvs2=[];data.colors=[];
+    function tier(shape,w,h,y,m){
+      const base=data.positions.length/3;
+      for(const i of shape.indices)data.indices.push(i+base);
+      for(let i=0;i<shape.positions.length;i+=3){
+        data.positions.push(w*shape.positions[i],y+h*shape.positions[i+1],w*shape.positions[i+2]);
+        data.normals.push(shape.normals[i],shape.normals[i+1],shape.normals[i+2]);
+        data.colors.push(...m.color,0);data.uvs.push(0,0);data.uvs2.push(0,m.layer);
+      }
+    }
+    tier(cube,.037,.55,.19,wood);
+    const [base,high]=crownBand(kind);
+    tier(crownData(kind),kind==="pine"?.26:.22,high,base,live[0].style.material||needles);
+    data.applyToMesh(mesh);
+    const transforms=new Float32Array(live.length*16);
+    live.forEach(({x,y,z,h,style},i)=>{
+      const key=treeKey({x,z});
+      keys.push(key);
+      const setStanding=(show,upload=true)=>{
+        if(show)B.Matrix.Compose(V(h*style.width,h*style.height,h*style.width*.95),Q.RotationYawPitchRoll(style.angle,0,0),V(x,y,z)).copyToArray(transforms,16*i);
+        else {transforms.fill(0,16*i,16*i+16);transforms[16*i+15]=1;}
+        if(upload)mesh.thinInstanceBufferUpdated("matrix");
+      };
+      setStanding(!cuts[key],false);
+      distantCuts.set(key,setStanding);
+    });
+    mesh.material=mat;mesh.isPickable=false;
+    mesh.thinInstanceSetBuffer("matrix",transforms,16,false);
+    mesh.freezeWorldMatrix();meshes.push(mesh);
+  }
+  return ()=>{for(const key of keys)distantCuts.delete(key);for(const mesh of meshes)mesh.dispose()};
 }
 export function syncForest(state,floor,onCut){
   groundAt=floor;

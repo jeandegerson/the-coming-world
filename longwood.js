@@ -1,5 +1,5 @@
 import {terrainTint,woodlandTrackTint} from "./landscape.js";
-import {V,Block,Oval,Beam,Surface,custom,building,Joint,solids,bake,geometry,noise} from "./render.js";
+import {V,Block,Oval,Beam,Surface,custom,building,Joint,solids,bake,geometry,noise,forestCrown,woodlandStyle} from "./render.js";
 import {H,woodHeight,water,width,brook,bridge,ground,grove,ways,houses,residents,clamps,pathDistance,clearing,survey,smooth} from "./woodmap.js";
 const {sin,cos,abs,hypot}=Math;
 const bark=Surface("Bark",[65,49,36],1),silver=Surface("Birch",[179,174,151],2),leaf=Surface("Earth",[70,61,39],2),
@@ -13,24 +13,33 @@ const lump=(p,s,m,name="Juniper")=>geometry(shell,name,p,s,m);
 let kit;
 function tree(t,near){
  const {u,z,h,species:k,angle,rad,v,find}=t,x=-u,y=ground(u,z),m=foliage[k],wood=k===2?silver:bark;
- const w=h*[.38,.29,.17,.34,.22,.45,.47,.46][k];
+ // Preserve the original species, location and resource data; give oak,
+ // beech, birch, chestnut, alder, willow, hazel and apple distinct crowns.
+ const kinds=["oak","beech","birch","chestnut","alder","willow","hazel","hazel"];
+ const style=woodlandStyle(x,z,false),kind=kinds[k];
+ const w=h*[.38,.29,.17,.34,.22,.45,.47,.46][k]*(.78+.45*style.width);
  const trunk=Block("Forest trunk",V(x,y+h*.255-.52,z),V(rad*2,h*.51+1.2,rad*2),wood);
  trunk.broadleaf=true;
- const crown=(a,b,c,r,l,d)=>lump(V(x+a,y+b,z+c),V(r,l,d),m,"Forest crown");
- crown(0,h*.72,0,1.65*w,h*.68,1.72*w);
+ const base=k===5?.25:k===2?.42:.34;
+ forestCrown("Forest crown",kind,V(x,y+h*base,z),w*.88,h*(1-base)*style.height,w*.91,m,angle);
+ // Small asymmetric side crowns keep ancient oaks broad and willows low;
+ // slimmer birches, hazels and beeches leave clear sightlines below them.
+ if(k===0||k===3||k===5)for(let j=0;j<2;j++){
+   const A=angle+j*2.39,X=cos(A)*w*.65,Z=sin(A)*w*.65;
+   forestCrown("Forest crown",kind,V(x+X,y+h*(k===5?.28:.41),z+Z),
+     w*(.42+v*.16),h*(k===5?.56:.37),w*.49,m,A);
+ }
  if(!near)return;
- for(let j=0;j<(k===0?5:3);j++){
-  const A=angle+j*2.39,X=cos(A)*w,Z=sin(A)*w,Y=h*(.48+.23*abs(sin(A)));
-  Beam("Bough",V(x,y+h*(.22+.045*j),z),V(x+X*.87,y+Y,z+Z*.87),rad*.92,wood);
-  crown(X*.75,Y,Z*.75,w*(.88+v*.45),h*(k===5?.72:.39),w*1.18);
-  if(k===5)crown(X,Y*.73,Z,w*.44,h*.66,w*.55);
+ for(let j=0;j<(k===0?4:k===2?2:3);j++){
+  const A=angle+j*2.39,X=cos(A)*w,Z=sin(A)*w,Y=h*(.49+.23*abs(sin(A)));
+  Beam("Bough",V(x,y+h*(.22+.045*j),z),V(x+X*.64,y+Y,z+Z*.64),rad*.92,wood);
   if(k===0||h>17)Beam("Bough",V(x,y+rad*1.6,z),V(x+X*.38,ground(u-X*.38,z+Z*.38)-.08,z+Z*.38),rad*.63,wood);
  }
  if(find?.sku==="blackberry")for(let j=0;j<5;j++)lump(V(find.x+.41*cos(j*2),ground(-find.x,z)+.37,z+.37*sin(j*2)),V(.83,.89,.72),moss);
- if(v<.26){
+ if(v<.26&&!style.open){
   const p=V(x+1,ground(u-1,z+1),z+1);
   for(let j=0;j<6;j++)lump(p.add(V(.21*cos(j),.2,.21*sin(j))),V(.14,.66,.1),moss).rotation=V(.8*sin(j),0,-.8*cos(j));
- }else if(v<.38){
+ }else if(v<.38&&!style.open){
   lump(V(x+1,y-.1,z),V(1.8,.97,1.3),shale);
   lump(V(x+1,y+.17,z),V(1.52,.56,1.16),moss);
  }else if(v>.91)Beam("Deadwood",V(x,y+.09,z),V(x+1.8,ground(u-1.8,z+1)+.05,z+1),.25,bark);

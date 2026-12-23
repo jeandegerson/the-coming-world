@@ -7,6 +7,10 @@ import {
   Beam,
   Surface,
   custom,
+  forestCrown,
+  crownBand,
+  woodlandStyle,
+  woodlandFern,
   Random,
   rot,
 } from "./render.js";
@@ -310,7 +314,7 @@ export function buildCountry({
     [47, 25, 90],
   ])
     gatepost(...p);
-  function tree(x, z, h, fruit = false) {
+  function tree(x, z, h, fruit = false, wild = false) {
     const y = H(x, z);
     box(
       "Orchard trunk",
@@ -332,7 +336,11 @@ export function buildCountry({
           z + Math.cos(a) * off,
         );
       Beam("Bough", V(x, y + h * 0.28, z), p, 0.14, timber);
-      Oval(
+      if(wild){
+        const style=woodlandStyle(x,z,false);
+        forestCrown("Forest crown",style.kind,p.add(V(0,-h*.22,0)),
+          h*.34*style.width,h*.53*style.height,h*.32*style.width,style.material,style.angle+j*.8);
+      }else Oval(
         "Juniper",
         null,
         p,
@@ -977,21 +985,13 @@ export function buildCountry({
     )
       continue;
     const h = 5 + r() * 8;
-    if (i % 4 === 0) tree(x, z, h * 0.76);
+    if (i % 4 === 0) tree(x, z, h * 0.76, false, true);
     else {
       box("Spruce bole", x, h * 0.23, z, 0.32, h * 0.51, 0.32, timber, true);
       const w = 1.1 + r() * 1.35;
-      Form(
-        null,
-        "Woodland spruce",
-        i % 3 ? spruce : sage,
-        [h * 0.23, w, w],
-        [h * 0.58, w * 0.36, w * 0.36],
-        [h * 0.48, w * 0.85, w * 0.85],
-        [h * 0.78, w * 0.21, w * 0.21],
-        [h * 0.67, w * 0.55, w * 0.55],
-        [h, 0.01, 0.01],
-      ).position = V(x, 0, z);
+      const style=woodlandStyle(x,z,true);
+      const [base,high]=crownBand("spruce");
+      forestCrown("Woodland spruce","spruce",V(x,h*base,z),w*style.width,h*high*style.height,w*style.width*.92,style.material,style.angle);
     }
     if (i % 2 === 0)
       Oval(
@@ -1147,24 +1147,15 @@ export function buildCountry({
        (east && Math.hypot((x-113)/26,(z-149)/20)<1.04) || nearOuter(x,z,3.4))continue;
     const y=H(x,z),h=4+r()*9,w=1.6+r()*1.5;
     box("Coppice trunk",x,y+h*.23,z,.31,h*.52,.31,timber,true).treeLabel=i%3?"Silver fir":"Beech";
-    if(i%3) Form(null,"Silver fir",i%2?spruce:sage,[h*.24,w,w],[h*.61,w*.39,w*.39],[h*.49,w*.81,w*.81],[h,.02,.02]).position=V(x,y,z);
-    else Oval("Beech",null,V(x,y+h*.65,z),V(w*2,h*.72,w*1.8),leaf);
+    const style=woodlandStyle(x,z,!!(i%3));
+    const kind=i%3?"fir":"beech",[base,high]=crownBand(kind);
+    forestCrown(i%3?"Silver fir":"Beech",kind,V(x,y+h*base,z),
+      w*style.width,h*high*style.height,w*style.width*.89,style.material,style.angle);
   }
   // Jittered stands. The broad gaps between them are meadows and sight lines.
   const glades=[[94,69,8],[134,95,10],[120,193,12],[79,157,7],[-102,97,8],
     [-140,58,11],[-75,117,7],[-83,-66,11],[124,-39,13],[66,-56,8]];
-  const moss=Surface("Shaded leaves",[57,77,58],2),pine=Surface("Pine needles",[41,65,63],2);
-  const broad=[moss,leaf,sage],fir=[pine,spruce,moss];
-  const cones=[true,false].map(pointed=>{
-    const vs=[],idx=[],rings=pointed?[[.14,.84],[.27,1],[.74,.38],[1,.02]]:
-      [[.18,.36],[.39,.88],[.68,1],[.9,.67],[1,.19]];
-    for(const [h,radius] of rings)for(let j=0;j<7;j++){
-      const a=j*Math.PI*2/7+h*.51,k=vs.length;
-      vs.push(V(Math.cos(a)*radius,h+.027*Math.sin(3*a),Math.sin(a)*radius));
-      if(k>=7){const n=j===6?k-6:k+1;idx.push(k-7,k,n,n,n-7,k-7);}
-    }
-    return [vs,idx];
-  });
+  const moss=Surface("Shaded leaves",[57,77,58],2),fern=Surface("Shaded leaves",[83,107,60],2);
   for(let a=-167;a<=169;a+=3.8)for(let b=-140;b<230;b+=3.8){
     const x=a+(r()-.5)*2.94,z=b+(r()-.5)*2.94;
     const east=x>64 && (z>92 || x>83 || z<35) && !(z< -60 && x<112);
@@ -1181,16 +1172,19 @@ export function buildCountry({
     const trunk=box("Forest trunk",x,y+h*.23-.22,z,.21+h*.012,h*.52+.48,.25,timber,true);
     trunk.broadleaf=!pointed;
     trunk.treeLabel=pointed?"Conifer":"Broadleaf tree";
-    const [v,i]=cones[pointed?0:1],palette=pointed?fir:broad;
-    const crown=custom("Forest crown",v,i,palette[Math.floor(r()*3)]);
-    crown.scaling=V(w,h*.85,w*(.78+r()*.39));
-    crown.position=V(x,y+h*.15,z);
-    crown.rotation.y=r()*6;
+    r(); // keep the original palette roll in the world RNG
+    const ratio=.78+r()*.39,angle=r()*6;
+    const style=woodlandStyle(x,z,pointed);
+    const [base,high]=crownBand(style.kind);
+    const crown=forestCrown("Forest crown",style.kind,V(x,y+h*base,z),
+      w*style.width,h*high*style.height,w*style.width*ratio,
+      style.material,angle);
     crown.grove=trunk.grove=true;
     if(r()<.31){
-      const shrub=custom("Underwood",cones[1][0],cones[1][1],moss);
-      shrub.position=V(x+.48,y-.27,z+.43);
-      shrub.scaling=V(.59+r(),.74+r(),.82);
+      const sw=.59+r(),sh=.74+r();
+      const shrub=style.open||style.kind==="beech"||style.kind==="birch"?
+        woodlandFern(V(x+.48,y+.02,z+.43),V(sw*.61,sh*.53,.72),fern,angle):
+        forestCrown("Underwood","hazel",V(x+.48,y-.12,z+.43),sw*1.03,sh*.94,.82,moss,angle);
       shrub.grove=true;
     }
   }

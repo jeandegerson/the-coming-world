@@ -1,5 +1,5 @@
 import {terrainTint,alpineTrackTint} from "./landscape.js";
-import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake,distantPines} from "./render.js";
+import {V,Block,Pyramid,Surface,Random,building,Beam,Oval,Joint,solids,bake,distantPines,forestCrown,woodlandStyle,crownBand} from "./render.js";
 import {marchHeight as H,westTrack,descent,trailX,levels,streamX,channel,streamWidth,streamSurface,roads,huts,homes,stairs,animals,ramp,undercrofts} from "./alp.js";
 export {marchHeight,trailX} from "./alp.js";
 const {sin,cos,hypot,abs,min,max}=Math;
@@ -38,7 +38,9 @@ export function pineStream(p){
  if(far){active.set(key,{free:far,near});continue}
  for(const [a,y,b,h,k] of trees){
  B("Forest trunk",a,y+h*.23-.4,b,.38,h*.53+1,.38,wood);
- for(let j=0;j<3;j++)Pyramid("Fir branches",a,y+h*(.17+j*.205),b,h*(.44-.084*j),h*(.51-.05*j),[pine,blue,larch][k]).rotation.y+=a+j*.51;
+ const style=woodlandStyle(a,b,true),kind=k===2?"pine":style.kind;
+ const [base,high]=crownBand(kind),span=kind==="pine"?.26:.22;
+ forestCrown("Fir branches",kind,V(a,y+h*base,b),h*span*style.width,h*high*style.height,h*span*.95*style.width,k===2?larch:style.material,style.angle);
  if(k===2)ball(a+.6,y+.08,b,.94,.5,.81,pine);
  }
  active.set(key,{free:bake(true),near});
@@ -134,7 +136,9 @@ export function buildMarches(K){
   if(sin(j*.31)>.48 || (z<560&&abs(x-westTrack(z))<4))continue;
   const y=H(x,z),h=7+3*sin(j*1.37);
   B("Forest trunk",x,y+h*.22-.7,z,.39,h*.56+2,.39,timber);
-  for(let k=0;k<3;k++)Pyramid("Fir branches",x,y+h*(.16+.19*k),z,h*(.49-.09*k),h*.51,k===2?blue:pine).rotation.y=j+k*.4;
+  const style=woodlandStyle(x,z,true);
+  const [base,high]=crownBand(style.kind);
+  forestCrown("Fir branches",style.kind,V(x,y+h*base,z),h*.24*style.width,h*high*style.height,h*.22*style.width,style.material,style.angle);
   solids.push({name:"Mountain pine",size:h,tree:true,p:V(x,y+2,z),h:V(.2,3,.2)});
  }
  // Break the rim of the old tarn, keeping the jetty and fishing spots clear.

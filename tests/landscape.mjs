@@ -1,9 +1,41 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {survey} from "../woodmap.js";
 import {R,T} from "../tools/scene.mjs";
 import {stream} from "../longwood.js";
 import {marchRenderedHeight} from "../marches.js";
 import {terrainTint,woodlandTrackTint,alpineTrackTint} from "../landscape.js";
 const scene=T.people[0].getScene();
+// Visual variation is independent of the persistent world. These pinned
+// v1.73 signatures include every collision/harvest anchor and gatherable
+// location; change them only when deliberately migrating world geography.
+const hash=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex"),q=x=>Math.round(x*10000);
+const trees=R.solids.filter(o=>o.tree);
+assert.equal(trees.length,31822);
+assert.equal(hash(trees.map(o=>[o.name,R.treeKey(o.p),q(o.p.y),o.h.asArray().map(q),o.size===undefined?null:q(o.size),o.treeLabel,o.broadleaf])),
+ "ec6af06c65c332500c4514b31c7329d8a0e8f5aaef4d52544f5fbc4d610b3a64");
+assert.equal(hash(survey().map(o=>[o.sku,q(o.x),q(o.z),q(o.height)])),
+ "460a8fcde8c48fa45303c926a5cf4bcb1449c93cd36f76c3435310155c7a7160");
+const shapes=new Set();
+for(const kind of ["spruce","fir","pine","oak","beech","birch","willow","chestnut","alder","hazel"]){
+ const d=R.crownData(kind);assert.equal(d,R.crownData(kind));
+ assert(d.positions.every(Number.isFinite)&&d.normals.every(Number.isFinite));
+ assert(d.positions.length/3<=63);
+ shapes.add(hash(d.positions));
+}
+assert.equal(shapes.size,10);
+for(const needle of [true,false]){
+ let same=0,n=0,open=0;const kinds=new Set();
+ for(let x=-160;x<170;x+=7)for(let z=-140;z<230;z+=7){
+   const style=R.woodlandStyle(x,z,needle);
+   kinds.add(style.kind);same+=style.kind===R.woodlandStyle(x+1,z+1,needle).kind;n++;
+   open+=style.open;assert(style.width>.35&&style.width<1.8);
+ }
+ assert.equal(kinds.size,needle?3:4);
+ assert(same/n>.85&&open/n>.15&&open/n<.6,"coherent stands and open-canopy pockets");
+}
+assert(scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)<1880734*1.05,"static world geometry budget");
+console.log("31,822 persistent tree anchors and 1,712 Longwood finds unchanged; ten distinct crowns and coherent groves passed");
 stream(R.V(-180,T.floorHeight(-180,-18),-18),true);
 function samples(x,z){
  const out=[];
