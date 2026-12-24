@@ -1,6 +1,8 @@
-import {V,Block,custom,Oval,Form,Surface,groundFindBatch} from "./render.js";
+import {V,Joint,Block,custom,Oval,Form,Surface,groundFindBatch} from "./render.js";
 import {cropModel,CROP_KINDS} from "./crops.js";
+import {keyModel,ringModel,chestModel} from "./housing-models.js";
 export const finds={
+  houseKey:["Iron key",""],keyRing:["Key ring",""],smallChest:["Small oak chest",""],largeChest:["Large oak chest",""],
   turnip:["Turnip","",true],cabbage:["Cabbage","",true],leek:["Leek","",true],
   turnipSeed:["Turnip seed",""],cabbageSeed:["Cabbage seed",""],leekSeed:["Leek seed",""],
   acorn:["Acorn","🌰"],hazelnut:["Hazelnut","🌰"],
@@ -121,7 +123,7 @@ export function finishWheat(batch,parent,name,origin=V()){
     return [o];
   });
 }
-export function specimen(root,k,wild,id=""){
+export function specimen(root,k,wild,id="",item={}){
   let seed=7;
   for(const c of String(id))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
   seed%=997;
@@ -129,7 +131,15 @@ export function specimen(root,k,wild,id=""){
 
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
-  if(CROP_KINDS[k]){
+  if(k==="houseKey"||k==="keyRing"){
+    const model=root.parent?root:Joint(root,"Iron fitting at rest",V(0,-.073,0));
+    if(!root.parent)model.rotation.x=Math.PI/2;
+    if(k==="houseKey")keyModel(model);
+    else ringModel(model,Number(item.keyCount??0)||0);
+  }else if(k==="smallChest"||k==="largeChest"){
+    const base=root.parent?root:Joint(root,"Oak chest on floor",V(0,-.087,0));
+    root.chestLid=chestModel(base,k==="largeChest");
+  }else if(CROP_KINDS[k]){
     cropModel(root,k,3,true,seed);root.scaling.setAll(.72);
     if(k==="turnip")root.position.y+=.035;
   }else if(k.endsWith("Seed")&&CROP_KINDS[k.slice(0,-4)]){

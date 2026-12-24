@@ -1257,6 +1257,150 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  await assert.rejects(db.query("select * from tcw.crop_plots"));
  console.log("Communal vegetables: preserved world, 60 shared spots, single vegetable yield, seed conservation, ripeness, competition, distance and private authority passed");
  await db.exec("reset role");
+ const privateBefore=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+ await db.exec(readFileSync(new URL("../db/private-housing.sql",import.meta.url),"utf8"));
+ assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,privateBefore);
+ assert.equal((await db.query("select count(*)::int n from tcw.housing_properties")).rows[0].n,7);
+ const {PROPERTIES}=await import("../housing-spec.js");
+ const definitions=(await db.query("select h.*,d.x bed_x,d.z bed_z from tcw.housing_properties h join tcw.dwellings d on d.key=h.bed")).rows;
+ for(const spec of PROPERTIES){
+  const d=definitions.find(d=>d.id===spec.id);assert(d&&d.name===spec.name&&d.price===spec.price&&d.bed==="home"+spec.home);
+  for(const [a,b] of [[d.door_x,spec.x],[d.door_z,spec.z],[d.cx,spec.cx],[d.cz,spec.cz],[d.hx,spec.hx],[d.hz,spec.hz]])
+   assert(Math.abs(a-b)<.0001,"Housing geometry differs from SQL: "+spec.id);
+  if(spec.bed){assert(Math.abs(d.bed_x-spec.bed[0])<.0001);assert(Math.abs(d.bed_z-spec.bed[1])<.0001);}
+ }
+ assert.equal((await db.query("select count(*)::int n from tcw.housing_properties h join tcw.dwellings d on d.key=h.bed where d.resident is not null")).rows[0].n,0);
+ const auth101="00000000-0000-4000-8000-000000000101",auth102="00000000-0000-4000-8000-000000000102";
+ // Fund test characters in the isolated database only; actual acquisitions
+ // use the existing authenticated transaction and inventory revision.
+ await db.exec("update tcw.players set gold=2500,hand=null,started=null,loft=false,stamp=0 where account in ('"+auth101+"','"+auth102+"')");
+ const go=async(n,x,z,loft=false)=>{await db.exec("reset role");await db.query("update tcw.players set x=$1,z=$2,loft=$3,stamp=0 where account=$4",[x,z,loft,n===101?auth101:auth102]);await user(n);return await rpc("select public.tcw_session_play($1) state",[n===101?token:other])};
+ const use=async(n,op,target,s,x=s.x,z=s.z)=>{await user(n);return await rpc("select public.tcw_session_play($1,$2,$3,$4,$5,0,$6) state",[n===101?token:other,op,typeof target==='string'?target:JSON.stringify(target),x,z,s.rev]);};
+ const money=s=>s.bag.find(o=>o.sku==='gold')?.count||0;
+ // Each query sets its own transaction-local authenticated identity; the
+ // requests are dispatched together. PGlite serializes the local DB, so
+ // verify the losing action as well as conserved quantities.
+ const competing=(n,op,t,s)=>db.query(
+   "select public.tcw_session_play(case when ctx.s=$1 then $2 else null end,$3,$4,$5,$6,0,$7) state from (select set_config('test.id',$1,true) s) ctx",
+   [n===101?auth101:auth102,n===101?token:other,op,typeof t==='string'?t:JSON.stringify(t),s.x,s.z,s.rev]
+ );
+ let ha=await go(101,-6.35,5.36),hb=await go(102,-6.35,5.36);
+ const pid='house-north-lane',property=ha.housing.properties.find(p=>p.id===pid);
+ assert(property.available&&property.price===500&&ha.doors[pid]);
+ ha=await use(101,'house_buy',pid,ha);assert.equal(money(ha),2000);assert(ha.housing.locks[pid].owner&&ha.housing.locks[pid].hasKey);
+ await assert.rejects(use(102,'house_buy',pid,hb),/already owned/);
+ const key=ha.bag.find(o=>o.sku==='houseKey'&&ha.housing.keys[o.id].lock===pid).id;
+ assert(ha.housing.keys[key].valid);assert.notEqual(ha.hand,key);
+ const purchaseRace=await Promise.allSettled([
+   competing(101,'house_buy','house-eastwood',ha),
+   competing(102,'house_buy','house-eastwood',hb)
+ ]);
+ assert.equal(purchaseRace.filter(r=>r.status==='fulfilled').length,1);
+ assert.match(purchaseRace.find(r=>r.status==='rejected').reason.message,/already owned/);
+ if(purchaseRace[0].status==='fulfilled')ha=purchaseRace[0].value.rows[0].state;
+ if(purchaseRace[1].status==='fulfilled')hb=purchaseRace[1].value.rows[0].state;
+ await assert.rejects(use(101,'lock_close',pid,ha),/beside the door/);
+ // Place players outside the north-lane doorway, then enter only
+ // with the real door open. Owner can lock without equipping anything.
+ ha=await go(101,-3.2,40.33);hb=await go(102,-3.2,40.33);
+ ha=await use(101,'lock_close',pid,ha);assert.equal(ha.housing.locks[pid].state,'closed');assert(!ha.doors[pid]);
+ hb=await use(102,'lock_open',pid,hb);assert(hb.doors[pid]&&!hb.housing.locks[pid].owner);
+ ha=await use(101,'lock_close',pid,ha);ha=await use(101,'lock_lock',pid,ha);
+ assert.equal(ha.housing.locks[pid].state,'locked');
+ await assert.rejects(use(102,'lock_open',pid,hb),/Unlock it first/);
+ await assert.rejects(use(102,'open',pid,hb),/public doors/);
+ await assert.rejects(use(102,'lock_unlock',pid,hb),/correct key/);
+ await assert.rejects(use(102,'save','',hb,-4.35,40.33),/Open the house door/);
+ // An occupant can escape without a key, but cannot re-lock it.
+ hb=await go(102,-4.9,40.33);
+ hb=await use(102,'lock_unlock',pid,hb);assert.equal(hb.housing.locks[pid].state,'closed');
+ hb=await use(102,'lock_open',pid,hb);assert(hb.doors[pid]);
+ // Smith duplication and ring transfer use physical inventory identity.
+ ha=await go(101,13,42);ha=await use(101,'key_duplicate',key,ha);
+ const duplicate=ha.bag.find(o=>o.sku==='houseKey'&&o.id!==key&&ha.housing.keys[o.id].lock===pid).id;
+ ha=await use(101,'locksmith_buy','keyRing',ha);const ring=ha.bag.find(o=>o.sku==='keyRing').id;
+ ha=await use(101,'ring_attach',[ring,duplicate],ha);assert(!ha.bag.some(o=>o.id===duplicate));assert.equal(ha.housing.rings[ring][0].id,duplicate);
+ await assert.rejects(use(101,'hold',duplicate,ha),/no longer available/);
+ ha=await use(101,'hold',ring,ha);
+ await assert.rejects(use(101,'drop',"2|"+ring,ha),/individually/);
+ ha=await use(101,'drop',ring,ha);assert(ha.floor.some(o=>o.id===ring));
+ hb=await go(102,13,42);hb=await use(102,'pickup',ring,hb);
+ assert.equal(hb.housing.rings[ring][0].id,duplicate);assert(hb.housing.locks[pid].hasKey);
+ assert(!hb.housing.locks[pid].owner);
+ await assert.rejects(use(102,'lock_replace',pid,hb),/registered owner/);
+ hb=await use(102,'stow',ring,hb);
+ hb=await go(102,-3.2,40.33);
+ hb=await use(102,'lock_close',pid,hb);hb=await use(102,'lock_lock',pid,hb);
+ assert.equal(hb.housing.locks[pid].state,'locked');assert.notEqual(hb.hand,ring);
+ hb=await use(102,'lock_unlock',pid,hb);hb=await use(102,'lock_open',pid,hb);
+ hb=await go(102,13,42);
+ // An empty coffer is moved individually; it is not a virtual inventory.
+ ha=await use(101,'locksmith_buy','smallChest',ha);
+ const chest=ha.bag.find(o=>o.sku==='smallChest').id;
+ const ckey=ha.bag.find(o=>o.sku==='houseKey'&&ha.housing.keys[o.id].lock===chest).id;
+ assert.equal(ha.housing.chests[chest].capacity,40);
+ ha=await go(101,-6.4,41);
+ ha=await use(101,'hold',chest,ha);ha=await use(101,'drop',chest,ha);
+ assert(ha.floor.some(o=>o.id===chest&&Math.abs(o.z-41.95)<.01));
+ assert.equal(ha.housing.chests[chest].count,0);assert.equal(ha.housing.chests[chest].items,null);
+ ha=await use(101,'lock_open',chest,ha);assert.deepEqual(ha.housing.chests[chest].items,[]);
+ ha=await use(101,'chest_deposit',[chest,'gold',5],ha);assert.equal(ha.housing.chests[chest].items.filter(o=>o.sku==='gold').length,5);
+ ha=await use(101,'chest_deposit',[chest,key,1],ha);
+ assert(!ha.housing.locks[pid].hasKey);assert(!ha.bag.some(o=>o.id===key));
+ hb=await go(102,-6.4,41);assert(hb.housing.chests[chest].items.some(o=>o.id===key));
+ const balance=money(hb);
+ hb=await use(102,'chest_withdraw',[chest,'gold',2],hb);assert.equal(money(hb),balance+2);
+ assert.equal(hb.housing.chests[chest].items.filter(o=>o.sku==='gold').length,3);
+ hb=await use(102,'chest_deposit',[chest,ring,1],hb);assert(!hb.housing.locks[pid].hasKey);assert(!hb.bag.some(o=>o.id===ring));
+ hb=await use(102,'chest_withdraw',[chest,ring,1],hb);assert(hb.housing.locks[pid].hasKey);
+ const transferRace=await Promise.allSettled([
+   competing(101,'chest_withdraw',[chest,'gold',3],ha),
+   competing(102,'chest_withdraw',[chest,'gold',3],hb)
+ ]);
+ assert.equal(transferRace.filter(r=>r.status==='fulfilled').length,1);
+ if(transferRace[0].status==='fulfilled')ha=transferRace[0].value.rows[0].state;
+ if(transferRace[1].status==='fulfilled')hb=transferRace[1].value.rows[0].state;
+ // Leave a test item in the coffer before testing the pickup restriction.
+ ha=await use(101,'chest_deposit',[chest,'gold',3],ha);
+ // Two checked clients race for the exact same remaining key. PGlite
+ // serializes transactions; the physical single row prevents both winning.
+ hb=await use(102,'chest_withdraw',[chest,key,1],hb);
+ await assert.rejects(use(101,'chest_withdraw',[chest,key,1],ha),/no longer in/);
+ await assert.rejects(use(102,'pickup',chest,hb),/Only the owner/);
+ ha=await use(101,'lock_close',chest,ha);
+ await assert.rejects(use(101,'pickup',chest,ha),/empty/);
+ ha=await use(101,'lock_lock',chest,ha);
+ hb=await go(102,-6.4,41);assert.equal(hb.housing.chests[chest].items,null);
+ await assert.rejects(use(102,'lock_unlock',chest,hb),/correct key/);
+ ha=await use(101,'lock_unlock',chest,ha);ha=await use(101,'lock_open',chest,ha);
+ // Replacing the house lock leaves the physical door unchanged and every
+ // former key (single and attached) becomes invalid at the same time.
+ ha=await go(101,13,42);const openBefore=ha.housing.locks[pid].state;
+ ha=await use(101,'lock_replace',pid,ha);assert.equal(ha.housing.locks[pid].state,openBefore);
+ assert(ha.housing.locks[pid].hasKey);
+ hb=await go(102,-3.2,40.33);assert(!hb.housing.keys[key].valid&&!hb.housing.rings[ring][0].valid&&!hb.housing.locks[pid].hasKey);
+ await assert.rejects(use(102,'key_duplicate',duplicate,hb),/blacksmith/);
+ hb=await go(102,13,42);await assert.rejects(use(102,'key_duplicate',duplicate,hb),/no longer fits/);
+ hb=await use(102,'ring_remove',[ring,duplicate],hb);assert(hb.bag.some(o=>o.id===duplicate));assert.equal(hb.housing.rings[ring].length,0);
+ ha=await go(101,-3.2,40.33);ha=await use(101,'lock_close',pid,ha);ha=await use(101,'lock_lock',pid,ha);
+ // No chest visibility or use through a wall, including a player's ordinary
+ // dropped belongings and the legacy wooden NPC coffer.
+ hb=await go(102,-3.2,40.33);assert.equal(hb.housing.chests[chest].items,null);
+ await assert.rejects(use(102,'lock_open',chest,hb),/Stand beside the chest/);
+ await assert.rejects(use(102,'chest_withdraw',[chest,'gold',1],hb),/Stand beside the chest/);
+ await assert.rejects(use(102,'take','home5',hb),/Move closer to the chest/);
+ if(hb.hand)hb=await use(102,'stow',hb.hand,hb);
+ await assert.rejects(use(102,'sleep','home5',hb),/Move closer to the bed/);
+ // An ordinary object inside the private house cannot be taken through
+ // the surrounding wall even at the usual pickup range.
+ await db.exec("reset role;insert into tcw.objects(id,sku,place,x,z,remaining) values('housing-test-floor','stone','floor',-4.9,40.33,1)");
+ await assert.rejects(use(102,'pickup','housing-test-floor',hb),/Enter the house first/);
+ await user(101);assert(await rpc("select public.tcw_leave($1) state",[token]));
+ await rpc("select public.tcw_enter($1,$2::jsonb) state",[second,jwk]);const reconnect=await rpc("select public.tcw_session_play($1) state",[second]);
+ assert(reconnect.housing.locks[pid].owner&&reconnect.housing.locks[pid].hasKey);assert.equal(reconnect.housing.locks[pid].state,'locked');
+ await assert.rejects(db.query("select * from tcw.housing_keys"));await assert.rejects(db.query("select * from tcw.housing_locks"));await assert.rejects(db.query("select * from tcw.housing_properties"));
+ console.log("Private housing: seven unoccupied houses; prices, physical ownership vs access, locked movement, inside escape, duplicated and lost keys, ring transfer, chest shared contents, lock replacement, reconnect and access policy passed");
+ await db.exec("reset role");
  await db.exec("set role anon");await assert.rejects(rpc("select public.tcw_character() state"));
  await assert.rejects(db.query("select public.tcw_play()"));
  console.log("Accounts: verified users, unique names, validated appearance, secure guest claim, preserved IDs and inventory, new spawn gold, single lease, cross-device transfer, private identity and retired guest endpoint passed");

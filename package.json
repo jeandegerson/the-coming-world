@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/release.mjs && node tests/organ.mjs && node tests/organ-pose.mjs && node tests/identity.mjs && node tests/account-network.mjs && node tests/action-subjects.mjs && node tests/dialogue.mjs && node tests/dialogue-world.mjs && node tests/nourishment.mjs && node tests/nourishment-network.mjs && node tests/performance.mjs && node tests/resource-batches.mjs && node tests/camp.mjs && node tests/landscape.mjs && node tests/wheat.mjs && node tests/vegetable-gardens.mjs && node tests/churchyard.mjs && node tests/mill.mjs && node tests/swimming.mjs && node tests/water-drops.mjs && node tests/fishing.mjs && node tests/chart.mjs && node tests/view.mjs && node tests/touch.mjs && node tests/timber.mjs && node tests/focus.mjs && node tests/fencing.mjs && node tests/master.mjs && node tests/spectator.mjs && node tests/impacts.mjs && node tests/world.mjs && node tests/alpine.mjs && node tests/longwood.mjs && node tests/life.mjs && node tests/sightlines.mjs && node tests/monastery-cutaway.mjs && node tests/animals.mjs && node tests/shearing.mjs && node tests/economy.mjs && node tests/reliability.mjs && node tests/playlist.mjs 2 && node tests/playlist.mjs 3",
+    "test": "node tests/release.mjs && node tests/organ.mjs && node tests/organ-pose.mjs && node tests/identity.mjs && node tests/account-network.mjs && node tests/action-subjects.mjs && node tests/dialogue.mjs && node tests/dialogue-world.mjs && node tests/nourishment.mjs && node tests/nourishment-network.mjs && node tests/performance.mjs && node tests/resource-batches.mjs && node tests/camp.mjs && node tests/landscape.mjs && node tests/wheat.mjs && node tests/vegetable-gardens.mjs && node tests/housing-models.mjs && node tests/private-housing-world.mjs && node tests/housing-ui.mjs && node tests/market.mjs && node tests/churchyard.mjs && node tests/mill.mjs && node tests/swimming.mjs && node tests/water-drops.mjs && node tests/fishing.mjs && node tests/chart.mjs && node tests/view.mjs && node tests/touch.mjs && node tests/timber.mjs && node tests/focus.mjs && node tests/fencing.mjs && node tests/master.mjs && node tests/spectator.mjs && node tests/impacts.mjs && node tests/world.mjs && node tests/alpine.mjs && node tests/longwood.mjs && node tests/life.mjs && node tests/sightlines.mjs && node tests/monastery-cutaway.mjs && node tests/animals.mjs && node tests/shearing.mjs && node tests/economy.mjs && node tests/reliability.mjs && node tests/playlist.mjs 2 && node tests/playlist.mjs 3",
     "test:mobile": "node tests/mobile.cjs",
     "test:account-browser": "node tests/account-browser.cjs",
     "test:organ-browser": "node tests/organ-browser.cjs",
     "test:cutaway-browser": "node tests/cutaway-browser.cjs",
-    "test:farm-browser": "node tests/farm-browser.cjs"
+    "test:farm-browser": "node tests/farm-browser.cjs",
+    "test:housing-browser": "node tests/housing-browser.cjs"
   },
   "devDependencies": {
     "babylonjs": "8.56.2",

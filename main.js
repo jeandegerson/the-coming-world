@@ -1,3 +1,4 @@
+import {PROPERTIES,STEWARD,propertyByDoor,propertyInside} from "./housing-spec.js";
 import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
 import {buildOrgan} from "./organ-model.js";
@@ -212,6 +213,10 @@ const pose = () => ({
   seat: seat?.height || 0,
 });
 const drops = new Map();
+const housingSingleton=sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku);
+const lockableChest=sku=>sku==="smallChest"||sku==="largeChest";
+const chestHalf=sku=>sku==="largeChest"?[.50,.30]:[.32,.22];
+
 let acceleration=0;
 let mounted=null, landing=null, reeling=false;
 let sleeping=null;
@@ -262,6 +267,20 @@ function voices(sale=false){
 activity.sale=()=>voices(true);
 activity.shore=()=>land(p=>free(p));
 let duelUpdate=0,duelWear=0;
+let housingSounds=new Map();
+function syncHousingSounds(s){
+  const next=new Map();
+  for(const [id,lock] of Object.entries(s.housing?.locks||{})){
+    next.set(id,lock.state);
+    const old=housingSounds.get(id);if(!old||old===lock.state)continue;
+    const place=lock.kind==="door"?propertyByDoor(id):s.housing.chests?.[id];
+    if(!place||place.x==null||place.z==null)continue;
+    const d=Math.hypot(pos.x-place.x,pos.z-place.z);
+    if(d<10)audio.cue(lock.state==="open"?"open":old==="open"?"close":"slideSteel",.65*(1-d/10));
+  }
+  housingSounds=next;
+}
+
 function inventory(s) {
   const d=s.duel;
   if(d&&d.at>duelUpdate){
@@ -319,6 +338,7 @@ function inventory(s) {
     o.mesh.setEnabled(s.stock.includes(o.action.id));
   }
   Camp.sync(s.camps||[]);
+  syncHousingSounds(s);
   refreshDrops(s);
   draw();
 }
@@ -353,7 +373,7 @@ function stackLogs(logs){
 function floorPiles(rows){
   const groups=new Map(),visible=[],layouts=new Map();
   for(const row of rows){
-    if(row.hearth!=null||row.sku==="log"){visible.push(row);continue}
+    if(row.hearth!=null||row.sku==="log"||housingSingleton(row.sku)){visible.push(row);continue}
     const key=[row.sku,row.x,row.z,!!row.loft].join("/");
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
@@ -390,6 +410,7 @@ const resourceBatches=makeResourceBatches((x,z)=>T.indoorHeight(x,z,0));
 const pans=new Map();
 function panAction(o){
   const i=o.metadata;
+  if(lockableChest(i.sku)&&world.state?.housing?.locks?.[i.id])return {...i,housingChest:i.id};
   if(ovenSlot(i))return {...i,ovenBread:true};
   return i.hearth==null?i:{fire:i.hearth,id:i.id,food:i.sku,seconds:Math.max(0,Math.ceil((i.ready-world.now())/1000))};
 }
@@ -416,7 +437,8 @@ function refreshDrops(s){
       drops.delete(id);
     }
   const logs=[];
-  for(const i of visible){
+  for(const source of visible){
+    const i=source.sku==="keyRing"?{...source,keyCount:s.housing?.rings?.[source.id]?.length||0}:source;
     if(i.wild&&T.InRiver(i))continue;
     let o=drops.get(i.id);
     // A persisted drop is never a wild spawn. InRiver includes dry gravel
@@ -430,7 +452,7 @@ function refreshDrops(s){
     const cooking=(!!hearth||oven)&&i.ready>now;
     if(oven&&stage===0)nextRoast=Math.min(nextRoast,i.ready-(s.millRules?.bakeMs||15000)/2);
     if(cooking)nextRoast=Math.min(nextRoast,i.ready);
-    if(o&&(o.metadata.x!==i.x||o.metadata.z!==i.z||!!o.metadata.loft!==!!i.loft||o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.ovenStage!==stage||o.metadata.ready!==i.ready)){
+    if(o&&(o.metadata.x!==i.x||o.metadata.z!==i.z||!!o.metadata.loft!==!!i.loft||o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.ovenStage!==stage||o.metadata.ready!==i.ready||o.metadata.keyCount!==i.keyCount)){
       o.dispose();drops.delete(i.id);o=null;
     }
     if(!o){
@@ -447,6 +469,10 @@ function refreshDrops(s){
         if(i.sku==="cookedFish"){o.rotation.y+=Math.PI/2;o.rotation.z=Math.PI/2}
       }
       o.metadata={...i,floor:true,waterDrop:!!(wet&&wet.depth>.02)};
+      if(lockableChest(i.sku)&&o.chestLid){
+        o.chestOpen=s.housing?.locks?.[i.id]?.state==="open"?1:0;
+        o.chestLid.rotation.x=1.20*o.chestOpen;
+      }
       if(i.sku==="sword"&&world.now()-i.dropped<950){
         o.fall={start:performance.now(),ground:o.position.y};
         o.position.y+=1.08;
@@ -522,6 +548,31 @@ function blockedByPerson(p,walking){
   for(const peer of world.peers.values())if(peer.f && blocks(peer.f.root.position))return true;
   return false;
 }
+function chestCollision(p,walking,radius){
+  for(const o of drops.values()){
+    const a=o.metadata;if(!lockableChest(a?.sku)||!o.isEnabled()||Math.abs(p.y-o.position.y)>.7)continue;
+    const [hx,hz]=chestHalf(a.sku),dx=Math.abs(p.x-a.x),dz=Math.abs(p.z-a.z);
+    if(dx>=hx+radius||dz>=hz+radius)continue;
+    // When an object is placed nearby, walking away is always possible.
+    if(walking&&Math.hypot(p.x-a.x,p.z-a.z)>Math.hypot(pos.x-a.x,pos.z-a.z)+.001)continue;
+    return true;
+  }
+  return false;
+}
+activity.canPlaceChest=i=>{
+  if(!lockableChest(i?.sku)||seat||mounted||boat.mine||sleeping||activity.swimming||stair)return false;
+  const x=pos.x+.95*Math.sin(facing),z=pos.z+.95*Math.cos(facing),y=T.indoorHeight(x,z,pos.y),p=V(x,y,z);
+  const [hx,hz]=chestHalf(i.sku);
+  if(!bounds(p)||T.waterContact(x,z)||Math.abs(pos.y-y)>.24||T.doors.some(d=>Math.abs(d.y-y)<1.5&&Math.hypot(x-d.x,z-d.z)<1.20))return false;
+  if([...drops.values()].some(o=>lockableChest(o.metadata?.sku)&&Math.abs(o.position.y-y)<.75&&Math.hypot(o.metadata.x-x,o.metadata.z-z)<1.5))return false;
+  for(const [dx,dz] of [[0,0],[-hx,-hz],[-hx,hz],[hx,-hz],[hx,hz]]){
+    const q=V(x+dx,y,z+dz);
+    if(!bounds(q)||T.waterContact(q.x,q.z)||Math.abs(T.indoorHeight(q.x,q.z,y)-y)>.24||T.doorBlocks(q,.08))return false;
+    if((grid.get(key(q.x,q.z))||[]).some(b=>b.p.y+b.h.y>y+.08&&b.p.y-b.h.y<y+.70&&hits(q,b,.06)))return false;
+    if(chestCollision(q,false,.06))return false;
+  }
+  return true;
+};
 function free(p, walking = false, riding = mounted, restoreWater=false) {
   if((riding||activity.leading)&&inMill(p.x,p.z))return false;
   const water=(walking||restoreWater)&&!riding&&!activity.leading&&!T.towerBase(p.x,p.z)
@@ -541,6 +592,7 @@ function free(p, walking = false, riding = mounted, restoreWater=false) {
   if (walking && Math.abs(p.y - pos.y) > (wetStep?Math.max(.24,Math.hypot(p.x-pos.x,p.z-pos.z)*1.7):((p.x< -180||p.x>=15&&p.z>224)?Math.max(.18,Math.hypot(p.x-pos.x,p.z-pos.z)*.98):.18))) return false;
   return (
     (bounds(p)||!!water) && !T.doorBlocks(p,riding?.5:.257) &&
+    !chestCollision(p,walking,riding?.5:.257) &&
     !(grid.get(key(p.x, p.z)) || []).some(
       (b) =>
         b.p.y + b.h.y > p.y + (walking&&!riding?Math.max(.24,f.jumpState?.height||0,f.support||0):.24) &&
@@ -877,9 +929,9 @@ function pick(x,y){
     if(activity.swimming&&!a.waterDrop)continue;
     if(ovenSlot(a)&&(!inBakery(pos.x,pos.z)||pos.y>1.8||Math.hypot(pos.x-MILL.oven[0],pos.z-MILL.oven[2])>2.35))continue;
     if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
-    const samples=a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
+    const samples=lockableChest(a.sku)?[.1,.28,.48]:a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
     for(const t of samples){
-      const p=o.position.add(a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):a.wild&&a.sku==="wheat"?V(0,t,0):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
+      const p=o.position.add(lockableChest(a.sku)?V(0,t,0):a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):a.wild&&a.sku==="wheat"?V(0,t,0):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
       const pt=project(p),d=Math.hypot(pt.x-x,pt.y-y);
       if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
       best=d;tapped={id:a.id,yaw,pitch};
@@ -937,6 +989,15 @@ function updateFocus(time){
       const screen=project(p),r=Math.hypot(screen.x-x,(screen.y-y)*.45);
       if(screen.z<=0||screen.z>=1||r>innerHeight*.19||r>=best||obstructed(pos.add(V(0,1.24,0)),p,a))return;
       best=r;action=a;return;
+    }
+    if(a.housingChest){
+      const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
+      if(d<.05||d>2.35||Math.abs(p.y-pos.y)>.95||dx*forwardX+dz*forwardZ<d*.30)return;
+      const screen=project(p);
+      if(screen.z<=0||screen.z>=1||screen.y<0||screen.y>innerHeight*.96||Math.abs(screen.x-x)>Math.min(innerWidth*.43,innerHeight*.28))return;
+      const r=Math.hypot(screen.x-x,(screen.y-y)*.60)+d*innerHeight*.018;
+      if(r<best&&!obstructed(pos.add(V(0,1.25,0)),p,a)){best=r;action=a;}
+      return;
     }
     if(a.mill){
       // Match the actual station centre and the server's floor/reach gates.
@@ -1039,7 +1100,15 @@ function updateFocus(time){
       }
     }
   }
-  for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
+  for(const d of T.doors)if(d.id){
+    const property=propertyByDoor(d.id);
+    // Private doors must never be targeted at a different floor or through a wall.
+    if(property&&Math.hypot(d.x-pos.x,d.z-pos.z)>2.35)continue;
+    test(V(d.x,d.y+1,d.z),{door:d.id});
+  }
+  for(const o of drops.values())if(lockableChest(o.metadata?.sku)&&o.isEnabled()&&Math.hypot(pos.x-o.metadata.x,pos.z-o.metadata.z)<=2.35){
+    test(o.position.add(V(0,.26,0)),panAction(o));
+  }
 
   // Ripe wheat stands within a decorative field. Unlike floor items, a
   // standing crop should expose its contextual action when approached and
@@ -1429,6 +1498,43 @@ activity.atShop=id=>{
  const worker=homes[id]?.worker;
  const merchant=id===60?smith:worker?.f;
  return merchant&&!worker?.common&&!worker?.asleep&&B.Vector3.Distance(pos,merchant.root.position)<4.1;
+};
+activity.insideProperty=id=>{
+  const p=propertyByDoor(id);
+  return !!p&&propertyInside(p,pos)&&pos.y<1.8;
+};
+activity.housingService=(type,person)=>{
+  if(mounted||seat||sleeping||boat.mine||activity.swimming||activity.down||pos.y>1.8)return false;
+  if(type==="steward")return person===STEWARD.id&&activity.atShop(person)&&Math.hypot(pos.x-STEWARD.x,pos.z-STEWARD.z)<=3;
+  return person===60&&activity.atShop(person)&&Math.hypot(pos.x-13,pos.z-42)<=5;
+};
+activity.housingNear=id=>{
+  const o=drops.get(id);
+  return !!o&&o.isEnabled()&&Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=2.35&&
+    Math.abs(o.position.y-pos.y)<.75&&!obstructed(pos.add(V(0,1.25,0)),o.position.add(V(0,.26,0)),{housingChest:id});
+};
+activity.housingAction=async(op,id)=>{
+  if(mounted||seat||sleeping||boat.mine||activity.swimming||activity.down||stair||passage)return false;
+  if(op.startsWith("ring_"))return request(op,id);
+  if(op.startsWith("lock_")&&op!=="lock_replace"){
+    const door=propertyByDoor(id),o=drops.get(id);
+    if(door){
+      if(Math.hypot(pos.x-door.x,pos.z-door.z)>2.35||Math.abs(pos.y-door.y)>1.8)return note("Stand beside the door");
+      facing=Math.atan2(door.x-pos.x,door.z-pos.z);
+      activity.offered=performance.now();activity.lowOffer=false;
+    }else{
+      if(!o||!activity.housingNear(id))return note("Stand beside the chest");
+      facing=Math.atan2(o.metadata.x-pos.x,o.metadata.z-pos.z);activity.gathered=performance.now();
+    }
+  }else if(op.startsWith("chest_")){
+    let chest;try{chest=JSON.parse(id)[0]}catch{return false;}
+    if(!activity.housingNear(chest))return note("Stand beside the chest");
+    activity.gathered=performance.now();
+  }
+  // Save the actual ground/loft checkpoint before a manual lock or service
+  // operation. The server independently validates the position and inventory.
+  if(!await request("save"))return false;
+  return request(op,id);
 };
 activity.chop=a=>{
  if(cutting||mounted||seat||sleeping||boat.mine||held()?.sku!=="axe")return;
@@ -2077,6 +2183,14 @@ function frame() {
   }
   T.animateBells(performance.now());
   T.updateDoors(dt,world.state,homes,pos,world.peers);
+  for(const o of drops.values())if(o.chestLid){
+    const target=world.state.housing?.locks?.[o.metadata.id]?.state==="open"?1:0;
+    const old=o.chestOpen||0;
+    if(old!==target){
+      o.chestOpen=old+Math.sign(target-old)*Math.min(Math.abs(target-old),dt*3.1);
+      o.chestLid.rotation.x=1.20*smooth(o.chestOpen);
+    }
+  }
   voices();
   const ferry=world.state.ferry;
   if(ferry){

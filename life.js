@@ -1,4 +1,5 @@
 import {MILL,millHeight,BAKER,bakerPhase} from "./mill.js";
+import {PROPERTIES} from "./housing-spec.js";
 import {conversation,routineTime} from "./dialogue.js";
 import {regionalName} from "./dialogue-lines.js";
 import {stations} from "./stations.js";
@@ -24,6 +25,12 @@ homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
   homes[2]={x:14,z:31,bx:BAKER.bed[0],bz:BAKER.bed[2],cx:BAKER.coffer[0],cz:BAKER.coffer[2],loft:true};
   homes.push(former);
   const oldDoor=T.doors.find(d=>d.home===2);if(oldDoor)oldDoor.home=homes.length-1;
+  // The unoccupied country houses come after every existing household,
+  // keeping all NPC, dwelling and coffer keys stable.
+  for(const p of PROPERTIES.filter(p=>p.style)){
+    const [bx,bz]=p.bed;
+    homes.push({x:p.cx,z:p.cz,bx,bz,noCoffer:true,property:p.id});
+  }
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
     h.y=h.loft?2.2:T.floorHeight(h.x,h.z);
@@ -41,12 +48,14 @@ homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
       emblem.rotation.x=Math.PI/4;
     }
     h.bed=V(h.bx,h.y,h.bz);
+    if(!h.noCoffer){
     const lid=Block("Coffer",V(h.cx,h.y+.29,h.cz),V(.92,.58,.58),T.timber,true);
     lid.action={chest:i};
     for(const d of [-.32,.32]) Block("Bands",V(h.cx+d,h.y+.32,h.cz),V(.06,.55,.605),T.iron);
     Block("Hasp",V(h.cx,h.y+.43,h.cz-.303),V(.11,.135,.024),T.grain);
     const cover=Block("Coffer lid",V(h.cx,h.y+.61,h.cz),V(.97,.089,.63),T.leather);
     cover.action=lid.action;
+    }
     // Use the actual bed surface as the pick target, including existing cells and cottages.
     const sheet=Block("Bed runner",V(h.bx+(h.cell?.28:0),h.y+.68,h.bz-(h.cell?0:.25)),h.cell?V(1.45,.022,.81):V(.98,.022,1.62),[T.sage,T.madder,T.spruce,T.grain][i%4]);
     sheet.action={bed:i};

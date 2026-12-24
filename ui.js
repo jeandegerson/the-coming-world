@@ -1,3 +1,4 @@
+import {propertyByHome} from "./housing-spec.js";
 import {CROP_KINDS,cropStage,cropLabel} from "./crops.js";
 import {millSnapshot,MILL_DEFAULT,ovenSlot} from "./mill.js";
 import {specialName} from "./dialogue-lines.js";
@@ -18,7 +19,22 @@ const shops={
   42:"Innkeeper",60:"Blacksmith"
 };
 activity.canTrade=id=>!!shops[id];
-let trading=null;
+let trading=null,housingPanel=null;
+const singletonHousing=sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku);
+const chestSku=sku=>["smallChest","largeChest"].includes(sku);
+const housingLock=(s,id)=>s.housing?.locks?.[id];
+const housingChest=(s,id)=>s.housing?.chests?.[id];
+const housingKey=(s,id)=>s.housing?.keys?.[id];
+const housingRing=(s,id)=>s.housing?.rings?.[id]||[];
+const smithIds=[60];
+const housingServices={smallChest:["Small lockable chest",40],largeChest:["Large lockable chest",80],keyRing:["Key ring",5]};
+function housingName(i,s=world.state){
+  if(i?.sku==="houseKey"){const k=housingKey(s,i.id);return (k?.valid===false?"Old ":"")+(k?.name||i.name||"Iron key");}
+  if(i?.sku==="keyRing")return "Key ring";
+  if(chestSku(i?.sku))return housingLock(s,i.id)?.name||housingServices[i.sku][0];
+  return null;
+}
+
 function icon(k,f=1){
   if(k==="bag")return '<svg viewBox="0 0 64 64" aria-hidden="true">'+'<path fill="#88512b" d="M23 19 16 7Q30 1 47 7L40 19Q71 54 38 58H23Q-5 52 23 19"/><path fill="#be8549" d="M24 21Q-2 55 31 54L35 22Z"/><path stroke="#edb967" stroke-width="4" d="M19 17H44"/><circle cx="32" cy="39" r="9" fill="#80522a" stroke="#dfac57"/><path fill="#ebbf74" d="M32 32 36 39 32 46 28 39Z"/>'+ '</svg>';
   return '<span class="portrait" aria-hidden="true"><img alt="" src="'+portraits[k]+'">'+
@@ -37,10 +53,12 @@ export function note(s, duration=2800) {
 }
 export function held() {
   let s = world.state;
-  return s?.bag.find((i) => i.id === s.hand);
+  const i=s?.bag.find((i) => i.id === s.hand);
+  return i?.sku==="keyRing"?{...i,keyCount:housingRing(s,i.id).length}:i;
 }
 function itemName(i) {
   const k=i.sku;
+  if(singletonHousing(k))return housingName(i);
   return { ...Object.fromEntries(Object.entries(finds).map(([key,v])=>[key,v[0]])),cookedFish:"Cooked fish",cookedMeat:"Cooked meat",flint:"Flint and steel",egg:"Raw egg",mint:"Mint",sage:"Sage",stew:"Garden stew",liqueur:"Herbal liqueur",pie:"Meat pie",meat:"Raw meat",sword:"Sword",axe:"Axe",map:"World map",rod:"Fishing rod", fish:"River trout", ale: "Ale",
         apples: "Apple",
         bread: "Bread",
@@ -51,7 +69,7 @@ function label(i) {
   let s = world.state,
     f = portion(i, s.hand === i.id ? s.started : null, world.now()),
     k = i.sku;
-  if(k==="gold"&&i.floor)return "Gold";
+  if(k==="gold"&&(i.floor||i.count==null))return "Gold";
   return f === 1
     ? itemName(i)
     : (f >= 0.38 && f <= 0.62
@@ -98,12 +116,13 @@ function targetSubject(a) {
   if(a.ovenBread)return "Oven";
   if(a.fire!=null)return "Hearth";
   if(a.ferry)return "Ferry";
-  if(a.door)return "Door";
+  if(a.door)return housingLock(world.state,a.door)?.name||"Door";
+  if(a.housingChest)return housingLock(world.state,a.housingChest)?.name||housingName(a)||"Chest";
   if(a.board)return "Boat";
   if(a.bed!=null)return "Bed";
   if(a.chest!=null||a.coffer)return "Chest";
   if(a.practice)return "Sword master";
-  if(a.house!=null)return "House";
+  if(a.house!=null)return propertyByHome(a.house)?.name||"House";
   if(a.sku)return itemSubject(a);
   return "Seat";
 }
@@ -135,7 +154,7 @@ async function act(op, id) {
 
   if(op==="fish"&&fishingPhase(world.state.bite,world.now())!=="bite")return;
   if(op==="cast"&&!activity.beginCast?.())return note("Aim toward reachable water");
-  trading=null;
+  trading=null;housingPanel=null;
   busy = true;
   choice = null;
   $("items").hidden = true;
@@ -145,7 +164,7 @@ async function act(op, id) {
   $("actions").textContent = "Updating…";
   try {
     const old=world.state;
-    const ok=await (op.startsWith("crop_")?activity.cropAction(op,id):op.startsWith("mill_")||["mix_dough","bake_bread"].includes(op)?activity.millAction(op,id):request(op,id));
+    const ok=await (op==="pickup"&&chestSku(old.floor?.find(i=>i.id===id)?.sku)?(await request("save"))&&request(op,id):op.startsWith("crop_")?activity.cropAction(op,id):op.startsWith("mill_")||["mix_dough","bake_bread"].includes(op)?activity.millAction(op,id):request(op,id));
     const s=world.state;
     if(ok && (op==="read" ? !!s.chest :
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
@@ -198,14 +217,14 @@ export function selectedTarget(){
   return busy||activity.down||!$("items").hidden||document.activeElement===$("message")?null:choice;
 }
 export function focusAction(a){
-  if(busy || !$("items").hidden || trading!=null)return;
+  if(busy || !$("items").hidden || trading!=null||housingPanel)return;
   if(!a&&!choice)return;
   choice=a;
   draw();
 }
 export function choose(a) {
   choosingAmount=false;
-  trading=null;
+  trading=null;housingPanel=null;
   choice = a;
   $("items").hidden = true;
   $("bag").setAttribute("aria-expanded", "false");
@@ -226,6 +245,9 @@ export function draw() {
     a = choice = null;
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
+  if(housingPanel&&!$("items").hidden&&!housingPanelReachable(housingPanel,s)){
+    housingPanel=null;choice=null;$("items").hidden=true;$("bag").setAttribute("aria-expanded","false");lastBag=null;
+  }
   if (!$("items").hidden) bag();
   if(activity.swimming){
     const key=JSON.stringify(["swimming",a?.waterDrop?a:null]);
@@ -238,7 +260,9 @@ export function draw() {
   const millRules=a?.mill?(s.millRules||MILL_DEFAULT):null,mill=a?.mill?millSnapshot(s.mill,world.now(),millRules):null;
   const crop=a?.crop!=null?s.crops?.find(c=>c.id===a.crop):null,cropStatus=crop?cropStage(crop,world.now()):null,cropSeeds=crop?s.bag.filter(i=>i.sku===CROP_KINDS[crop.kind]?.seed).length:0;
   const ovenItems=(s.floor||[]).filter(ovenSlot),ovenKey=ovenItems.map(o=>[o.id,o.ready<=world.now()]);
-  const key = JSON.stringify([cropStatus,cropSeeds,ovenKey,mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const privateLock=a?.door?housingLock(s,a.door):a?.housingChest?housingLock(s,a.housingChest):null;
+  const serviceReady=s.housing&&a?.person!=null?(a.person===1?activity.housingService?.("steward",a.person):smithIds.includes(a.person)?activity.housingService?.("smith",a.person):null):null;
+  const key = JSON.stringify([serviceReady,a?.door?activity.insideProperty?.(a.door):null,privateLock,a?.housingChest?housingChest(s,a.housingChest)?.count:null,i?.sku==="houseKey"?housingKey(s,i.id):null,i?.sku==="keyRing"?housingRing(s,i.id):null,!!s.housing,cropStatus,cropSeeds,ovenKey,mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -299,7 +323,8 @@ export function draw() {
   const home=homes[a?.bed ?? a?.chest ?? a?.person ?? a?.house];
   if(home && a.person==null && a.house!=null){
     const description=document.createElement("small");
-    description.textContent=home.owner?"Occupied house":"Available house";
+    const property=propertyByHome(a.house),listing=s.housing?.properties?.find(p=>p.id===property?.id);
+    description.textContent=listing?listing.owned?"Your dwelling":listing.available?"Available · "+listing.price+" gold":"Occupied property":home.owner?"Occupied house":"House";
     bar.append(description);
   }
   const enter=(op,id)=>{
@@ -397,8 +422,16 @@ export function draw() {
     button(bar,here?"Cross by ferry":"Call ferry",()=>enter(here?"cross":"summon"));
   }
   else if(a?.door){
-    const open=s.doors?.[a.door];
-    button(bar,open?"Close door":"Open door",()=>act(open?"close":"open",a.door));
+    const lock=housingLock(s,a.door);
+    if(lock)lockActions(bar,lock,a.door,false,s);
+    else {
+      const open=s.doors?.[a.door];
+      button(bar,open?"Close door":"Open door",()=>act(open?"close":"open",a.door));
+    }
+  }
+  else if(a?.housingChest){
+    const lock=housingLock(s,a.housingChest);
+    if(lock)lockActions(bar,lock,a.housingChest,true,s);
   }
   else if(a?.board) button(bar,"Board boat",()=>enter("board"));
   else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
@@ -421,6 +454,10 @@ export function draw() {
   }
   else if(a?.person!=null){
     button(bar,"Talk",()=>activity.talk(a.person));
+    if(s.housing&&a.person===1&&activity.housingService?.("steward",a.person))
+      button(bar,"Houses",()=>openHousing({type:"properties",person:a.person}));
+    if(s.housing&&smithIds.includes(a.person)&&activity.housingService?.("smith",a.person))
+      button(bar,"Locksmith",()=>openHousing({type:"smith",person:a.person}));
     if(shops[a.person]&&!home?.worker?.asleep&&!home?.worker?.common)button(bar,"Trade",()=>{
       if(!activity.atShop(a.person))return note("Move closer to the merchant");
       choose(null);receipt="";trading=a.person;lastBag=null;$("items").hidden=false;bag();
@@ -463,11 +500,12 @@ export function draw() {
         b.onkeydown=e=>{if(!e.repeat&&["Enter"," "].includes(e.key))activity.blade(mode,"key",b)};
         b.onkeyup=e=>{if(["Enter"," "].includes(e.key))activity.endBlade("key",true)};
       }
-    }else if(i.sku==="map") button(bar,"Look",()=>activity.look());
+    }else if(i.sku==="keyRing")button(bar,"Keys",()=>openHousing({type:"ring",id:i.id}));
+    else if(i.sku==="map") button(bar,"Look",()=>activity.look());
     else if (i.sku==="rod") {
       if(s.bite) button(bar,"Stop fishing",()=>act("uncast"));
       else if(!s.mount && activity.near && !currentSeat()) button(bar,"Fish",()=>act("cast"));
-    } else if (!["flint","egg","mint","sage","meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
+    } else if (!singletonHousing(i.sku)&&!["flint","egg","mint","sage","meat","sword","axe","gold","fish"].includes(i.sku) && (!finds[i.sku] || finds[i.sku][2])) {
       let drink = i.sku === "ale"||i.sku==="liqueur",
         text = document.createElement("small");
       text.id = "timer";
@@ -485,7 +523,10 @@ export function draw() {
       );
     }
     button(bar, "Stow", () => act("stow", i.id));
-    if(!s.mount&&!activity.inTower)button(bar, "Drop", () => transfer("drop",i));
+    if(!s.mount&&!activity.inTower)button(bar, chestSku(i.sku)?"Place":"Drop", () => {
+      if(chestSku(i.sku)&&activity.canPlaceChest&&!activity.canPlaceChest(i))return note("Choose clear, dry ground away from doorways");
+      transfer("drop",i);
+    });
     });
     counter();
   }
@@ -521,7 +562,7 @@ function part(parent,tag,style,text){
 let choosingAmount=false;
 function transfer(op,item){
   const s=world.state,drop=op==="drop",camp=op==="clearcamp";
-  const max=item.mill?item.count:camp?(s.camps?.find(c=>c.id===item.camp)?.stones??item.count):item.sku==="log"||item.wild||item.food?1:drop?
+  const max=item.mill?item.count:camp?(s.camps?.find(c=>c.id===item.camp)?.stones??item.count):item.sku==="log"||singletonHousing(item.sku)||item.wild||item.food?1:drop?
     (item.sku==="gold"?item.count:s.bag.filter(o=>o.sku===item.sku).length):
     s.floor.filter(o=>o.sku===item.sku&&o.hearth==null&&!!o.loft===!!item.loft&&
       o.x===item.x&&o.z===item.z).length;
@@ -566,7 +607,7 @@ function groups(s){
   const groups=new Map();
   for(const i of s.bag){
     if(i.sku==="gold")continue;
-    const key=i.sku;
+    const key=singletonHousing(i.sku)?i.sku+":"+i.id:i.sku;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(i);
   }
@@ -581,6 +622,184 @@ function card(parent,i,count,detail,click){
   part(b,"span","quantity","×"+count);
   part(b,"small","terms",detail);
   return b;
+}
+// Physical housing ledger: reachable service desks, open chests, and carried
+// key rings only. The client never changes inventory or ownership optimistically.
+function housingPanelReachable(p,s){
+  if(!s.housing||s.mount||s.leading||s.sleeping||boat.mine||activity.swimming||activity.down)return false;
+  if(p.type==="ring")return s.bag.some(i=>i.id===p.id&&i.sku==="keyRing");
+  if(p.type==="properties")return activity.housingService?.("steward",p.person)!==false;
+  if(p.type==="smith")return activity.housingService?.("smith",p.person)!==false;
+  if(p.type==="chest")return housingLock(s,p.id)?.state==="open"&&housingChest(s,p.id)&&
+    activity.housingNear?.(p.id)!==false;
+  return false;
+}
+function openHousing(p){
+  if(!housingPanelReachable(p,world.state))return note("Move closer");
+  choosingAmount=false;choice=null;trading=null;housingPanel=p;lastBag=null;lastBar=null;
+  $("items").hidden=false;$("bag").setAttribute("aria-expanded","true");
+  bag();draw();
+  // The open chest's contents enter a snapshot only when the player is
+  // actually in reach. Refresh once on opening the physical lid/ledger.
+  if(p.type==="chest"&&housingChest(world.state,p.id)?.items==null){
+    request("save").then(ok=>ok&&request("read")).then(()=>{lastBag=null;draw()});
+  }
+}
+async function housingRequest(op,target,keep=true){
+  if(busy||!world.state?.housing)return false;
+  if(housingPanel&&!housingPanelReachable(housingPanel,world.state)){choose(null);return false;}
+  busy=true;lastBar=null;
+  const mode=housingPanel;
+  try{
+    const ok=await (activity.housingAction?.(op,target)??request(op,target));
+    if(ok){
+      const sound=op==="lock_open"?"open":op==="lock_close"?"close":
+        op==="lock_lock"||op==="lock_unlock"||op==="ring_attach"||op==="ring_remove"?"slideSteel":
+        op.startsWith("chest_")?"bag":"trade";
+      if(!["lock_open","lock_close","lock_lock","lock_unlock"].includes(op))audio.cue(sound,.72);
+      const message={house_buy:"House registered; key in your bag",locksmith_buy:"Purchased from the smith",key_duplicate:"Duplicate key forged",lock_replace:"New lock fitted; old keys no longer work",lock_lock:"Locked",lock_unlock:"Unlocked",chest_deposit:"Placed in chest",chest_withdraw:"Taken from chest",ring_attach:"Key attached",ring_remove:"Key removed"}[op];
+      if(message)note(message);
+    }
+    if(!keep||mode&&!housingPanelReachable(mode,world.state)){housingPanel=null;$("items").hidden=true;$("bag").setAttribute("aria-expanded","false");}
+    return ok;
+  }finally{busy=false;lastBag=null;lastBar=null;draw();}
+}
+function lockActions(bar,lock,id,isChest,s){
+  const run=op=>housingRequest(op,id,false);
+  if(lock.state==="open"){
+    button(bar,"Close",()=>run("lock_close"));
+    if(isChest)button(bar,"Contents",()=>openHousing({type:"chest",id}));
+  }else if(lock.state==="locked"){
+    if(lock.hasKey||lock.canUnlock||(lock.kind==="door"&&activity.insideProperty?.(id)))button(bar,"Unlock",()=>run("lock_unlock"));
+    else part(bar,"small","","Locked");
+  }else{
+    button(bar,"Open",async()=>{
+      if(await run("lock_open")&&isChest)openHousing({type:"chest",id});
+    });
+    if(lock.hasKey)button(bar,"Lock",()=>run("lock_lock"));
+    if(isChest&&lock.owner&&housingChest(s,id)?.count===0)button(bar,"Pick up",()=>act("pickup",id));
+  }
+}
+function propertyLedger(panel,s,gold,p){
+  panel.className="market housing-ledger";
+  const columns=part(panel,"div","columns"),left=part(columns,"section","counter"),right=part(columns,"section","counter");
+  part(left,"h3","","Available dwellings");part(right,"h3","","Your dwellings");
+  const available=part(left,"div","housing-list"),owned=part(right,"div","housing-list");
+  const foot=part(panel,"footer","deal"),hint=part(foot,"span","","Select a dwelling to read its description");
+  const purchase=button(foot,"Purchase",()=>{});
+  purchase.hidden=true;
+  for(const row of s.housing.properties||[]){
+    if(!row.available&&!row.owned)continue;
+    const wrap=part(row.owned?owned:available,"article","property-record");
+    part(wrap,"strong","",row.name);part(wrap,"small","",row.location||"");
+    part(wrap,"p","",row.description||"Visit the house before purchasing.");
+    if(row.owned){part(wrap,"small","terms","Registered to you");continue;}
+    const b=button(wrap,row.price+" gold",()=>{
+      hint.textContent=row.name+" · "+row.price+" gold";
+      purchase.hidden=false;purchase.disabled=gold<row.price;
+      purchase.textContent="Purchase";
+      purchase.onclick=()=>{
+        if(purchase.disabled||busy)return;
+        purchase.textContent="Confirm "+row.price+" gold";
+        purchase.onclick=()=>housingRequest("house_buy",row.id);
+      };
+    });b.disabled=false;
+  }
+  if(!available.children.length)part(available,"small","","No vacant dwellings");
+  if(!owned.children.length)part(owned,"small","","None registered to you yet");
+}
+function locksmithLedger(panel,s,gold,p){
+  panel.className="market housing-ledger";
+  const columns=part(panel,"div","columns"),left=part(columns,"section","counter"),right=part(columns,"section","counter");
+  part(left,"h3","","Ironwork");part(right,"h3","","Keys and locks");
+  const stock=part(left,"div","housing-list"),services=part(right,"div","housing-list");
+  const footer=part(panel,"footer","deal"),hint=part(footer,"span","","Choose an item or service"),confirm=button(footer,"Purchase",()=>{});
+  confirm.hidden=true;
+  const chooseService=(title,cost,op,target)=>{
+    hint.textContent=title+" · "+cost+" gold";
+    confirm.hidden=false;confirm.disabled=gold<cost;confirm.textContent="Confirm";
+    confirm.onclick=()=>housingRequest(op,target);
+  };
+  for(const [sku,[name,cost]] of Object.entries(housingServices)){
+    const cardNode=card(stock,{sku,remaining:1},1,cost+" gold",()=>chooseService(name,cost,"locksmith_buy",sku));
+    if(gold<cost)cardNode.setAttribute("aria-label",name+" "+cost+" gold; insufficient funds");
+  }
+  const keys=s.bag.filter(i=>i.sku==="houseKey").map(i=>({...housingKey(s,i.id),id:i.id}))
+    .concat(s.bag.filter(i=>i.sku==="keyRing").flatMap(i=>housingRing(s,i.id)));
+  part(services,"strong","","Duplicate a carried key · 10 gold");
+  for(const k of keys.filter(k=>k.valid!==false&&k.lock)){
+    button(services,k.name||"Key",()=>chooseService("Duplicate "+(k.name||"key"),10,"key_duplicate",k.id));
+  }
+  if(!keys.some(k=>k.valid!==false&&k.lock))part(services,"small","","No valid keys carried");
+  part(services,"strong","","Replace an owned lock · 25 gold");
+  for(const [id,l] of Object.entries(s.housing.locks||{}))if(l.owner){
+    button(services,l.name||id,()=>chooseService("Replace "+(l.name||"lock")+" (invalidates old keys)",25,"lock_replace",id));
+  }
+}
+function ringLedger(panel,s,p){
+  panel.className="market housing-ledger";
+  const columns=part(panel,"div","columns"),left=part(columns,"section","counter"),right=part(columns,"section","counter");
+  part(left,"h3","","Attached keys");part(right,"h3","","Loose keys in your bag");
+  const attached=part(left,"div","housing-list"),loose=part(right,"div","housing-list");
+  const ring=housingRing(s,p.id);
+  for(const k of ring){
+    const b=card(attached,{id:k.id,sku:"houseKey",name:k.name,remaining:1},1,k.valid===false?"Old lock · Remove":"Remove",()=>housingRequest("ring_remove",JSON.stringify([p.id,k.id])));
+  }
+  if(!ring.length)part(attached,"small","","This ring is empty");
+  for(const k of s.bag.filter(i=>i.sku==="houseKey")){
+    card(loose,k,1,"Attach",()=>housingRequest("ring_attach",JSON.stringify([p.id,k.id])));
+  }
+  if(!loose.children.length)part(loose,"small","","No loose keys");
+  const footer=part(panel,"footer","deal");
+  part(footer,"span","",ring.length+" key"+(ring.length===1?"":"s")+" · One inventory slot");
+  button(footer,s.hand===p.id?"Stow ring":"Hold ring",()=>act(s.hand===p.id?"stow":"hold",p.id));
+}
+function transferGroups(items){
+  const out=new Map();
+  for(const i of items){
+    const id=singletonHousing(i.sku)?i.id:i.sku;
+    if(!out.has(id))out.set(id,[]);
+    out.get(id).push(i);
+  }
+  return [...out.values()];
+}
+function chestLedger(panel,s,p){
+  panel.className="market housing-ledger";
+  const c=housingChest(s,p.id),columns=part(panel,"div","columns"),left=part(columns,"section","counter"),right=part(columns,"section","counter");
+  part(left,"h3","",c.count==null?"Chest":"Chest · "+c.count+"/"+c.capacity);part(right,"h3","","Your bag");
+  const chest=part(left,"div","shelves"),pack=part(right,"div","shelves");
+  const footer=part(panel,"footer","deal housing-transfer");
+  const hint=part(footer,"span","",c.items==null?"Looking inside…":"Select an item to move");
+  const amount=part(footer,"input","slider");amount.type="range";amount.min="1";amount.max="1";amount.value="1";amount.hidden=true;amount.setAttribute("aria-label","Quantity");
+  const send=button(footer,"Move",()=>{});send.hidden=true;
+  const select=(g,withdraw)=>{
+    const i=g[0],n=i.count||g.length;
+    let max=withdraw?n:Math.min(n,Math.max(0,c.capacity-c.count));
+    if(singletonHousing(i.sku))max=Math.min(max,1);
+    hint.textContent=i.sku==="gold"?"Gold":itemName(i);amount.max=String(Math.max(1,max));amount.value="1";amount.hidden=max<=1;send.hidden=false;send.disabled=max<=0;
+    const refresh=()=>{send.textContent=(withdraw?"Take ":"Store ")+amount.value;};
+    amount.oninput=refresh;refresh();
+    send.onclick=()=>housingRequest(withdraw?"chest_withdraw":"chest_deposit",JSON.stringify([p.id,i.id,Number(amount.value)]));
+  };
+  if(c.items==null){part(chest,"small","","Opening the chest…");return;}
+  for(const g of transferGroups(c.items||[])){
+    const i=g[0];card(chest,i,i.count||g.length,"Take",()=>select(g,true));
+  }
+  if(!chest.children.length)part(chest,"small","","Empty chest");
+  for(const g of transferGroups(s.bag.filter(i=>!chestSku(i.sku)))){
+    const i=g[0];card(pack,i,i.count||g.length,"Store",()=>select(g,false));
+  }
+  if(!pack.children.length)part(pack,"small","","Empty bag");
+}
+function renderHousing(panel,s){
+  const p=housingPanel,gold=s.bag.find(i=>i.sku==="gold")?.count||0;
+  const head=part(panel,"header","ledger");
+  const title=p.type==="properties"?"Steward's register":p.type==="smith"?"Locksmith":p.type==="ring"?"Key ring":housingLock(s,p.id)?.name||"Chest";
+  part(head,"strong","",title);part(head,"span","balance",gold+" gold");button(head,"Close",()=>choose(null));
+  if(p.type==="properties")propertyLedger(panel,s,gold,p);
+  else if(p.type==="smith")locksmithLedger(panel,s,gold,p);
+  else if(p.type==="ring")ringLedger(panel,s,p);
+  else if(p.type==="chest")chestLedger(panel,s,p);
 }
 function market(panel,s,gold){
   const id=trading,offers=(s.offers||[]).filter(row=>row[0]===id || (id===21 && row[0]===20 && row[1]==="liqueur"));
@@ -642,10 +861,11 @@ function market(panel,s,gold){
 function bag() {
   if(choosingAmount)return;
   const panel=$("items"),s=world.state;
-  const key=JSON.stringify([trading,trading==null?null:[s.stock,s.offers],s.mount,s.leading,s.sleeping,!!boat.mine,!!boat.helm,s.hand,s.bag,s.started]);
+  const key=JSON.stringify([housingPanel,housingPanel?s.housing:null,trading,trading==null?null:[s.stock,s.offers],s.mount,s.leading,s.sleeping,!!boat.mine,!!boat.helm,s.hand,s.bag,s.started]);
   if(lastBag===key)return;
   lastBag=key;
   panel.replaceChildren();
+  if(housingPanel){renderHousing(panel,s);return;}
   panel.className=trading!=null?"market":"pack";
   const head=part(panel,"header","ledger");
   part(head,"strong","",trading!=null?"Trade":"Inventory");
@@ -657,7 +877,8 @@ function bag() {
   for(const group of groups(s).concat(s.bag.filter(i=>i.sku==="gold").map(i=>[i]))){
     const i=group.find(o=>o.id===s.hand)||group.sort((a,b)=>a.remaining-b.remaining)[0],active=i.id===s.hand;
     const mixed=group.some(o=>o.remaining!==i.remaining);
-    const b=card(grid,i,i.count||group.length,(active?"Stow":"Hold")+(mixed?" · mixed portions":""),()=>act(active?"stow":"hold",i.id));
+    const detail=i.sku==="keyRing"?housingRing(s,i.id).length+" attached · Keys":i.sku==="houseKey"&&housingKey(s,i.id)?.valid===false?"Old lock · "+(active?"Stow":"Hold"):(active?"Stow":"Hold")+(mixed?" · mixed portions":"");
+    const b=card(grid,i,i.count||group.length,detail,()=>i.sku==="keyRing"?openHousing({type:"ring",id:i.id}):act(active?"stow":"hold",i.id));
     b.disabled=!!s.leading||!!s.sleeping||(!!boat.mine&&i.sku!=="rod");
   }
   if(!s.bag.length)part(grid,"small","","Empty bag");
@@ -741,7 +962,7 @@ export function ui(opts) {
   $("bag").onclick = () => {
     choosingAmount=false;
     if(activity.down)return;
-    trading=null;audio.cue("bag",.7);
+    trading=null;housingPanel=null;audio.cue("bag",.7);
     $("message").blur();
     lastBag = null;
     $("items").hidden = !$("items").hidden;

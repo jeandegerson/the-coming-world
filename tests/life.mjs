@@ -5,8 +5,8 @@ import {trips} from "../routes.js";
 import {boat,buildBoat,afloat,syncBoat,row,land} from "../skiff.js";
 L.populate(trips);
 buildBoat();
-assert.equal(L.homes.length,61);
-assert.equal(L.homes.filter(h=>!h.owner).length,6);
+assert.equal(L.homes.length,63);
+assert.equal(L.homes.filter(h=>!h.owner).length,8);
 assert.equal(new Set(L.folk.map(w=>w.h.id)).size,T.people.length);
 T.forge();R.bake();
 const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
@@ -28,8 +28,8 @@ for(const [id,paths] of Object.entries(trips)){
 }
 const actions=L.folk.map(()=>new Set());
 import {outerPaths} from "../countryside.js";
-assert.equal(T.doors.length,75);
-assert.equal(T.doors.filter(d=>d.id).length,16);
+assert.equal(T.doors.length,77);
+assert.equal(T.doors.filter(d=>d.id).length,23);
 assert(!T.canExplore({x:113,z:149}));
 assert(T.canExplore({x:113,z:138}));
 for(const [name,points] of Object.entries(outerPaths))for(let i=1;i<points.length;i++){

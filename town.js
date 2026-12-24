@@ -1,6 +1,7 @@
 import {appearance as characterLook,COLORS,SKINS,HAIR} from "./identity.js";
 import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
+import {PROPERTIES,propertyByDoor} from "./housing-spec.js";
 import {frontage,commons,landings,churchyardClearing} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground,brook,width as brookWidth,water as brookWater} from "./woodmap.js";
@@ -231,6 +232,7 @@ export function town(){
   SpawnResident(-2.2, 0.08, [92, 61, 54, 255]);
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
   SpawnResident(-1.1, 0.78, [77, 74, 50, 255]);
+  for(const property of PROPERTIES.filter(p=>p.style)) PrivateCottage(property);
 }
 function Taper(x, y, z, h) {
   Piece("Beeswax", x, y + h / 2, z, 0.047, h, 0.047, linen);
@@ -295,6 +297,11 @@ function door(id,x,y,z,side,home=null){
     for(const h of [.27,height-.27])Block("Strap",V(.43,h,s*.06),V(.86,.075,.024),iron,false,hinge);
     Oval("Latch",hinge,V(width-.18,1,s*.085),V(.11,.12,.1),grain);
   }
+  if(propertyByDoor(id))for(const s of [-1,1]){
+    Block("Door lock plate",V(width-.19,.79,s*.064),V(.16,.18,.026),iron,false,hinge);
+    Block("Door key hole",V(width-.19,.824,s*.081),V(.041,.041,.011),leather,false,hinge);
+    Block("Door key slot",V(width-.19,.784,s*.082),V(.025,.077,.012),leather,false,hinge);
+  }
   hinge.rotation.y=side?(reverse?1:-1)*Math.PI/2:0;
   doors.push({id,home,x,y,z,side,width,hinge,reverse,open:0});
 }
@@ -304,8 +311,11 @@ export function updateDoors(dt,state,homes,player,peers){
     const {x,y,z,side,home,id,hinge}=d;
     const near=(p,r)=>p && Math.abs(p.y-y)<1.75 && (x-p.x)**2+(z-p.z)**2<r*r;
     const w=home==null?null:homes[home]?.worker;
-    const crossing=id && people.some(a=>near(a.position,1.05));
-    let open=id?!!state.doors?.[id]:!w || near(w.f.root.position,1.85);
+    // Private property doors honor the authoritative latch/lock state.
+    // A passing NPC must never silently unlatch a player's locked door.
+    const property=propertyByDoor(id);
+    const crossing=id && !property && people.some(a=>near(a.position,1.05));
+    let open=id?(property&&state.doors?.[id]===undefined?true:!!state.doors?.[id]):!w || near(w.f.root.position,1.85);
     const inFrame=p=>p && Math.abs(p.y-y)<1.7 && Math.abs(p.x-x)<(side?.32:1) && Math.abs(p.z-z)<(side?1:.32);
     if(crossing || (d.open>.8 && (inFrame(player) || visitors.some(inFrame))))open=true;
     // An occupied threshold stays clear until visitors can leave safely.
@@ -501,7 +511,8 @@ function Room(x, z, side, kind) {
 
   let front = x + side * 2.25,
     back = x - side * 2.24;
-  door(kind===null?null:kind===0?"library":kind===2?"inn":"bakery",front,0,z-.67,side,kind===null?homes.length:null);
+  const property=kind===null?PROPERTIES.find(p=>p.legacy===homes.length):null;
+  door(kind===null?property?.id??null:kind===0?"library":kind===2?"inn":"bakery",front,0,z-.67,side,kind===null?homes.length:null);
   Piece("Rear wall", back, 1.1, z, 0.22, 2.2, 5.7, stone, true);
   for (let s = -1; s <= 1; s += 2)
     Piece("Return wall", x, 1.1, z + s * 2.74, 4.7, 2.2, 0.22, stone, true);
@@ -1779,7 +1790,8 @@ export function indoorHeight(x,z,previous=0){
   return floorHeight(x,z);
 }
 function House(x, z, side, variant) {
-  const finishBuilding=building([x,z,2.25,2.74,2.2]);
+  const property=PROPERTIES.find(p=>p.legacy===homes.length&&Math.abs(p.cx-x)<.05&&Math.abs(p.cz-z)<.05);
+  const finishBuilding=building([x,z,2.25,2.74,2.2],property?{label:property.name}:{});
   let height = 4.34 + (variant % 3) * 0.42;
   let width = 4.7,
     length = 5.7;
@@ -1930,6 +1942,141 @@ function House(x, z, side, variant) {
     );
   }
   finishBuilding();
+}
+
+// Two modest dwellings selected from clear land, at the woodland edge and
+// beside the cultivated fields. Their new decor never consumes the old RNG.
+function PrivateCottage(p){
+  const {cx:x,cz:z,hx:a,hz:b}=p, farm=p.style==="farm",y=p.y;
+  const finish=building([x,z,a,b,null,y],{label:p.name});
+  const lime=Surface("Cottage lime",[151,129,100],2),thatch=Surface("Old thatch",[130,112,75],1);
+  const height=farm?2.88:2.65,rise=farm?1.82:1.48;
+  const timberwall=farm?lime:timber,cover=farm?thatch:roof;
+  const box=(name,xx,yy,zz,w,h,d,m,solid=false)=>Piece(name,xx,y+yy,zz,w,h,d,m,solid);
+  box("Cottage flagstones",x,-.065,z,2*a,.13,2*b,paving,true);
+  // The foundations follow the same level walking surface. No tabletop or
+  // hearth may narrow the route through the door and into the central room.
+  for(const s of [-1,1]){
+    box("Cottage sill",x+s*a,.20,z,.26,.40,b*2+.19,stone,true);
+    // One true recessed window per side wall, above knee level.
+    const wx=z+(farm?.6:.3),winW=.81,lower=.98,upper=1.93;
+    box("Cottage wall",x+s*a,(lower+.4)/2,z,.20,lower-.4,2*b,timberwall,true);
+    box("Cottage wall",x+s*a,(upper+height)/2,z,.20,height-upper,2*b,timberwall,true);
+    const left=wx-winW/2-(z-b),right=z+b-(wx+winW/2);
+    box("Cottage wall",x+s*a,(lower+upper)/2,z-b+left/2,.20,upper-lower,left,timberwall,true);
+    box("Cottage wall",x+s*a,(lower+upper)/2,z+b-right/2,.20,upper-lower,right,timberwall,true);
+    Window(x+s*a,y+(upper+lower)/2,wx,s,winW,upper-lower,false);
+    for(const q of [-1,1]){
+      box("Cottage upright",x+s*a,height/2,z+q*b,.24,height,.24,timber,true);
+      Beam("Cottage brace",V(x+s*a,y+height-.24,z+q*(b-.13)),V(x+s*a,y+height-1.08,z+q*(b-.86)),.08,timber);
+    }
+    box("Eaves beam",x+s*a,height-.015,z,.23,.16,2*b+.30,timber);
+    if(!farm)for(let j=0;j<5;j++){
+      const h=.5+j*.33;
+      if(h>lower-.06&&h<upper+.06)continue;
+      box("Plank siding",x+s*(a+.106),h,z,.012,.025,2*b,leather);
+    }
+    // Front wall has a generous clear approach and a lockable oak door.
+    const w=a-.87;
+    box("Front wall",x+s*(.87+w/2),(height+.4)/2,z-b,w,height-.4,.21,timberwall,true);
+    box("Front sill",x+s*(.87+w/2),.20,z-b,w,.40,.26,stone,true);
+    box("Door jamb",x+s*.80,1.15,z-b,.15,2.30,.24,timber,true);
+    box("Rear wall",x+s*(a-.09)/2,height/2,z+b,a-.09,height,.22,farm?stone:timberwall,true);
+  }
+  box("Rear wall",x,height/2,z+b,.18,height,.22,farm?stone:timberwall,true);
+  box("Door header",x,(height+2.3)/2,z-b,1.74,height-2.3,.25,timberwall,true);
+  if(farm){
+    box("Front tie beam",x,height-.075,z-b-.13,2*a,.15,.13,timber);
+    for(const s of [-1,1]){
+      box("Front upright",x+s*1.02,height/2,z-b-.12,.14,height,.13,timber);
+      Beam("Front brace",V(x+s*(a-.1),y+height-.14,z-b-.13),
+        V(x+s*1.13,y+.45,z-b-.13),.13,timber);
+    }
+  }
+  door(p.id,p.x,y,p.z,0);
+  // Pitched roof, exposed gables, smoked timber under the overhang. A low
+  // single storey leaves the complete interior accessible from every entrance.
+  const over=a+.35;
+  for(const s of [-1,1]){
+    const r=box("Cottage roof",x+s*over/2,height+rise/2,z,Math.hypot(over,rise),farm?.27:.17,2*b+.72,cover);
+    r.rotation.z=-s*Math.atan2(rise,over);
+    for(let j=1;j<=3;j++){
+      const f=j/4;
+      const course=box(farm?"Thatch roof course":"Shingle course",x+s*over*f,height+rise*(1-f)+.11,z,.065,.055,2*b+.74,cover);
+      course.rotation.z=r.rotation.z;
+    }
+    for(const q of [-1,1]){
+      Beam("Gable rafter",V(x,y+height+rise,z+s*b),V(x+q*a,y+height,z+s*b),.11,timber);
+      Beam("Gable roof brace",V(x,y+height+.08,z+s*b),V(x+q*(a*.72),y+height+.48,z+s*b),.075,timber);
+    }
+    // A single doubled triangular gable has the same silhouette as the
+    // old row of narrow blocks and needs only six vertices.
+    const f=z+s*(b+.08),q=z+s*(b-.08),u=y+height;
+    custom("Gable infill",[V(x-a,u,f),V(x,u+rise,f),V(x+a,u,f),V(x-a,u,q),V(x,u+rise,q),V(x+a,u,q)],
+      s>0?[0,1,2,3,5,4]:[0,2,1,3,4,5],timberwall);
+  }
+  Beam("Roof ridge",V(x,y+height+rise,z-b-.35),V(x,y+height+rise,z+b+.35),.19,cover);
+  const [bx,bz]=p.bed;
+  box("Bedstead",bx,.235,bz,1.12,.47,2.34,timber,true);
+  box("Straw tick",bx,.51,bz,1.08,.15,2.29,linen);
+  box("Quilt",bx,.615,bz-.19,1.11,.10,1.84,farm?madder:sage);
+  box("Pillow",bx,.66,bz+.84,.87,.17,.44,linen);
+  box("Headboard",bx,.48,bz+1.17,1.14,.97,.09,timber);
+  for(const v of [-.88,-.79,.56])box("Quilt binding",bx,.67,bz+v,1.12,.018,.033,linen);
+  // A simple table and a usable settle alongside the wall, not in the
+  // doorway. Existing item placement supports belongings on the room floor.
+  const tx=x+a-1.05,tz=z+.52;
+  Table(tx,tz,farm?1.24:.91,farm?1.05:.69,.77);
+  const sy=0.46,sz=z-1.2;
+  const place=Table(tx,sz,farm?1.22:.91,.42,sy);
+  RegisterSeat(place,V(tx,y,sz),0,sy);
+  box("Hanging shelf",x+a-.27,1.48,z+1.75,.32,.07,1.1,timber);
+  Taper(tx-.2,.77,tz+.11,.20);
+  box("Hearth slab",x+.25,.062,z+b-.42,1.21,.124,.77,stone);
+  box("Fireback",x+.25,.70,z+b-.16,1.21,1.40,.19,stone,true);
+  for(const s of [-1,1])box("Hearth jamb",x+.25+s*.46,.55,z+b-.47,.21,1.1,.51,stone,true);
+  box("Hearth lintel",x+.25,1.13,z+b-.47,1.21,.24,.51,stone,true);
+  box("Chimney",x+.25,(height+rise+1.1)/2,z+b-.24,.70,height+rise+1.1,.49,stone);
+  box("Chimney coping",x+.25,height+rise+1.15,z+b-.24,.82,.14,.59,stone);
+  box("Wool mat",x,.01,z-.06,1.55,.017,1.35,farm?sage:madder);
+  finish();
+  // A little gravel and a well-worn porch, entirely outside the house.
+  const walk=Surface("Cottage track",[118,96,67],2);
+  const pathRows=[];
+  for(let i=0;i<p.path.length;i++){
+    const [xx,zz]=p.path[i],a=p.path[Math.max(0,i-1)],b=p.path[Math.min(i+1,p.path.length-1)];
+    const d=V(b[1]-a[1],0,a[0]-b[0]).normalize().scale(.51);
+    const v=V(xx,terrain(xx,zz)-.069,zz);
+    pathRows.push([v.subtract(d),v.add(d)]);
+  }
+  sheet("Cottage footpath",walk,pathRows,V(x,0,z),null,true);
+  if(farm){
+    // An ordinary household kitchen garden, not a new public cultivation
+    // resource. No invisible barrier or ownership mechanism on its boundary.
+    const gx=x+a+1.7,gz=z+.25;
+    for(const dz of [-1.1,1.1]){
+      box("Kitchen garden bed",gx,.075,gz+dz,2.3,.15,1.84,earth);
+      for(const s of [-1,1]){
+        box("Raised bed edge",gx+s*1.15,.12,gz+dz,.10,.24,1.9,timber);
+        box("Raised bed edge",gx,.12,gz+dz+s*.92,2.3,.24,.10,timber);
+      }
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        const px=gx+(i-1.5)*.52,pz=gz+dz+(j-1)*.5;
+        // Four folded leaves: 20 vertices instead of a round shrub.
+        const verts=[],tris=[];
+        for(let k=0;k<4;k++){
+          const a=k*Math.PI/2+(i+j)*.7,c=Math.cos(a),sn=Math.sin(a),m=verts.length;
+          const top=.28+.035*((i+j)%2);
+          verts.push(V(px,.16,pz),V(px+c*.13-sn*.065,.20,pz+sn*.13+c*.065),V(px+c*.18,top,pz+sn*.18),V(px+c*.13+sn*.065,.20,pz+sn*.13-c*.065),V(px+c*.11,top-.05,pz+sn*.11));
+          tris.push(m,m+1,m+4,m+1,m+2,m+4,m+2,m+3,m+4,m+3,m,m+4);
+        }
+        custom("Kitchen greens",verts,tris,i%2?sage:spruce);
+      }
+    }
+    // Short dry-stone enclosure leaves the approach and nearby road free.
+    for(let j=0;j<4;j++)box("Low garden wall",gx+1.56,.24,gz-1.8+j*1.12,.35,.48,1.10,stone,true);
+    for(let j=0;j<4;j++)box("Low garden wall",gx-1.15+j*.76,.24,gz+2.30,.72,.48,.35,stone,true);
+  }
 }
 
 function Window(x, y, z, side, w, h, lit=false) {
@@ -3602,7 +3749,8 @@ function Meadows() {
         // and remaining grass positions stay exactly unchanged. Five or six blades
         // per tuft instead of seven pay for the new churchyard geometry
         // while retaining the same meadow distribution and silhouette.
-        if(churchyardClearing(a,b)||j===6||(j===5&&i%2===0))continue;
+        if(churchyardClearing(a,b)||PROPERTIES.some(p=>p.style&&Math.abs(a-p.cx)<p.hx+.12&&Math.abs(b-p.cz)<p.hz+.12)||
+          (Math.abs(a-(-39))<1.9&&Math.abs(b-(-43.75))<2.5)||j===6||(j===5&&i%2===0))continue;
         v.push(V(a,y,b),V(a+.048,y,b+.036),V(tipX,y+h,tipZ));
         t.push(k,k+1,k+2);
       }

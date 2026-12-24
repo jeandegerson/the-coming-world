@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {R,T} from "../tools/scene.mjs";
+import {propertyByDoor} from "../housing-spec.js";
 import {prop,portion} from "../actors.js";
 import {resourceDistance,distantResource} from "../gather.js";
 import {MILL,inBakery,ovenSlot,ovenStage} from "../mill.js";
@@ -14,7 +15,7 @@ const floor=[rod,{...rod,id:"wet-rod",x:cx},{...rod,id:"wet-gold",sku:"gold",x:c
  {...rod,id:"bridge-rod",x:T.RiverCenter(36.6),z:36.6},
  {...rod,id:"lake-rod",x:113,z:149}];
 const wild=[{...rod,id:"wild-stone",sku:"stone",x:cx}];
-const context={MILL,inBakery,ovenSlot,ovenStage,T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
+const context={propertyByDoor,lockableChest:sku=>["smallChest","largeChest"].includes(sku),housingSingleton:sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku),MILL,inBakery,ovenSlot,ovenStage,T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
  world:{now:()=>2000,state:{},preview:true},Camp:{camps:new Map()},makeResourceBatches:()=>({sync(){}}),
  activity:{},stair:false,sleeping:false,passage:false,mounted:false,boat:{},cutting:false,shearJob:null,yaw:0,pitch:0,
  project:p=>({x:p.x*100,y:p.z*100,z:.5}),obstructed:()=>false,focusAction:a=>context.selected=a,
@@ -69,3 +70,9 @@ now=9000;context.refreshDrops({floor:loaves});assert.equal(drops.get("a").ovenSt
 now=16000;context.refreshDrops({floor:loaves});assert.equal(drops.get("a").ovenStage,2);assert.equal(drops.get("a").name,"bread");
 context.refreshDrops({floor:[loaves[1]]});assert(!drops.has("a"));assert(drops.has("b"));
 console.log("Visible oven dough, risen dough, finished bread and individual pickup snapshots passed");
+
+const identityDrops=[{id:"key-a",sku:"houseKey",x:42,z:56,remaining:1},{id:"key-b",sku:"houseKey",x:42,z:56,remaining:1},{id:"ring",sku:"keyRing",x:42,z:56,remaining:1}];
+context.refreshDrops({floor:identityDrops,wild:[],housing:{rings:{ring:[{id:"k"}]}}});R.bake();
+assert.equal(drops.size,3);assert.equal(drops.get("ring").metadata.keyCount,1);
+assert(!drops.get("key-a").metadata.pile&&!drops.get("key-b").metadata.pile,"distinct physical keys never pile as one sku");
+console.log("Keys and rings retain separate floor identities and attached-count geometry");

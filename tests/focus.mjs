@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import B from "babylonjs";
+import {propertyByDoor} from "../housing-spec.js";
 import {attackPace,footSpeed,waterSpeed,movementEffort,swingEffort} from "../nourishment.js";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
@@ -8,7 +9,7 @@ const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
 const {MILL,millUpper,inMill,inBakery,ovenSlot}=await import("../mill.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={MILL,inMill,millUpper,inBakery,ovenSlot,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={propertyByDoor,defer:()=>{},lockableChest:sku=>["smallChest","largeChest"].includes(sku),housingSingleton:sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku),chestHalf:sku=>sku==="largeChest"?[.50,.30]:[.32,.22],MILL,inMill,millUpper,inBakery,ovenSlot,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,shearJob:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTalk:()=>true,canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -239,7 +240,7 @@ console.log("Tap and held jumps during movement, attack, guard and cancellation 
 ctx.grid.set(0,[{p:V(0,.25,0),h:V(1,.25,1)}]);
 Object.assign(ctx,{hits:()=>true,T:{...ctx.T,towerBase:()=>false,waterContact:()=>null,indoorHeight:()=>0,doorBlocks:()=>false},
  bounds:()=>true,horses:[],blockedByPerson:()=>false});
-runInNewContext(src.slice(src.indexOf("function free(p,"),src.indexOf("activity.leadPos=()")),ctx);
+runInNewContext(src.slice(src.indexOf("function chestCollision("),src.indexOf("activity.canPlaceChest="))+src.slice(src.indexOf("function free(p,"),src.indexOf("activity.leadPos=()")),ctx);
 ctx.f.jumpState={height:.18};
 assert(!ctx.free(ctx.pos.clone(),true));
 ctx.f.jumpState={height:.65,air:.98};

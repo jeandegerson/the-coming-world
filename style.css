@@ -579,3 +579,17 @@ body.organ-playing #hud *{pointer-events:none!important}
 #organPanel{ -webkit-touch-callout:none; }
 #organPanel button[data-note] *{pointer-events:none}
 #organPanel .organHead button{min-height:44px;min-width:72px;touch-action:manipulation}
+
+/* The steward's paper register and a carpenter's/locksmith's ordinary ledger. */
+#items.housing-ledger .housing-list{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:6px;display:flex;flex-direction:column;align-items:stretch;gap:7px}
+#items.housing-ledger .property-record{border:1px solid #99754d;background:#251b15a0;padding:9px;display:flex;flex-direction:column;gap:5px}
+#items.housing-ledger .property-record strong{font-size:16px;color:#f0dfba}
+#items.housing-ledger .property-record small{font-size:13px}
+#items.housing-ledger .property-record p{font-size:14px;line-height:1.25;margin:0}
+#items.housing-ledger .housing-list>button,#items.housing-ledger .property-record button{min-height:42px;white-space:normal}
+#items.housing-ledger .housing-list>strong{font-size:14px;color:#e7c48b;border-bottom:1px solid var(--edge);padding:5px 0}
+#items.housing-ledger .goods .goods-name{overflow-wrap:anywhere;line-height:1.1}
+#items.housing-ledger .housing-transfer .slider{min-width:70px;width:36%;flex:1}
+#items.housing-ledger .housing-transfer span{max-width:42%;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:450px){#items.housing-ledger .ledger strong{font-size:15px;letter-spacing:0}#items.housing-ledger .ledger{gap:6px}#items.housing-ledger .housing-list{padding:3px}#items.housing-ledger .property-record{padding:6px}}
+body:has(#items.housing-ledger:not([hidden])) :is(#screenMode,#accountExit){visibility:hidden}

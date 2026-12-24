@@ -5,9 +5,9 @@ import {R,T,L} from "../tools/scene.mjs";
 import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame,ovenStage,ovenSlot,BAKER,bakerPhase,bakeryCount} from "../mill.js";
 import {trips} from "../routes.js";
 const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
-const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
+const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],drops:new Map(),lockableChest:sku=>["smallChest","largeChest"].includes(sku),chestHalf:sku=>sku==="largeChest"?[.50,.30]:[.32,.22],f:{},solids:R.solids,treeKey:R.treeKey};
 runInNewContext(source.slice(source.indexOf("const grid = new Map()"),source.indexOf("function restoreHorseSpace"))+
-"\nfunction blockedByPerson(){return false};\n"+source.slice(source.indexOf("function free(p,"),source.indexOf("activity.leadPos=()"))+"\nindex();this.free=free;",ctx);
+"\nfunction blockedByPerson(){return false};\n"+source.slice(source.indexOf("function chestCollision("),source.indexOf("activity.canPlaceChest="))+source.slice(source.indexOf("function free(p,"),source.indexOf("activity.leadPos=()"))+"\nindex();this.free=free;",ctx);
 const m=MILL;ctx.pos=V(m.doorX,0,87.9);
 function walkTo(x,z){
  const from=ctx.pos.clone(),steps=Math.ceil(Math.hypot(x-from.x,z-from.z)/.06);
@@ -109,3 +109,12 @@ console.log("24:12 mechanical drive, clutch easing and bounded spatial sound pas
 
 assert(ovenSlot({hearth:-1})&&ovenSlot({hearth:-2})&&!ovenSlot({hearth:1}));
 const loaf={ready:15000};assert.equal(ovenStage(loaf,0),0);assert.equal(ovenStage(loaf,7500),1);assert.equal(ovenStage(loaf,15000),2);
+
+ctx.pos=V(70,0,6);
+const crate={metadata:{id:"test",sku:"largeChest",x:71,z:6},position:V(71,.087,6),isEnabled:()=>true};
+ctx.drops.set("test",crate);
+assert(ctx.chestCollision(V(70.5,0,6),false,.257));
+assert(!ctx.chestCollision(V(70,0,6),false,.257));
+assert(!ctx.chestCollision(V(71,2.2,6),false,.257),"loft floor remains separate");
+ctx.pos=V(70.6,0,6);assert(!ctx.chestCollision(V(70.45,0,6),true,.257),"can step away from a newly placed chest");
+console.log("Physical chest collision, separate floors and safe stepping away passed");

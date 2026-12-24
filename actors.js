@@ -455,7 +455,7 @@ export function prop(item, parent, p, fraction) {
     Block("Split oak",V(),V(1.14,.19,.19),T.timber,false,root);
     for(const sign of [-1,1])Block("Cut end",V(sign*.571,0,0),V(.006,.166,.166),T.grain,false,root);
   } else if(finds[sku]){
-    specimen(root,sku,!!item.wild,item.id);
+    specimen(root,sku,!!item.wild,item.id,item);
     if(!parent && !item.wild && ["branch","feather","chamomile","flower"].includes(sku))root.rotation.x=Math.PI/2;
     root.scaling.x*=.22+.78*fraction;
   } else if (sku === "rod") {
@@ -600,7 +600,7 @@ function animateItem(f, item, start, now, local) {
   const frac = item ? portion(item, start, now) : 0;
   if (!frac) item = null;
   const dt = Math.min(0.067, T.Time.deltaTime || 0.016);
-  const changed = f.held !== item?.id || f.heldSku !== item?.sku;
+  const changed = f.held !== item?.id || f.heldSku !== item?.sku || (item?.sku==="keyRing"&&f.heldKeyCount!==item.keyCount);
   if (changed || f.servingStart !== start) {
     if (local) audio.stopMouthSound();
     f.sound = null;
@@ -612,6 +612,7 @@ function animateItem(f, item, start, now, local) {
     f.prop?.dispose();
     f.held = item?.id;
     f.heldSku = item?.sku;
+    f.heldKeyCount=item?.keyCount;
     f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
   }
   f.head.rotation.x = 0;
@@ -869,6 +870,15 @@ function animateItem(f, item, start, now, local) {
     f.prop.position=V(0,-.308,0);
     f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(angle,0,0)));
     if(log)f.prop.position.addInPlace(rotate(V(-.25,0,0),Q.Inverse(fore)));
+    return;
+  }
+  if(item.sku==="smallChest"||item.sku==="largeChest"){
+    const large=item.sku==="largeChest",w=large?.94:.58;
+    const palm=V(Math.min(.39,w*.39),-.008,.34),fore=reachPalm(f,palm);
+    if(!f.inSaddle){f.stroking=true;reachPalm(f,V(-palm.x,palm.y,palm.z),true);}
+    f.prop.position=V(0,-.308,0).add(rotate(V(-palm.x,-.018,.09),Q.Inverse(fore)));
+    f.prop.rotationQuaternion=Q.Inverse(fore).multiply(Q.FromEulerVector(V(0,0,0)));
+    f.release=0;
     return;
   }
   if (item.sku==="flint" || item.sku==="egg" || item.sku==="mint" || item.sku==="sage" || item.sku==="meat" || item.sku==="rod" || item.sku==="fish" || (finds[item.sku] && !finds[item.sku][2])) {

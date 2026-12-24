@@ -7,7 +7,7 @@ const el=()=>({children:[],append(c){this.children.push(c)},replaceChildren(){th
 const elements={items:el(),lines:el()};
 const s={stock:["cheese-0"],offers:[[4,"cheese",3,null,null],[60,"axe",10,5,2]],bag:[{sku:"gold",count:20,id:"gold"}]};
 const calls=[];
-const ctx={portraits,world:{state:s,now:Date.now},activity:{atShop:()=>true},boat:{},audio:{cue(){}},finds:{},
+const ctx={propertyByHome:()=>null,portraits,world:{state:s,now:Date.now},activity:{atShop:()=>true},boat:{},audio:{cue(){}},finds:{},
   document:{getElementById:k=>elements[k],createElement:el},portion:()=>1,setTimeout(){},
   request:async(op,id)=>{
     calls.push([op,id]);
@@ -41,7 +41,7 @@ runInNewContext("transfer('drop',held())",ctx);
 panel.children[1].children[2].onclick();
 await panel.children[3].children[1].onclick();
 assert.deepEqual(calls.at(-1),["drop","2|a"]);
-s.floor=[0,.1,3].map((x,j)=>({x,z:0,id:"f"+j,sku:"bread",remaining:40000}));
+s.floor=[0,0,3].map((x,j)=>({x,z:0,id:"f"+j,sku:"bread",remaining:40000}));
 runInNewContext("transfer('pickup',world.state.floor[0])",ctx);
 panel.children[3].children[0].onclick();
 await panel.children[3].children[1].onclick();
