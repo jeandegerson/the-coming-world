@@ -271,6 +271,7 @@ function voiceBuffer(ctx,kind){
   return b;
 }
 export const audio = {
+  organRoute:()=>Module.villageAudio,
   swordImpact(result,power,scene=Module.villageAudio,yard=false){
     if(!scene||scene.context.state!=="running")return;
     const hit=result==="hit";

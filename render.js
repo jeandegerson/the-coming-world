@@ -361,7 +361,7 @@ export function acousticSources(pos){
 }
 function registerLamp(name,p){
   const power={Flame:.78,Embers:1.65,Coals:1.55,Torch:1.55,Sconce:1.15,
-    "Lantern glass":1.28,"Glazed lamp":1.28,"Amber glass":.91,"Mill work lamp":.57,Lamp:1.1,Pendant:1.2}[name];
+    "Lantern glass":1.28,"Glazed lamp":1.28,"Amber glass":.91,"Mill work lamp":.57,"Organ candle flame":.47,Lamp:1.1,Pendant:1.2}[name];
   if(!power)return;
   const group=lamps.find(l=>l.name===name && Vec.DistanceSquared(l.p,p)<(name==="Embers"?4:.12));
   if(group){

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import B from "babylonjs";globalThis.BABYLON=B;
-const {world,connect,request,say}=await import("../network.js");
+const {world,connect,request,say,sendOrgan}=await import("../network.js");
 import {makeSigner,signPacket,verifyPacket,readPacket,newProof,DEFAULT_LOOK} from "../identity.js";
 const self="11111111-1111-4111-8111-111111111111",remote="22222222-2222-4222-8222-222222222222",now=Date.now();
 const a=await makeSigner(),b=await makeSigner(),ctx={...a,character:{id:self,name:"Rowan",appearance:DEFAULT_LOOK},generation:"selfgen",proof:newProof()};
@@ -10,7 +10,7 @@ const listeners={},sent=[];
 const channel={on(kind,filter,fn){listeners[filter.event]=fn;return this},subscribe(fn){fn("SUBSCRIBED");return this},track(){},send:async m=>{sent.push(m);return"ok"}};
 ctx.db={realtime:{setAuth(){}},channel:()=>channel,rpc:(name,q)=>({abortSignal:async()=>({data:{id:self,character:ctx.character,generation:ctx.generation,directory,now,rev:0,nourishment:100,effortMilli:0}})})};
 globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};globalThis.document={hidden:false,addEventListener(){}};globalThis.window={addEventListener(){}};globalThis.setInterval=()=>{};
-const received=[];await connect(()=>({x:0,z:0,yaw:0}),{note(){},status(){},inventory(){},speech(...args){received.push(args)}},ctx);
+const received=[],organEvents=[];await connect(()=>({x:0,z:0,yaw:0}),{note(){},status(){},inventory(){},speech(...args){received.push(args)},organ(p){organEvents.push(p)}},ctx);
 await request("read");
 listeners.move({payload:{id:remote,x:1,z:0,yaw:0,t:now}});
 assert.equal(world.peers.size,0);
@@ -28,3 +28,15 @@ listeners.say({payload:chat});await wait();assert.equal(received.length,1);
 await say("Good day");const sentChat=sent.find(x=>x.event==="say");
 assert(await verifyPacket(sentChat.payload,{key:a.jwk}));assert.equal(readPacket(sentChat.payload,"say",now).payload.id,self);
 console.log("Authenticated presence: unauthorized broadcasts ignored, verified character appearance, signed proximity chat, replay and tamper rejected");
+
+// Organ events use the exact same authenticated packet envelope as speech.
+// Proximity, replay and out-of-range masks are rejected before dispatch.
+const packet={role:"play",generation:"lease",at:now+1,mask:1,wind:.9,edges:[[now+1,1]]};
+listeners.organ({payload:await signPacket(external,"organ",packet,now+1,3)});await wait();assert.equal(organEvents.length,0);
+listeners.move({payload:await signPacket(external,"move",{x:3.12,z:85.92,yaw:Math.PI/2,t:now+2},now+2,4)});await wait();
+const op=await signPacket(external,"organ",{...packet,at:now+3},now+3,5);
+listeners.organ({payload:op});await wait();assert.equal(organEvents.length,1);
+listeners.organ({payload:op});await wait();assert.equal(organEvents.length,1);
+listeners.organ({payload:await signPacket(external,"organ",{...packet,mask:2**30,at:now+4},now+4,6)});await wait();assert.equal(organEvents.length,1);
+await sendOrgan({...packet,id:self});const sentOrgan=sent.find(x=>x.event==="organ");assert(await verifyPacket(sentOrgan.payload,{key:a.jwk}));
+console.log("Signed organ packets reject out-of-range players, replay and invalid masks");

@@ -1,5 +1,6 @@
 import {makeClient,signPacket,readPacket,verifyPacket,SUPABASE_URL,SUPABASE_KEY} from "./identity.js";
 import {physicalFactor,clampNourishment,effortTarget,attackPace} from "./nourishment.js";
+import {validOrganPacket,atStation} from "./organ-spec.js";
 import {validExchange} from "./dialogue.js";
 import {finds} from "./gather.js";
 const url = "https://tiohseyhyuvczlslvnzj.supabase.co",
@@ -268,6 +269,12 @@ export async function connect(current, callbacks,sessionContext=null) {
         events.speech(p.id, p.text.slice(0, 160),Math.hypot(a.x-b.x,a.z-b.z,(a.stair?.y||0)-(b.stair?.y||0)));
       }
     })
+    .on("broadcast",{event:"organ"},({payload:p})=>{
+      if(!validOrganPacket(p,world.now())||p.id===world.state.id)return;
+      const peer=world.peers.get(p.id),a=peer?.samples.at(-1);
+      if(!a||performance.now()-peer.last>4500||!atStation(a,p.role)||a.mount||a.aboard||a.sleeping)return;
+      events.organ?.(p);
+    })
     .on("broadcast", { event: "changed" }, () => {
       if (!refreshTimer)
         refreshTimer = setTimeout(() => {
@@ -313,6 +320,12 @@ function send(event,payload){
  signQueue=signed.then(()=>{},()=>{});
  return signed.then(packet=>world.online?channel.send({type:"broadcast",event,payload:packet},{timeout:4500}):"error").catch(()=>"error");
 }
+export async function organLease(operation,station="play"){
+ if(!world.online||!account)throw Error("Sign in to play the shared organ");
+ const {data,error}=await db.rpc("tcw_organ",{proof:account.proof,operation,station});
+ if(error)throw error;return data;
+}
+export function sendOrgan(p){if(world.online&&account)return send("organ",p);}
 export async function logout(){
  if(!account)return;
  await request("save");world.online=false;

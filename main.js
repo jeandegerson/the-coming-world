@@ -1,3 +1,6 @@
+import {ORGAN,atStation} from "./organ-spec.js";
+import {buildOrgan} from "./organ-model.js";
+import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organAnimation} from "./organ-play.js";
 import {MILL,millUpper,inMill,inBakery,millFrame,ovenSlot,ovenStage} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
@@ -38,6 +41,7 @@ if (!window.BABYLON?.Engine.isSupported()) {
   $("enter").hidden = true;
   throw new Error("WebGL unavailable");
 }
+activity.organActive=organActive;activity.organRole=organRole;
 const touchDisplay = matchMedia("(pointer: coarse)").matches;
 const iphone = /iPhone|iPod/.test(navigator.userAgent);
 const mobile = touchDisplay || iphone;
@@ -618,7 +622,7 @@ let fingers = new Map(),
   keys = {},
   stick = V();
 onkeydown = (e) => {
-  if(reading)return;
+  if(reading||(typeof activity!=="undefined"&&activity.organActive?.()))return;
   if (e.target.tagName !== "INPUT") {
     keys[e.code] = 1;
     if (e.code === "Escape") {tapped=null;choose(null);}
@@ -672,7 +676,7 @@ actions.addEventListener("pointerdown",e=>{
 });
 canvas.onpointerdown=e=>{if(!useTouchList(e))startPointer(e,null)};
 function startPointer(e,control){
-  if(reading || (landing && mounted))return;
+  if(reading || (typeof activity!=="undefined"&&activity.organActive?.()) || (landing && mounted))return;
 
   const dismiss=document.activeElement===$("message")||!$("items").hidden;
   if(document.activeElement===$("message"))$("message").blur();
@@ -895,6 +899,7 @@ let nextFocus=0;
 function updateFocus(time){
   if(activity.down||time<nextFocus || !world.state)return;
   nextFocus=time+65;
+  if(activity.organActive?.())return focusAction(null);
   if(reading || !$("items").hidden || document.activeElement===$("message"))return;
   if(passage || (stair&&!activity.bell) || cutting || shearJob || mounted || sleeping || boat.mine || world.state.leading)
     return focusAction(null);
@@ -924,6 +929,14 @@ function updateFocus(time){
   );
   function test(p, a) {
     if(!a || a.fisher && a.person==null)return;
+    if(a.organ){
+      if(!T.inChurch(pos.x,pos.z)||pos.y>.4||!atStation(pos,a.organ)||seat||swordInput)return;
+      const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
+      if(d<.05||dx*forwardX+dz*forwardZ<d*.25)return;
+      const screen=project(p),r=Math.hypot(screen.x-x,(screen.y-y)*.45);
+      if(screen.z<=0||screen.z>=1||r>innerHeight*.19||r>=best||obstructed(pos.add(V(0,1.24,0)),p,a))return;
+      best=r;action=a;return;
+    }
     if(a.mill){
       // Match the actual station centre and the server's floor/reach gates.
       // Focus the whole workstation, not a tiny rim at one viewing angle.
@@ -1655,6 +1668,7 @@ function updateFishing(len,dt){
   if((f.casting||result)&&!boat.mine)facing=turn(facing,aim,dt*12);
 }
 function walk(dt) {
+  if(activity.organActive?.()){T.Animate(f,0);f.root.position=pos;f.root.rotation.y=facing;return;}
   let x =
       stick.x +
       (keys.KeyD || keys.ArrowRight || 0) -
@@ -1794,6 +1808,19 @@ function walk(dt) {
   f.root.rotation.y = facing;
 }
 let followHeight,followRange,boomProbe,followPivotY,wetFollow=false,lastPivotX,lastPivotZ;
+let organView=0,organCam=null,organAim=null,organExit=null,previousOrganLook=null,organAttendant=null;
+activity.organ=async r=>{
+ if(!T.inChurch(pos.x,pos.z)||pos.y>.4||held()||seat||mounted||sleeping||boat.mine||activity.down||task||reading||cutting||shearJob)return note("Free your hands and approach the instrument");
+ const target=V(r==="play"?ORGAN.playerX:ORGAN.pumperX,0,r==="play"?ORGAN.playerZ:ORGAN.pumperZ);
+ if(!free(target))return note("The organ station is obstructed");
+ await startOrgan(r,pos,()=>{
+   releaseInput();choose(null);previousOrganLook={yaw,pitch};organCam=camera.position.clone();organAim=camera.getTarget().clone();organView=0;organExit=null;
+   pos=target;facing=Math.PI/2;f.root.position=pos;f.root.rotation.y=facing;
+   document.body.classList.add("organ-playing");request("save");
+ },()=>{
+   releaseInput();document.body.classList.remove("organ-playing");if(previousOrganLook){yaw=previousOrganLook.yaw;pitch=previousOrganLook.pitch;}previousOrganLook=null;organExit={p:camera.position.clone(),aim:camera.getTarget().clone(),blend:0};organCam=null;organAim=null;organView=0;draw();
+ },note);
+};
 function view(dt) {
   if(boat.mine && held()?.sku!=="rod" && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
@@ -1875,6 +1902,18 @@ function view(dt) {
   if(impact&&impact.result!=="hit"&&impact.force>.62){
     const t=(world.now()-impact.time)/156;
     if(t>=0&&t<1)camera.rotation.x+=.007*impact.force*Math.sin(t*14)*(1-t)**2;
+  }
+  if(activity.organRole?.()==="play"&&organCam){
+    organView=Math.min(1,organView+dt*2.5);
+    const p=V(2.48,1.9,ORGAN.z+.91),target=V(ORGAN.frontX,.80,ORGAN.z);
+    camera.position=B.Vector3.Lerp(organCam,p,smooth(organView));
+    camera.setTarget(B.Vector3.Lerp(organAim,target,smooth(organView)));
+  }else if(organExit){
+    organExit.blend=Math.min(1,organExit.blend+dt*3);
+    const k=smooth(organExit.blend),aim=camera.getTarget().clone();
+    camera.position=B.Vector3.Lerp(organExit.p,camera.position,k);
+    camera.setTarget(B.Vector3.Lerp(organExit.aim,aim,k));
+    if(organExit.blend===1)organExit=null;
   }
   f.root.setEnabled(true);
   const dry=sheltered(x,pos.y+.5,z);
@@ -2073,6 +2112,29 @@ function frame() {
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers,world.state.fleece,world.state.shearRules?.regrow);
   millFrame(world.state.mill,world.state.millRules,now,pos,homes[8]?.worker,audio,yaw);
+  const instrument=tickOrgan(dt,pos,yaw,f,world.peers,T.inChurch(pos.x,pos.z),now);
+  // An available, idle monk beside the organ can tend the bellows; do not
+  // interrupt prayer, the Office, sleep, conversation or distant routines.
+  if(instrument.helper||organAttendant){
+    const eligible=w=>w.h?.cell&&!w.common&&!w.asleep&&!w.talk&&!w.moving&&w.f.root.position.x>1&&w.f.root.position.x<3.3&&w.f.root.position.z>81.65&&w.f.root.position.z<84.05;
+    if(!organAttendant&&instrument.helper){
+      const monk=folk.filter(eligible).sort((a,b)=>Math.hypot(a.f.root.position.x-ORGAN.pumperX,a.f.root.position.z-ORGAN.pumperZ)-Math.hypot(b.f.root.position.x-ORGAN.pumperX,b.f.root.position.z-ORGAN.pumperZ))[0];
+      if(monk)organAttendant={monk,blend:0};
+    }
+    if(organAttendant){
+      const {monk}=organAttendant;
+      const active=instrument.helper&&eligible(monk);
+      organAttendant.blend=Math.max(0,Math.min(1,organAttendant.blend+dt*(active?.55:-.85)));
+      const blend=smooth(organAttendant.blend);
+      const root=monk.f.root;
+      if(!monk.common&&!monk.asleep){
+        root.position=B.Vector3.Lerp(root.position,V(ORGAN.pumperX,0,ORGAN.pumperZ),blend);
+        if(blend<.86){T.Animate(monk.f,.42);root.rotation.y=Math.atan2(ORGAN.pumperX-root.position.x,ORGAN.pumperZ-root.position.z);}
+        else{root.rotation.y=Math.PI/2;organAnimation(monk.f,"pump",0,now);}
+      }
+      if(!organAttendant.blend&&!active)organAttendant=null;
+    }
+  }
   view(dt);
   showPlayerNames();
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
@@ -2082,7 +2144,7 @@ function frame() {
   stream(pos);pineStream(pos);
   if(mobile&&!smoothGraphics){
     const sample=[pos.x,pos.y,pos.z,yaw,pitch];
-    if(!graphicsPose||sample.some((v,i)=>Math.abs(v-graphicsPose[i])>.0005)||f.blade||f.jumpState||f.chopping||shearJob||task||boat.mine||mounted){
+    if(!graphicsPose||sample.some((v,i)=>Math.abs(v-graphicsPose[i])>.0005)||f.blade||f.jumpState||f.chopping||shearJob||task||boat.mine||mounted||organActive()){
       wakeGraphics();
       graphicsPose=sample;
     }else if(!idleGraphics&&performance.now()-lastGraphicsMotion>6000){
@@ -2097,6 +2159,7 @@ function frame() {
 }
 async function run() {
   T.town();
+  buildOrgan();
   berryPlants(T.floorHeight);
   stable();
   household();
@@ -2116,6 +2179,7 @@ async function run() {
       note,
       lesson:masterSpeech,
       dialogue:receiveDialogue,
+      organ:receiveOrgan,
       nourished:n=>personalMessage(n>=75?"You feel well nourished.":"You feel nourished."),
       speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d),id===world.state?.id?null:world.identities.get(id)?.name),
       sessionLost:()=>window.gameIssue("Your character session ended. Return to the menu."),
@@ -2185,7 +2249,7 @@ async function run() {
   if(window.tcwSession)$("enter").click();
 }
 $("accountExit").onclick=async()=>{
-  $("accountExit").disabled=true;releaseInput();try{await logout();}finally{location.reload();}
+  $("accountExit").disabled=true;leaveOrgan();releaseInput();try{await logout();}finally{location.reload();}
 };
 export const readyToEnter=run().catch((e) => {
   console.error(e);

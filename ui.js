@@ -86,6 +86,7 @@ function targetSubject(a) {
     const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
     return name||specialName(a.person)||shops[a.person]||"Person";
   }
+  if(a.organ)return a.organ==="play"?"Organ":"Bellows";
   if(a.mill)return ({hopper:"Hopper",lever:"Mill",sack:"Flour sack",oven:"Oven",dough:"Kneading table"})[a.mill];
   if(a.horse)return a.horse;
   if(a.tree)return a.treeLabel||"Tree";
@@ -392,6 +393,7 @@ export function draw() {
     if(i?.sku==="log")button(bar,"Store log",()=>act("store",id));
     else if(n)button(bar,"Take log",()=>i?note("Free your hands first"):act("take",id));
   }
+  else if(a?.organ){button(bar,a.organ==="play"?"Play":"Pump",()=>activity.organ(a.organ));}
   else if(a?.practice){
     button(bar,"Talk",()=>activity.talk(61));
     button(bar,"Practise",()=>activity.practice(true));
