@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {R,T,L} from "../tools/scene.mjs";
-import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millOrbit,millSnapshot,millNodes,millFrame} from "../mill.js";
+import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame} from "../mill.js";
 import {trips} from "../routes.js";
 const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
 const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
@@ -74,19 +74,5 @@ assert(cues.length<20,"bounded spatial cue rate");
 cues.length=0;
 for(let j=0;j<100;j++)millFrame(idle,rules,time+49000+j*33,V(100,0,130),null,audio);
 assert.equal(cues.length,0);
-for(const y of [.50,2.70]){
- const p=V(35.5,y,92.8),o=millOrbit(p,-Math.PI/2,.07);
- assert(o.range<=.75,"camera stays on aisle side of stair enclosure");
-}
 assert(R.targets.filter(o=>o.action.mill==="hopper").length>=6);
-// Even entering, leaving, or climbing with extreme legal pitch values
-// must preserve the selected pitch; only the collision range is permitted.
-for(const y of [.50,1.4,2.70])for(const yaw of [-Math.PI,-1.1,0,.8,Math.PI/2]){
- for(const pitch of [-.38,-.16,0,.07,.45,.73]){
-  const orbit=millOrbit(V(35.5,y,92.8),yaw,pitch);
-  assert.equal(orbit.tilt,pitch);assert(orbit.range>=.45&&orbit.range<=4.48);
- }
-}
-assert.equal(millOrbit(V(34.75,.1,88.5),0,.3),null);
-assert.equal(millOrbit(V(34.75,.5,90.5),0,.07).range,4.48);
-console.log("24:12 mechanical drive, clutch easing, bounded spatial sound, unchanged pitch and doorway camera range passed");
+console.log("24:12 mechanical drive, clutch easing and bounded spatial sound passed");

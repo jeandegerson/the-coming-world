@@ -68,13 +68,12 @@ for(const dt of [1/30,1/60])for(const pitch of [-22*Math.PI/180,4*Math.PI/180,.6
    assert(r.nearMax<.14,"snap at swim threshold: "+JSON.stringify({x,z,tx,tz,yaw,pitch,dt,...r}));
   }
 console.log("River and tarn camera sweeps, 30/60 FPS, four bearings and three angles:",{worst,threshold,angle});
-// Mill: a real wall may shorten the boom, never alter selected yaw,
-// pitch, camera height or lens, nor move it sideways.
-const {millOrbit}=await import("../mill.js");
+// Mill: all structural occlusion uses the renderer. The walking orbit
+// is identical indoors, outdoors and on stairs when terrain is clear.
 for(const yaw of [-Math.PI,-1.1,0,.8,Math.PI/2])for(const pitch of [-.38,-.16,0,.07,.45,.73]){
- const ctx={millOrbit,boat:{},activity:{},pos:new Vector3(34.75,0,87.8),camera:{},degree:Math.PI/180,pitch,
+ const ctx={boat:{},activity:{},pos:new Vector3(34.75,0,87.8),camera:{},degree:Math.PI/180,pitch,
   sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,yaw,boom:4.48,
-  V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},T,inChapel:()=>false,
+  V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},T:{...T,cameraGround:()=>0,waterContact:()=>null},inChapel:()=>false,
   sheltered:()=>false,brook,clearing,channel:()=>126,acousticSources:null,world:{now:()=>1},
   audio:{surroundings(){},VillageSoundscape(){}},bubbles:[]};
  runInNewContext(view+"\nthis.step=view;",ctx);
@@ -86,6 +85,7 @@ for(const yaw of [-Math.PI,-1.1,0,.8,Math.PI/2])for(const pitch of [-.38,-.16,0,
    assert(Math.abs(ctx.camera.fov-62*Math.PI/180)<1e-9);
    const dx=ctx.camera.position.x-x,dz=ctx.camera.position.z-z;
    assert(Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw))<1e-8,"camera shifted sideways");
+   assert(Math.abs(Vector3.Distance(ctx.camera.position,ctx.pos.add(new Vector3(0,1.46,0)))-4.48)<1e-8,"building changed camera distance");
  }
 }
-console.log("Mill entrance, lower floor, stairs and loft preserve user pitch/yaw, lens and centered orbit across 30 views");
+console.log("Mill entrance, lower floor, stairs and loft preserve exact 4.48m distance, pitch/yaw, lens and centered orbit across 30 views");

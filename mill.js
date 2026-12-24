@@ -16,27 +16,6 @@ export function millHeight(x,z,previous=0){
   return m.ground+(m.upper-m.ground)*clamp((z-m.stairStart)/(m.stairEnd-m.stairStart));
  return previous>=2.15?m.upper:m.ground;
 }
-// Preserve the player's chosen orbit. The building may only shorten the
-// boom at an actual wall, ceiling or stairs; no pitch or lens changes.
-export function millOrbit(p,yaw,pitch){
- if(!inMill(p.x,p.z))return null;
- let range=4.48;
- const dx=-Math.sin(yaw)*Math.cos(pitch),dz=-Math.cos(yaw)*Math.cos(pitch);
- if(dx>.001){
-   range=Math.min(range,(MILL.right-.34-p.x)/dx);
-   const edge=(36.23-p.x)/dx,cutZ=p.z+dz*edge;
-   if(p.x<36.23&&cutZ>89.98&&cutZ<94.70)range=Math.min(range,edge);
- }else if(dx<-.001)range=Math.min(range,(MILL.left+.34-p.x)/dx);
- const ceiling=p.y<1.05?MILL.upper-.25:4.83;
- if(pitch>.001)range=Math.min(range,(ceiling-p.y-1.46)/Math.sin(pitch));
- if(dz>.001)range=Math.min(range,(MILL.north-.34-p.z)/dz);
- else if(dz<-.001){
-   const d=(MILL.south+.34-p.z)/dz;
-   // The open ground-floor doorway permits the normal outdoor range.
-   if(p.y>1.7||Math.abs(p.x+dx*d-MILL.doorX)>.62)range=Math.min(range,d);
- }
- return {range:Math.max(.45,range),tilt:pitch};
-}
 export function millSnapshot(state,now,rules=MILL_DEFAULT){
  const m=state||{},ratio=rules.ratio||2,period=rules.period||10000;
  if(m.owner&&m.expires&&now>=m.expires)return {owner:null,wheat:0,flour:0,running:false,progress:0};
@@ -63,7 +42,23 @@ export function buildMill(K){
   cog=Surface("Worn oak teeth",[151,110,66],1),cloth=Surface("Unbleached sack",[165,148,115],2),
   dark=Surface("Old oak",[66,46,31],1),mortar=Surface("Dressed stone",[127,123,113],0);
  const finish=building([m.x,m.z,2.9,3.1,m.upper]);
- const b=(name,x,y,z,w,h,d,mat,solid=false,parent=null)=>Block(name,V(x,y,z),V(w,h,d),mat,solid,parent);
+ // Each wall and stair is one actual assembled obstruction. Individual
+ // planks or window piers may cover too little of the character on their
+ // own, while the combined finite rays can hide most of the silhouette.
+ // Only intersecting pieces in the qualifying group are made transparent.
+ const covers=Object.fromEntries(["west","east","south","north","stair"].map(k=>[k,{pieces:[]}]));
+ const cover=(o,k)=>{if(o)o.coverGroup=covers[k];return o};
+ const b=(name,x,y,z,w,h,d,mat,solid=false,parent=null)=>{
+   const o=Block(name,V(x,y,z),V(w,h,d),mat,solid,parent);
+   if(parent)return o;
+   if(/^(Oak stair|Mill stair post|Mill loft (bottom rail|guardrail|baluster))$/.test(name))return cover(o,"stair");
+   if(/^(Mill (stone (pier|sill|lintel)|dressed (lintel|jamb)|rear (stone pier|sill|lintel)|south pier|entrance lintel|oak (door jamb|mullion)|wall plate|upper (sill|lower plaster|lintel|gable wall)|plaster bay|upright|window (sill|mullion|lintel)|continuous timber plate|eaves timber|gable (bay|timber plate|tie beam|sill)|muntin|pitched gable)|Window reveal)$/.test(name)){
+     const edges=[["west",Math.abs(x-m.left)],["east",Math.abs(x-m.right)],["south",Math.abs(z-m.south)],["north",Math.abs(z-m.north)]];
+     edges.sort((a,b)=>a[1]-b[1]);
+     if(edges[0][1]<.45)return cover(o,edges[0][0]);
+   }
+   return o;
+ };
  const ground=m.ground,upper=m.upper;
  // A stepped stone plinth is set into the sloping east bank; the actual
  // playable slab is above the surrounding terrain, never a floating box.
@@ -180,8 +175,8 @@ export function buildMill(K){
   b("Oak stair",m.stairX,h-.08,z,1.20,.16,(m.stairEnd-m.stairStart)/16+.01,timber);
  }
  for(const x of [36.40,37.60]){
-   Beam("Mill stair stringer",V(x,ground-.05,m.stairStart),V(x,upper-.07,m.stairEnd),.13,timber);
-   Beam("Mill stair handrail",V(x,ground+.88,m.stairStart),V(x,upper+.88,m.stairEnd),.10,timber);
+   cover(Beam("Mill stair stringer",V(x,ground-.05,m.stairStart),V(x,upper-.07,m.stairEnd),.13,timber),"stair");
+   cover(Beam("Mill stair handrail",V(x,ground+.88,m.stairStart),V(x,upper+.88,m.stairEnd),.10,timber),"stair");
    for(let j=0;j<=4;j++){let t=j/4;b("Mill stair post",x,ground+(upper-ground)*t+.45,m.stairStart+4*t,.08,.9,.08,timber);}
  }
  // Open railing makes the staircase and the space below legible.

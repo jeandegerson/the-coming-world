@@ -159,6 +159,7 @@ export function Beam(name, a, b, t, m) {
     d.normalize(),
     new Q(),
   ).toEulerAngles();
+  return o;
 }
 const pyramidShape=D.CreateCylinder({diameterTop:0,diameterBottom:Math.SQRT2,height:1,tessellation:4});
 export function Pyramid(name, x, y, z, w, h, m) {
@@ -679,7 +680,7 @@ export function bake(tile=false) {
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
       if(h.x<55&&h.z<55){
-        const part={tree:root?.group,owner:o.owner,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
+        const part={tree:root?.group,owner:o.owner,coverGroup:o.coverGroup,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
         if(o.owner&&/^(Loft floor|Loft plank|Upper landing|Wool runner)$/.test(name))
           part.coverGroup=o.owner.floor??={pieces:[]};
         g.parts.push(part);

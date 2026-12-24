@@ -180,3 +180,56 @@ camera.position.set(170,1.46,-4.48);
 for(let i=0;i<60;i++)shade(i,v(170,0,0),1.04,.033);
 assert.equal(amount(scene.getMeshByName("Diagonal branch")),0);
 console.log("Rotated geometry uses real triangle intersections, not its oversized bounds");
+
+// Split masonry or wooden step assemblies are still physical obstructions.
+// Each part here hides less than 60% by itself, but the entire wall hides
+// the character. Grouping must reveal ONLY those pieces crossing finite rays.
+const assembled={pieces:[]},build=R.building([200,0,3,3,2.2]);
+for(const [name,x,z] of [["Wall left half",199.5,-2],["Wall right half",200.5,-2],["Wall beyond",200,2]]){
+ const o=R.Block(name,v(x,1,z),v(name==="Wall beyond"?2:1,2.4,.2),stone,true);
+ o.coverGroup=assembled;build();R.bake();
+}
+camera.position.set(200,1.46,-4.48);
+for(let i=0;i<60;i++)shade(i,v(200,0,0),1.04,.033);
+assert(amount(scene.getMeshByName("Wall left half"))>.99);
+assert(amount(scene.getMeshByName("Wall right half"))>.99);
+assert.equal(amount(scene.getMeshByName("Wall beyond")),0);
+camera.position.set(200,1.46,4.48);
+shade(61,v(200,0,0),1.04,.033);
+assert.equal(amount(scene.getMeshByName("Wall left half")),0);
+assert.equal(amount(scene.getMeshByName("Wall right half")),0);
+
+// Use the actual mill, not a mock wall. At the normal walking range an
+// east facade and stair pieces can intervene; the far western wall cannot.
+const {buildMill}=await import("../mill.js");
+const existing=new Set(scene.meshes);
+buildMill({stone,paving:stone,plaster:stone,timber:stone,roof:stone,iron:stone,linen:stone,leather:stone,grain:stone,amber:stone});
+R.bake();
+const millMeshes=scene.meshes.filter(m=>!existing.has(m));
+function maximumFadeWhere(predicate){
+ let f=0;
+ for(const m of millMeshes){
+  if(m.parent)continue;
+  const pos=m.getVerticesData("position"),mask=m.getVerticesData("uv3");
+  if(!pos||!mask)continue;
+  for(let i=0;i<pos.length/3;i++)if(predicate(pos[i*3],pos[i*3+1],pos[i*3+2]))f=Math.max(f,Math.abs(mask[i*2]||0));
+ }
+ return f;
+}
+const millPlayer=v(35.45,.50,93.10);
+camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
+for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
+assert(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&z>89.7&&z<95.7)>.97,"actual east mill facade not revealed");
+const stairFade=()=>maximumFadeWhere((x,y,z)=>x>36.43&&x<37.55&&y>1.0&&y<2.71&&z>90.4&&z<94.3);
+assert.equal(stairFade(),0,"partial stair cover should stay solid");
+camera.position.set(millPlayer.x+4.48,3.4,millPlayer.z);
+for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
+assert(stairFade()>.97,"combined stair treads hiding most of player should reveal");
+camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
+for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
+assert.equal(stairFade(),0,"stairs restore when no longer blocking the player");
+assert.equal(maximumFadeWhere((x,y,z)=>x>31.9&&x<32.3&&z>89.7&&z<95.7),0,"far mill facade faded");
+camera.position.set(millPlayer.x-4.48,1.96,millPlayer.z);
+for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
+assert.equal(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&z>89.7&&z<95.7),0,"east wall did not restore");
+console.log("Assembled occluders and actual mill facades use the normal majority-only transparency");

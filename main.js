@@ -1,4 +1,4 @@
-import {MILL,millUpper,inMill,millFrame,millOrbit} from "./mill.js";
+import {MILL,millUpper,inMill,millFrame} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
@@ -1794,10 +1794,9 @@ function view(dt) {
   const {x,z}=pos;
   // Keep the sailing orbit fixed through both bridges. Scenery fades
   // independently. The -9 degree input limit clears even the rising river.
-  const orbit=!sleeping&&!boat.mine&&!mounted?millOrbit(pos,yaw,pitch):null;
   camera.fov=62*degree;
   const tilt=pitch;
-  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:orbit?.range??4.48;
+  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:4.48;
   const height=sleeping?.89:mounted?2.17:1.46+.40*(activity.water?.swim||0);
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
@@ -1860,7 +1859,7 @@ function view(dt) {
     if(w)cameraLift=Math.max(0,w.level+.26-camera.position.y)*ease(w.depth/.38);
     camera.position.y+=cameraLift;
   }
-  const aimTilt=!orbit&&terrainLift+cameraLift>0?Math.atan2(camera.position.y-pivot.y,Math.max(.001,Math.cos(tilt)*boom)):tilt;
+  const aimTilt=terrainLift+cameraLift>0?Math.atan2(camera.position.y-pivot.y,Math.max(.001,Math.cos(tilt)*boom)):tilt;
   camera.rotation=V(aimTilt-1.6*degree,yaw,0);
   const impact=f.bind?.time>=(f.checkBlade?.time??0)?f.bind:f.checkBlade;
   if(impact&&impact.result!=="hit"&&impact.force>.62){
