@@ -215,7 +215,7 @@ async function act(op, id) {
 let sit, stand, currentSeat;
 export function activeNpcInteraction(){
   if($("items").hidden)return null;
-  return trading??(housingPanel?.type==="properties"||housingPanel?.type==="smith"?housingPanel.person:null);
+  return trading??(housingPanel?.type==="properties"||housingPanel?.type==="smith"||housingPanel?.type==="inn"?housingPanel.person:null);
 }
 export function selectedTarget(){
   return busy||activity.down||!$("items").hidden||document.activeElement===$("message")?null:choice;
@@ -266,7 +266,7 @@ export function draw() {
   const crop=a?.crop!=null?s.crops?.find(c=>c.id===a.crop):null,cropStatus=crop?cropStage(crop,world.now()):null,cropSeeds=crop?s.bag.filter(i=>i.sku===CROP_KINDS[crop.kind]?.seed).length:0;
   const ovenItems=(s.floor||[]).filter(ovenSlot),ovenKey=ovenItems.map(o=>[o.id,o.ready<=world.now()]);
   const privateLock=a?.door?housingLock(s,a.door):a?.housingChest?housingLock(s,a.housingChest):null;
-  const serviceReady=s.housing&&a?.person!=null?(a.person===1?activity.housingService?.("steward",a.person):smithIds.includes(a.person)?activity.housingService?.("smith",a.person):null):null;
+  const serviceReady=s.housing&&a?.person!=null?(a.person===1?activity.housingService?.("steward",a.person):smithIds.includes(a.person)?activity.housingService?.("smith",a.person):a.person===0?activity.housingService?.("inn",a.person):null):null;
   const key = JSON.stringify([serviceReady,a?.door?activity.insideProperty?.(a.door):null,privateLock,a?.housingChest?housingChest(s,a.housingChest)?.count:null,i?.sku==="houseKey"?housingKey(s,i.id):null,i?.sku==="keyRing"?housingRing(s,i.id):null,!!s.housing,cropStatus,cropSeeds,ovenKey,mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
@@ -439,7 +439,7 @@ export function draw() {
     if(lock)lockActions(bar,lock,a.housingChest,true,s);
   }
   else if(a?.board) button(bar,"Board boat",()=>enter("board"));
-  else if(a?.bed!=null) button(bar,"Sleep",()=>enter("sleep",home.id));
+  else if(a?.bed!=null) button(bar,"Sleep",async()=>{if(home.guestRoom){if(i)return note("Stow your item first");if(!await request("save"))return;}enter("sleep",home.id);});
   else if(a?.chest!=null||a?.coffer){
     const id=a.coffer??home.id,n=s.loads?.[id]||0;
     if(home)button(bar,"Look in chest",()=>act("read",id));
@@ -459,6 +459,7 @@ export function draw() {
   }
   else if(a?.person!=null){
     button(bar,"Talk",()=>activity.talk(a.person));
+    if(s.housing?.inn&&a.person===0&&activity.housingService?.("inn",a.person))button(bar,"Rooms",()=>openHousing({type:"inn",person:a.person}));
     if(s.housing&&a.person===1&&activity.housingService?.("steward",a.person))
       button(bar,"Houses",()=>openHousing({type:"properties",person:a.person}));
     if(s.housing&&smithIds.includes(a.person)&&activity.housingService?.("smith",a.person))
@@ -633,6 +634,7 @@ function card(parent,i,count,detail,click){
 function housingPanelReachable(p,s){
   if(!s.housing||s.mount||s.leading||s.sleeping||boat.mine||activity.swimming||activity.down)return false;
   if(p.type==="ring")return s.bag.some(i=>i.id===p.id&&i.sku==="keyRing");
+  if(p.type==="inn")return activity.housingService?.("inn",p.person)!==false;
   if(p.type==="properties")return activity.housingService?.("steward",p.person)!==false;
   if(p.type==="smith")return activity.housingService?.("smith",p.person)!==false;
   if(p.type==="chest")return housingLock(s,p.id)?.state==="open"&&housingChest(s,p.id)&&
@@ -663,7 +665,7 @@ async function housingRequest(op,target,keep=true){
         op==="lock_lock"||op==="lock_unlock"||op==="ring_attach"||op==="ring_remove"?"slideSteel":
         op.startsWith("chest_")?"bag":"trade";
       if(!["lock_open","lock_close","lock_lock","lock_unlock"].includes(op))audio.cue(sound,.72);
-      const message={house_buy:"House registered; key in your bag",locksmith_buy:"Purchased from the smith",key_duplicate:"Duplicate key forged",lock_replace:"New lock fitted; old keys no longer work",lock_lock:"Locked",lock_unlock:"Unlocked",chest_deposit:"Placed in chest",chest_withdraw:"Taken from chest",ring_attach:"Key attached",ring_remove:"Key removed"}[op];
+      const message={inn_rent:"Room reserved; key in your bag",inn_checkout:"Room returned to the innkeeper",inn_claim:"Belongings returned to your bag",house_buy:"House registered; key in your bag",locksmith_buy:"Purchased from the smith",key_duplicate:"Duplicate key forged",lock_replace:"New lock fitted; old keys no longer work",lock_lock:"Locked",lock_unlock:"Unlocked",chest_deposit:"Placed in chest",chest_withdraw:"Taken from chest",ring_attach:"Key attached",ring_remove:"Key removed"}[op];
       if(message)note(message);
     }
     if(!keep||mode&&!housingPanelReachable(mode,world.state)){housingPanel=null;$("items").hidden=true;$("bag").setAttribute("aria-expanded","false");}
@@ -797,12 +799,36 @@ function chestLedger(panel,s,p){
   }
   if(!pack.children.length)part(pack,"small","","Empty bag");
 }
+function innLedger(panel,s,gold){
+  panel.className="market housing-ledger";
+  const columns=part(panel,"div","columns"),left=part(columns,"section","counter"),right=part(columns,"section","counter");
+  part(left,"h3","","Guest chambers");part(right,"h3","","Your stay");
+  const rooms=part(left,"div","housing-list"),your=part(right,"div","housing-list");
+  const foot=part(panel,"footer","deal"),hint=part(foot,"span","","A private bed and lockable coffer upstairs.");
+  const confirm=button(foot,"Rent",()=>{});confirm.hidden=true;
+  for(const row of s.housing.inn?.rooms||[]){
+    const wrap=part(row.mine?your:rooms,"article","property-record");
+    part(wrap,"strong","",row.name);
+    part(wrap,"small","",row.mine?(row.available?"Reservation ended":"Reserved for you · "+(row.until-world.now()>=3600000?Math.ceil((row.until-world.now())/3600000)+" h":Math.max(1,Math.ceil((row.until-world.now())/60000))+" min")+" left"):row.available?"Available":"Occupied");
+    if(row.mine)button(wrap,"Check out",()=>{hint.textContent="Return the room; any belongings left inside will be held by Agnès.";confirm.hidden=false;confirm.disabled=false;confirm.textContent="Confirm check out";confirm.onclick=()=>housingRequest("inn_checkout",row.id);});
+    if(row.mine||row.available){
+      const b=button(wrap,(row.mine?"Extend":"Rent")+" · "+row.price+" gold / "+row.hours+" h",()=>{
+        hint.textContent=row.name+" · "+row.price+" gold for "+row.hours+" hours";
+        confirm.hidden=false;confirm.disabled=gold<row.price;confirm.textContent="Confirm "+row.price+" gold";
+        confirm.onclick=()=>housingRequest("inn_rent",row.id);
+      });
+    }
+  }
+  if(s.housing.inn?.claim>0)button(your,"Recover belongings ("+s.housing.inn.claim+")",()=>housingRequest("inn_claim",""));
+  part(your,"p","","One key opens the door and coffer. Lock both. Agnès keeps belongings left behind at checkout or reassignment.");
+}
 function renderHousing(panel,s){
   const p=housingPanel,gold=s.bag.find(i=>i.sku==="gold")?.count||0;
   const head=part(panel,"header","ledger");
-  const title=p.type==="properties"?"Steward's register":p.type==="smith"?"Locksmith":p.type==="ring"?"Key ring":housingLock(s,p.id)?.name||"Chest";
+  const title=p.type==="inn"?"Rooms at the inn":p.type==="properties"?"Steward's register":p.type==="smith"?"Locksmith":p.type==="ring"?"Key ring":housingLock(s,p.id)?.name||"Chest";
   part(head,"strong","",title);part(head,"span","balance",gold+" gold");button(head,"Close",()=>choose(null));
-  if(p.type==="properties")propertyLedger(panel,s,gold,p);
+  if(p.type==="inn")innLedger(panel,s,gold);
+  else if(p.type==="properties")propertyLedger(panel,s,gold,p);
   else if(p.type==="smith")locksmithLedger(panel,s,gold,p);
   else if(p.type==="ring")ringLedger(panel,s,p);
   else if(p.type==="chest")chestLedger(panel,s,p);

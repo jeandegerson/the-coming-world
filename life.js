@@ -1,5 +1,5 @@
 import {MILL,millHeight,BAKER,bakerPhase} from "./mill.js";
-import {PROPERTIES} from "./housing-spec.js";
+import {PROPERTIES,INN_ROOMS} from "./housing-spec.js";
 import {conversation,routineTime} from "./dialogue.js";
 import {regionalName} from "./dialogue-lines.js";
 import {stations} from "./stations.js";
@@ -31,6 +31,7 @@ homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
     const [bx,bz]=p.bed;
     homes.push({x:p.cx,z:p.cz,bx,bz,noCoffer:true,property:p.id});
   }
+  for(const r of INN_ROOMS)homes.push({x:r.cx,z:r.cz,bx:r.bed[0],bz:r.bed[1],noCoffer:true,loft:true,guestRoom:r.id});
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
     h.y=h.loft?2.2:T.floorHeight(h.x,h.z);
@@ -57,7 +58,7 @@ homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
     cover.action=lid.action;
     }
     // Use the actual bed surface as the pick target, including existing cells and cottages.
-    const sheet=Block("Bed runner",V(h.bx+(h.cell?.28:0),h.y+.68,h.bz-(h.cell?0:.25)),h.cell?V(1.45,.022,.81):V(.98,.022,1.62),[T.sage,T.madder,T.spruce,T.grain][i%4]);
+    const sheet=Block("Bed runner",V(h.bx+(h.cell?.28:0),h.y+.68,h.bz-(h.cell?0:.25)),h.cell?V(1.45,.022,.81):h.guestRoom?V(.96,.022,1.46):V(.98,.022,1.62),[T.sage,T.madder,T.spruce,T.grain][i%4]);
     sheet.action={bed:i};
   }
 }

@@ -1,4 +1,4 @@
-import {PROPERTIES,STEWARD,propertyByDoor,propertyInside} from "./housing-spec.js";
+import {PROPERTIES,STEWARD,propertyByDoor,propertyInside,INNKEEPER,INN_ROOMS} from "./housing-spec.js";
 import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops,cropTarget,cropNear,cropAccessible} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
 import {buildOrgan,organHighlight} from "./organ-model.js";
@@ -302,7 +302,7 @@ function inventory(s) {
   }
   sleeping=homes.find(h=>h.id===s.sleeping);
   if((wasAboard && !boat.mine) || (wasSleeping && !sleeping)){
-    pos=V(s.x,T.floorHeight(s.x,s.z),s.z);
+    pos=V(s.x,T.indoorHeight(s.x,s.z,s.loft?2.2:0),s.z);
     yaw=facing=s.yaw;
     pitch=4*degree;
     releaseInput();
@@ -1035,6 +1035,7 @@ function updateFocus(time){
   );
   function test(p, a) {
     if(!a || a.fisher && a.person==null)return;
+    if(a.bed!=null&&homes[a.bed]?.guestRoom&&pos.y<1.8)return;
     if(a.organ){
       if(!T.inChurch(pos.x,pos.z)||pos.y>.4||!atStation(pos,a.organ)||seat||swordInput)return;
       const dx=p.x-pos.x,dz=p.z-pos.z,d=Math.hypot(dx,dz);
@@ -1079,7 +1080,7 @@ function updateFocus(time){
     if(dx*forwardX+dz*forwardZ<d*.55 || d<.05)return;
     if(a.position && (seat===a||B.Vector3.Distance(a.position,pos)>1.05))return;
     if(a.animal!=null && d>2.35 || a.floor && Math.hypot(a.x-pos.x,a.z-pos.z)>3.59)return;
-    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.z<224 && pos.y>1.8) || Math.abs(p.y-pos.y)>1.95) return;
+    if (a.board ? !reachBoat : d > 4.1 || (a.door && pos.x> -165 && pos.z<224 && pos.y>1.8 && !INN_ROOMS.some(r=>r.id===a.door)) || Math.abs(p.y-pos.y)>1.95) return;
     let screen = project(p),
       r = Math.hypot(screen.x - x, screen.y - y);
     if (screen.z <= 0 || screen.z >= 1 || r > innerHeight*(a.sku?.057:.084))return;
@@ -1156,7 +1157,7 @@ function updateFocus(time){
   for(const d of T.doors)if(d.id){
     const property=propertyByDoor(d.id);
     // Private doors must never be targeted at a different floor or through a wall.
-    if(property&&(Math.hypot(d.x-pos.x,d.z-pos.z)>2.35||property.property&&!propertyInside(property,pos,0)&&!propertyInside(PROPERTIES.find(p=>p.id===property.property),pos,0)))continue;
+    if(property&&(Math.abs(pos.y-d.y)>.85||Math.hypot(d.x-pos.x,d.z-pos.z)>2.35||property.property&&!propertyInside(property,pos,0)&&!propertyInside(PROPERTIES.find(p=>p.id===property.property),pos,0)))continue;
     test(V(d.x,d.y+1,d.z),{door:d.id});
   }
   for(const o of drops.values())if(lockableChest(o.metadata?.sku)&&o.isEnabled()&&Math.hypot(pos.x-o.metadata.x,pos.z-o.metadata.z)<=2.35){
@@ -1599,10 +1600,11 @@ activity.atShop=id=>{
 };
 activity.insideProperty=id=>{
   const p=propertyByDoor(id);
-  return !!p&&propertyInside(p,pos)&&pos.y<1.8;
+  return !!p&&propertyInside(p,pos)&&Math.abs(pos.y-p.y)<.75;
 };
 activity.housingService=(type,person)=>{
   if(mounted||seat||sleeping||boat.mine||activity.swimming||activity.down||pos.y>1.8)return false;
+  if(type==="inn")return person===INNKEEPER.id&&activity.atShop(person)&&Math.hypot(pos.x-INNKEEPER.x,pos.z-INNKEEPER.z)<=3;
   if(type==="steward")return person===STEWARD.id&&activity.atShop(person)&&Math.hypot(pos.x-STEWARD.x,pos.z-STEWARD.z)<=3;
   return person===60&&activity.atShop(person)&&Math.hypot(pos.x-13,pos.z-42)<=5;
 };

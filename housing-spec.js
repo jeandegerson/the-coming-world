@@ -23,7 +23,15 @@ export const PRIVATE_CROP_PLOTS=Object.freeze(PRIVATE_GARDENS.flatMap(g=>
  })))));
 export const gardenByHouse=id=>PRIVATE_GARDENS.find(g=>g.property===id);
 export const gardenAt=(x,z)=>PRIVATE_GARDENS.find(g=>x>=g.cx-g.hx-.12&&x<g.cx+g.hx-.10&&Math.abs(z-g.cz)<g.hz-.10);
-export const propertyByDoor=id=>PROPERTIES.find(p=>p.id===id)||PRIVATE_GARDENS.find(g=>g.id===id);
+export const propertyByDoor=id=>PROPERTIES.find(p=>p.id===id)||PRIVATE_GARDENS.find(g=>g.id===id)||INN_ROOMS.find(r=>r.id===id);
 export const propertyByHome=id=>PROPERTIES.find(p=>p.home===id);
 export const propertyInside=(p,pos,clearance=.15)=>
  Math.abs(pos.x-p.cx)<p.hx-clearance&&Math.abs(pos.z-p.cz)<p.hz-clearance;
+
+// The existing inn loft, two modest chambers reached from the shared landing.
+// Both locks use a single physical guest key; neither chest can be carried away.
+export const INNKEEPER=Object.freeze({id:0,x:4.9,z:15.28,y:0,name:"Agnès"});
+export const INN_ROOMS=Object.freeze([
+ {id:"inn-west",name:"West guest room",chest:"inn-west-coffer",home:63,x:5.36,z:13.65,cx:5.36,cz:15.195,hx:1.07,hz:1.545,y:2.2,side:0,bed:[4.98,15.60],coffer:[6.05,16.18]},
+ {id:"inn-east",name:"East guest room",chest:"inn-east-coffer",home:64,x:7.64,z:13.65,cx:7.64,cz:15.195,hx:1.07,hz:1.545,y:2.2,side:0,bed:[8.02,15.60],coffer:[6.95,16.18]}
+].map(Object.freeze));

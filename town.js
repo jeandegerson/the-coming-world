@@ -1,7 +1,7 @@
 import {appearance as characterLook,COLORS,SKINS,HAIR} from "./identity.js";
 import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
-import {PROPERTIES,propertyByDoor,gardenByHouse} from "./housing-spec.js";
+import {PROPERTIES,propertyByDoor,gardenByHouse,INN_ROOMS} from "./housing-spec.js";
 import {frontage,commons,landings,churchyardClearing} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground,brook,width as brookWidth,water as brookWater} from "./woodmap.js";
@@ -285,7 +285,7 @@ export function ferryPosition(state,now){
 export const doors=[];
 function door(id,x,y,z,side,home=null){
   const cell=home!=null && home>=19 && home<24,gardenDoor=!!propertyByDoor(id)?.property;
-  const width=cell?1.46:side?1.59:1.5,height=cell?2.32:side?1.96:2.3;
+  const guest=INN_ROOMS.some(r=>r.id===id),width=guest?.94:cell?1.46:side?1.59:1.5,height=guest?1.96:cell?2.32:side?1.96:2.3;
   // Keep the stair-side jamb clear throughout the swing.
   const reverse=!!side && !cell;
   const hinge=Joint(null,"Oak door",V(x-(side?0:width/2),y,z+(side?(reverse?1:-1)*width/2:0)));
@@ -316,7 +316,7 @@ export function updateDoors(dt,state,homes,player,peers){
     // A passing NPC must never silently unlatch a player's locked door.
     const property=propertyByDoor(id);
     const crossing=id && !property && people.some(a=>near(a.position,1.05));
-    let open=id?(property&&state.doors?.[id]===undefined?!property.property:!!state.doors?.[id]):!w || near(w.f.root.position,1.85);
+    let open=id?(property&&state.doors?.[id]===undefined?!property.property&&!property.y:!!state.doors?.[id]):!w || near(w.f.root.position,1.85);
     const inFrame=p=>p && Math.abs(p.y-y)<1.7 && Math.abs(p.x-x)<(side?.32:1) && Math.abs(p.z-z)<(side?1:.32);
     if(crossing || (d.open>.8 && (inFrame(player) || visitors.some(inFrame))))open=true;
     // An occupied threshold stays clear until visitors can leave safely.
@@ -1790,9 +1790,34 @@ export function indoorHeight(x,z,previous=0){
   }
   return floorHeight(x,z);
 }
+// Timber-and-plaster partitions use actual collision, not an access overlay.
+function GuestChambers(){
+  const y=2.2,front=13.65,back=16.74;
+  Piece("Guest partition wall",6.5,y+1.19,(front+back)/2,.14,2.38,back-front,plaster,true);
+  Piece("Guest partition post",6.5,y+1.19,front,.15,2.38,.17,timber);
+  for(const [i,r] of INN_ROOMS.entries()){
+    const L=r.cx-r.hx,R=r.cx+r.hx;
+    for(const [a,b] of [[L-.10,r.x-.47],[r.x+.47,R+.10]]){
+      Piece("Guest partition wall",(a+b)/2,y+1.19,front,b-a,2.38,.13,plaster,true);
+    }
+    Piece("Guest door header",r.x,y+2.18,front,.96,.42,.13,timber,true);
+    for(const d of [-.50,.50])Piece("Guest door jamb",r.x+d,y+.99,front,.10,1.98,.14,timber);
+    door(r.id,r.x,y,front,0);
+    const [bx,bz]=r.bed,cloth=i?sage:madder;
+    Piece("Guest bedstead",bx,y+.235,bz,1.0,.47,1.9,timber,true);
+    Piece("Guest mattress",bx,y+.51,bz,.98,.15,1.87,linen);
+    Piece("Guest quilt",bx,y+.615,bz-.18,.99,.10,1.44,cloth);
+    Piece("Guest pillow",bx,y+.66,bz+.68,.85,.17,.36,linen);
+    Piece("Guest headboard",bx,y+.48,bz+.95,1.04,.96,.08,timber);
+    Piece("Guest hanging",bx,y+1.5,16.64,.78,1.07,.035,cloth);
+    Piece("Guest room sign",r.cx,y+2.09,front-.09,.30,.16,.035,grain);
+    for(let n=0;n<=i;n++)Piece("Carved room mark",r.cx+(n-i*.5)*.08,y+2.09,front-.112,.023,.09,.012,leather);
+  }
+}
 function House(x, z, side, variant) {
   const property=PROPERTIES.find(p=>p.legacy===homes.length&&Math.abs(p.cx-x)<.05&&Math.abs(p.cz-z)<.05);
-  const finishBuilding=building([x,z,2.25,2.74,2.2],property?{label:property.name}:{});
+  const guestInn=variant===2&&side===-1;
+  const finishBuilding=building([x,z,2.25,2.74,2.2],guestInn?{label:"Inn",rooms:[...INN_ROOMS.map(r=>[r.cx,r.cz,r.hx,r.hz,null,2.2]),[x,13.11,2.25,.54,null,2.2]]}:property?{label:property.name}:{});
   let height = 4.34 + (variant % 3) * 0.42;
   let width = 4.7,
     length = 5.7;
@@ -1817,6 +1842,7 @@ function House(x, z, side, variant) {
   Piece("Gallery rail",x+side*.54,3.01,z-1.42,3.28,.085,.09,timber,true);
   for(let j=0;j<7;j++) Piece("Baluster",x+side*(-1.07+j*.53),2.61,z-1.42,.06,.83,.06,timber);
   const shade=[sage,madder,grain,spruce][variant%4];
+  if(!guestInn){
   Piece("Woven wall hanging",x,3.45,z+2.643,1.36,1.83,.031,shade);
   for(const sign of [-1,1]){
     Piece("Border",x+sign*.565,3.45,z+2.622,.056,1.83,.014,linen);
@@ -1824,6 +1850,7 @@ function House(x, z, side, variant) {
   }
   Piece("Wool runner",x,2.226,z+.7,1.46,.018,2.42,variant%2?sage:madder);
   Piece("Window seat",x+side*1.88,2.42,z+.62,.52,.44,1.61,timber,true);
+  }else GuestChambers();
   if(variant===7&&x>12){
     const [bx,y,bz]=BAKER.bed;
     Piece("Bedstead",bx,y+.235,bz,1.12,.47,2.34,timber,true);

@@ -5,8 +5,8 @@ import {trips} from "../routes.js";
 import {boat,buildBoat,afloat,syncBoat,row,land} from "../skiff.js";
 L.populate(trips);
 buildBoat();
-assert.equal(L.homes.length,63);
-assert.equal(L.homes.filter(h=>!h.owner).length,8);
+assert.equal(L.homes.length,65);
+assert.equal(L.homes.filter(h=>!h.owner).length,10);
 assert.equal(new Set(L.folk.map(w=>w.h.id)).size,T.people.length);
 T.forge();R.bake();
 const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
@@ -29,8 +29,8 @@ for(const [id,paths] of Object.entries(trips)){
 const actions=L.folk.map(()=>new Set());
 import {outerPaths} from "../countryside.js";
 const {PRIVATE_GARDENS}=await import("../housing-spec.js");
-assert.equal(T.doors.length,77+PRIVATE_GARDENS.length);
-assert.equal(T.doors.filter(d=>d.id).length,23+PRIVATE_GARDENS.length);
+assert.equal(T.doors.length,79+PRIVATE_GARDENS.length);
+assert.equal(T.doors.filter(d=>d.id).length,25+PRIVATE_GARDENS.length);
 assert(PRIVATE_GARDENS.every(g=>T.doors.some(d=>d.id===g.id)));
 assert(!T.canExplore({x:113,z:149}));
 assert(T.canExplore({x:113,z:138}));
@@ -57,8 +57,8 @@ for(const {x,z,side} of T.lofts){
     }
   }
   walkTo(1.64,-.67);walkTo(1.64,-2);walkTo(-1.62,-2);
-  walkTo(-1.62,-.54);walkTo(0,0);assert.equal(p.y,2.2);
-  walkTo(-1.62,-.54);walkTo(-1.62,-2);walkTo(1.64,-2);
+  if(x===6.5&&z===14){walkTo(-1.62,-1);assert.equal(p.y,2.2);}
+  else {walkTo(-1.62,-.54);walkTo(0,0);assert.equal(p.y,2.2);walkTo(-1.62,-.54);}walkTo(-1.62,-2);walkTo(1.64,-2);
   walkTo(1.64,-.67);walkTo(3.1,-.67);assert.equal(p.y,0);
 }
 console.log("All 18 entrances, stairways and upper rooms accessible in both directions");

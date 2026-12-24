@@ -21,7 +21,7 @@ let tick=0;
 assert.equal(PROPERTIES.length,7);assert.equal(new Set(PROPERTIES.map(p=>p.id)).size,7);
 assert.equal(STEWARD.id,1);
 assert.equal(L.roster.find(r=>r[0]===1)[1],STEWARD.name);
-assert.equal(L.homes[60].x,6.5);assert.equal(L.homes.length,63);
+assert.equal(L.homes[60].x,6.5);assert.equal(L.homes.length,65);
 advance();
 for(const p of PROPERTIES){
  nearbySolids=R.solids.filter(({p:q,h})=>Math.abs(q.x-p.cx)<h.x+20&&Math.abs(q.z-p.cz)<h.z+20);
