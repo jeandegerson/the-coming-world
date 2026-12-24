@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {R,T,L} from "../tools/scene.mjs";
-import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame,ovenStage,ovenSlot} from "../mill.js";
+import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame,ovenStage,ovenSlot,BAKER,bakerPhase,bakeryCount} from "../mill.js";
 import {trips} from "../routes.js";
 const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
 const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
@@ -34,6 +34,12 @@ walkTo(14.15,32.62);walkTo(14.15,31.25);walkTo(14.45,30.38);
 walkTo(13.0,30.33);walkTo(10.7,30.33);
 assert(R.targets.filter(o=>o.action.mill==="dough").length>=3);
 console.log("Bakery entrance, sales counter, preparation table and oven approach clear");
+ctx.pos=V(12.36,0,30.60);
+walkTo(12.36,29);walkTo(15.62,29);walkTo(15.62,30.30);walkTo(15.4,30.70);
+assert.equal(ctx.pos.y,2.2);
+walkTo(15.62,30.30);walkTo(15.62,29);walkTo(12.36,29);walkTo(12.36,30.6);
+assert.equal(ctx.pos.y,0);
+
 const node=millNodes();
 const time=1000000,rules=MILL_DEFAULT,state={owner:"p",wheat:20,flour:0,progress:0,tick:time,expires:time+rules.abandon,running:true,angle:0};
 assert.deepEqual(millSnapshot(state,time+20000,rules),{owner:"p",wheat:16,flour:2,running:true,progress:0});
@@ -48,11 +54,26 @@ L.populate(trips);
 const miller=L.folk.find(w=>w.i===8);assert(miller.routes[2].segments.some(s=>s.endY===MILL.upper));
 let upstairs=false,downstairs=false;
 const baker=L.folk.find(w=>w.i===2),bakerActions=new Set();
-for(let now=1800000000000;now<1800000000000+10000000;now+=5000){
- L.routines(.033,now,V(35,0,93));const p=miller.f.root.position;
+let sleptUpstairs=false,walkedStairs=false,workedAtCapacity=false,carriedBread=false;
+const beginning=1800000000000;
+for(let now=beginning;now<beginning+10000000;now+=2000){
+ const started=now-((now-beginning)%40000)+1;
+ L.routines(.033,now,V(35,0,93),{count:12,started});const p=miller.f.root.position;
  if(["Kneading dough","Tending oven"].includes(baker.action)){bakerActions.add(baker.action);assert(baker.f.root.position.x>13.9&&baker.f.root.position.x<14.6&&baker.f.root.position.z>30&&baker.f.root.position.z<33);}
- upstairs||=millUpper(p.x,p.y,p.z);downstairs||=inMill(p.x,p.z)&&p.y===m.ground;
+ if(baker.asleep){sleptUpstairs=true;assert.equal(baker.f.root.position.y,2.2);}
+ walkedStairs||=baker.f.root.position.y>0&&baker.f.root.position.y<2.2;
+ carriedBread||=baker.action==="Stacking bread"&&baker.carrying;
+ upstairs||=millUpper(p.x,p.y,p.z)&&p.y===m.upper;
+ downstairs||=inMill(p.x,p.z)&&p.y===m.ground;
 }
+assert(sleptUpstairs&&walkedStairs&&carriedBread);
+for(let i=0;i<20;i++){const now=beginning+i*30000;L.routines(.033,now,V(14,0,31),{count:20,started:now-18000});workedAtCapacity||=["Kneading dough","Tending oven","Stacking bread"].includes(baker.action);}
+assert(!workedAtCapacity);
+for(const n of [20,19,8,0,1,20]){T.bakeryFrame({baker:{count:n}},beginning);assert.equal(T.bakeryLoaves.filter(o=>o.isEnabled()).length,n);}
+assert.equal(bakeryCount({stock:["bread-0-abc","bread-3","bread-80","cheese-0"]}),2);
+assert.equal(bakerPhase({count:2,started:beginning},beginning+16000).action,"Tending oven");
+assert.equal(bakerPhase({count:2,started:beginning},beginning+35000).action,"Stacking bread");
+console.log("Martin sleeps upstairs, descends the stairs, makes individual loaves, carries and stacks, and stops at 20");
 assert(upstairs&&downstairs,"Miller visits both storeys");
 assert.equal(bakerActions.size,2,"Baker works at both stations");
 console.log("Mill production projection, wheel clutch, contextual stations and miller routes passed");

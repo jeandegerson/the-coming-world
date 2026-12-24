@@ -239,8 +239,9 @@ console.log(
 );
 assert.equal(T.floorHeight(-21.32, 19), 2.525);
 console.log("West court, gallery stair and both street exits passed");
-assert.equal(T.stock.length, 79);
-assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 79);
+assert.equal(T.stock.length, 74);
+assert.equal(T.bakeryLoaves.length,20);
+assert.equal(new Set(T.stock.map((o) => o.action.id)).size, 74);
 assert.equal(T.seats.length, 64); // Bakehouse replaces the three tavern-style seats with working stations.
 assert.equal(T.monks.length, 3);
 assert.equal(T.prayingFigures.length, 2);

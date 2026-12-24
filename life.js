@@ -1,4 +1,4 @@
-import {MILL,millHeight} from "./mill.js";
+import {MILL,millHeight,BAKER,bakerPhase} from "./mill.js";
 import {conversation,routineTime} from "./dialogue.js";
 import {regionalName} from "./dialogue-lines.js";
 import {stations} from "./stations.js";
@@ -18,9 +18,15 @@ export function household() {
     homes.push({x:-32.74,z,bx:-32.74,bz:z-1.16,cx:-31.3,cz:z+1.29,cell:true});
   homes.push(...[...residents,...alpine].map(h=>({...h})));
 homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
+  // Martin moved his household into the bakehouse loft. His former
+  // cottage remains available, retaining its own bed, sign and coffer.
+  const former=homes[2];
+  homes[2]={x:14,z:31,bx:BAKER.bed[0],bz:BAKER.bed[2],cx:BAKER.coffer[0],cz:BAKER.coffer[2],loft:true};
+  homes.push(former);
+  const oldDoor=T.doors.find(d=>d.home===2);if(oldDoor)oldDoor.home=homes.length-1;
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
-    h.y=T.floorHeight(h.x,h.z);
+    h.y=h.loft?2.2:T.floorHeight(h.x,h.z);
     const owner=roster.find(r=>r[0]===i);
     // An ivory hanging board marks unoccupied houses. Tap any board to inspect it.
     if(h.side) {
@@ -141,7 +147,10 @@ export function populate(trips) {
     f.root.renderRange=104;
     h.owner={name,job,item,keepsake};
     let routes=(h.paths||trips[i]).map(path);
-    if(i===2)routes[2]=path([[12.5,32.25],[13.7,32.25],[14.15,32.62],[14.15,31.25],[14.45,30.38]]);
+    if(i===2)routes=[
+      path([[15.4,30.70,2.2],[15.62,30.30,2.2]]),
+      path([[15.62,30.30,2.2],[15.62,29,2.2],[15.30,29,2.2],[12.68,29,0],[12.36,29,0],[12.36,30.60,0],[12.5,32.25,0]]),
+      path([[12.5,32.25],[13.7,32.25],[14.15,32.62],[14.15,31.25],[14.45,30.38]])];
     if(i===8){
       const stairs=[MILL.work,[37,90.35,MILL.ground],[37,94.35,MILL.upper],[37,94.90,MILL.upper],[35.5,94.90,MILL.upper],[35.45,92.7,MILL.upper]];
       stairs[0]=[...MILL.work,MILL.ground];
@@ -202,20 +211,6 @@ function visit(w,n,budget,speed,round){
   const add=(seconds,action,distance,dir=0)=>{
     stages.push({route:round,from:used,to:used+=seconds,action,distance,dir});
   };
-  if(i===2&&round===w.routes[2]){
-    const mix=round.segments[1].at+round.segments[1].size,oven=round.length;
-    while(used<budget){
-      const knead=15+pick(21),bake=10+pick(15),walk=oven/speed;
-      add(Math.min(budget-used,12+pick(24)),"Serving bread",0);
-      if(budget-used<walk*2+knead+bake+4){if(used<budget)add(budget-used,"Serving bread",0);break;}
-      add(mix/speed,"Making rounds",0,1);
-      add(knead,"Kneading dough",mix);
-      add((oven-mix)/speed,"Making rounds",mix,1);
-      add(bake,"Tending oven",oven);
-      add(walk,"Making rounds",oven,-1);
-    }
-    return {n,stages};
-  }
   if(i===21){
     const walk=round.length/speed;
     while(used<budget){
@@ -364,7 +359,7 @@ function communalPose(w,clock){
   }
 }
 
-export function routines(dt,now,viewer) {
+export function routines(dt,now,viewer,bakerState) {
   const clock=now/1000;
   for (const w of folk) {
     // Route position comes from the shared clock, so skipping distant
@@ -389,7 +384,7 @@ export function routines(dt,now,viewer) {
     w.common=false;w.asleep=asleep;
     w.onSite=false;w.sit=0;
     w.quiet=false;
-    w.carrying=carrying && !w.kit.empty;
+    w.carrying=i!==2 && carrying && !w.kit.empty;
     if(w.asleep){
       w.kit.setEnabled(false);
       w.bread?.setEnabled(false);
@@ -415,6 +410,14 @@ export function routines(dt,now,viewer) {
       w.action=returning?"Walking home":"Going to work";
     } else {
       w.onSite=true;
+      if(i===2){
+        const stage=bakerPhase(bakerState,adjusted),mix=local.segments[1].at+local.segments[1].size;
+        const distance=stage.at<=1?stage.at*mix:mix+(stage.at-1)*(local.length-mix);
+        angle=travel(w,local,distance)+(stage.back?Math.PI:0);
+        moving=stage.action==="Making rounds";
+        if(!moving)angle=stage.at===0?0:Math.PI/2;
+        w.action=stage.action;w.carrying=stage.carry;w.quiet=stage.action==="Serving bread";
+      }else{
       const approach=10+commute.length/speed;
       if(w.visit?.n!==n){
         const budget=length-rest-2*approach;
@@ -440,12 +443,11 @@ export function routines(dt,now,viewer) {
         root.position.z-=.75*w.sit;
         angle=0;
       }
-      if(i===2&&!moving&&round===local)angle=action==="Serving bread"?0:Math.PI/2;
       if(i===21&&!moving)angle=distance?0:Math.PI;
       if(i===8&&!moving&&w.onSite)angle=-Math.PI/2;
       w.action=action;
-      if(i===2&&["Kneading dough","Tending oven"].includes(action))w.carrying=false;
-      w.quiet=!moving && (i===2&&round===local?false:i===21?action==="In silence":action!=="At work" && action!=="At prayer");
+      w.quiet=!moving && (i===21?action==="In silence":action!=="At work" && action!=="At prayer");
+      }
     }
     if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
     if(w.bread?.isEnabled())w.bread.setEnabled(false);
@@ -495,7 +497,7 @@ export function routines(dt,now,viewer) {
       f.body.rotation.x=(tending?.25:.07)+(tending?.17:.05)*beat;
       f.rightArm.rotation=rot(tending?-24+19*beat:-38+9*beat,0,12);
       f.leftArm.rotation=rot(w.action==="At prayer"?-48:-15-7*beat,0,-11);
-      if(i===2&&w.onSite&&["Kneading dough","Tending oven"].includes(w.action)){
+      if(i===2&&w.onSite&&["Kneading dough","Tending oven","Stacking bread"].includes(w.action)){
         const press=.5-.5*Math.cos(clock*(w.action==="Kneading dough"?4.2:1.9));
         f.body.rotation.x=.22+.14*press;f.head.rotation.x=.31;
         f.rightArm.rotation=rot(-38-16*press,0,8);

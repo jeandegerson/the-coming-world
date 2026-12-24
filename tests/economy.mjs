@@ -1016,12 +1016,34 @@ await db.exec(readFileSync(new URL("../db/one-loaf.sql",import.meta.url),"utf8")
 assert.equal((await db.query("select tcw.mill_rules() rules")).rows[0].rules.loaves,1);
 assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,objectCount);
 assert.equal((await db.query("select count(*)::int n from tcw.gathering where sku='wheat' and enabled")).rows[0].n,48);
+await db.exec(readFileSync(new URL("../db/living-bakery.sql",import.meta.url),"utf8"));
+const breadCount=async()=> (await db.query("select count(*)::int n from tcw.objects where sku='bread' and place='stock' and z<500")).rows[0].n;
+assert.equal(await breadCount(),20);
+assert.equal((await db.query("select count(*)::int n from tcw.dwellings where key='home2' and resident='Martin' and x>15 and z>32")).rows[0].n,1);
+assert.equal((await db.query("select count(*)::int n from tcw.dwellings where key='home60' and resident is null")).rows[0].n,1);
+
 await db.exec("delete from tcw.places;update tcw.horses set rider=null;update tcw.players set stamp=0,loft=false,hand=null,started=null,gold=50");
 const a=await play(0),b=await play(1);
 const owner=async id=>(await db.query("select uid from tcw.players where id=$1",[id])).rows[0].uid;
 const u=await owner(a.id),v=await owner(b.id);
 const stand=async(n,x,z,up=false)=>{await db.exec("update tcw.players set stamp=0");return play(n,"save",up?"loft":"",x,z)};
 const count=(s,sku)=>s.bag.filter(i=>i.sku===sku).length;
+await stand(0,13,31,false);
+const buying=await play(0,"trade","2:bread",13,31);
+assert.equal(buying.baker.count,19);
+assert.equal(await breadCount(),19);
+assert(buying.bag.some(i=>i.sku==="bread"&&i.remaining===40000));
+const t0=1800000000000;
+const working=(await db.query("select t from generate_series($1::bigint,$1::bigint+1800000,1000::bigint) t where tcw.baker_working(t) limit 1",[t0])).rows[0].t;
+const asleep=(await db.query("select t from generate_series($1::bigint,$1::bigint+1800000,1000::bigint) t where tcw.rhythm(58,t)=0 and tcw.rhythm(58,t+40000)=0 limit 1",[t0])).rows[0].t;
+await db.query("update tcw.offers set made=$1 where merchant=2 and kind='bread'",[asleep]);
+await db.query("select tcw.advance_baker($1)",[Number(asleep)+40000]);assert.equal(await breadCount(),19);
+await db.query("update tcw.offers set made=$1 where merchant=2 and kind='bread'",[working]);
+await db.query("select tcw.advance_baker($1)",[Number(working)+39999]);assert.equal(await breadCount(),19);
+await db.query("select tcw.advance_baker($1)",[Number(working)+40000]);assert.equal(await breadCount(),20);
+await db.query("select tcw.advance_baker($1)",[Number(working)+3600000]);assert.equal(await breadCount(),20);
+await db.exec("update tcw.players set gold=50,stamp=0");
+console.log("Baker: 20 real stock objects, purchase removes one, refill after 40s, cap and relocated dwelling passed");
 const fields=(await db.query("select id,x,z from tcw.gathering where sku='wheat' order by id limit 4")).rows;
 for(const q of fields){
  await stand(0,q.x,q.z);

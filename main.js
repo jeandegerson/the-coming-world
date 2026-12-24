@@ -2123,6 +2123,7 @@ async function run() {
       yaw: 0,
       bag: [{ id: "gold", sku: "gold", count: 20 }],
       stock: T.stock.map((o) => o.action.id),
+      baker:{count:20,started:null},
       floor: [],
     };
     $("warning").textContent =

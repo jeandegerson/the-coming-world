@@ -5,8 +5,8 @@ import {trips} from "../routes.js";
 import {boat,buildBoat,afloat,syncBoat,row,land} from "../skiff.js";
 L.populate(trips);
 buildBoat();
-assert.equal(L.homes.length,60);
-assert.equal(L.homes.filter(h=>!h.owner).length,5);
+assert.equal(L.homes.length,61);
+assert.equal(L.homes.filter(h=>!h.owner).length,6);
 assert.equal(new Set(L.folk.map(w=>w.h.id)).size,T.people.length);
 T.forge();R.bake();
 const walls=R.solids.filter(b=>b.p.x>=-181 && b.p.y+b.h.y>.24);
@@ -74,9 +74,9 @@ for(let n=0;n<6000;n++){
     assert(Number.isFinite(w.f.root.position.y));
   }
 }
-for(const list of actions)assert(list.has("Sleeping")&&list.has("Walking home")&&list.has("Putting things away")&&list.has("Making rounds"));
+for(const [j,list] of actions.entries())assert(list.has("Sleeping")&&list.has("Walking home")&&list.has("Putting things away")&&(L.folk[j].i===2||list.has("Making rounds")));
 console.log("All job routes clear and every household returns independently");
-assert(actions.every(list=>["Taking a pause","In silence","Watching the water"].some(a=>list.has(a))));
+assert(actions.every((list,j)=>L.folk[j].i===2||["Taking a pause","In silence","Watching the water"].some(a=>list.has(a))));
 assert(actions.some(list=>[...list].some(a=>a.startsWith("Keeping company"))));
 const snapshot=ms=>{
   L.routines(.04,ms);

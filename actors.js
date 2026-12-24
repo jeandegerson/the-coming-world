@@ -281,7 +281,8 @@ export function actors(dt, now,viewer) {
   T.Time.time = t;
   T.Time.deltaTime = dt;
   // The waterwheel and its linked gearing are updated together by millFrame.
-  routines(dt,now,viewer);
+  routines(dt,now,viewer,world.state?.baker);
+  T.bakeryFrame(world.state,now);
   // Let the camera frustum and depth buffer determine visibility.
   for (let [id, peer] of world.peers) {
     if (performance.now() - peer.last > 6500) {

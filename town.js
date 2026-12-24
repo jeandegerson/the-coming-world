@@ -1,4 +1,4 @@
-import {MILL,buildMill,millHeight,inMill} from "./mill.js";
+import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
 import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
@@ -397,6 +397,15 @@ function fireplace(x,y,z,side,top,lit=true){
 }
 // A village bakehouse, not a tavern: a vaulted masonry oven, floured
 // kneading board with a water crock, and separate sales counter.
+export const bakeryLoaves=[];
+let bakeryOvenDough,bakeryOvenBread,lastBakeryCount=-1;
+export function bakeryFrame(state,now){
+ const count=Math.min(BAKER.capacity,Math.max(0,bakeryCount(state)));
+ if(count!==lastBakeryCount){for(const [i,o] of bakeryLoaves.entries())o.setEnabled(i<count);lastBakeryCount=count;}
+ const oven=bakerPhase(state?.baker,now).oven;
+ if(bakeryOvenDough?.isEnabled()!==(oven===1))bakeryOvenDough?.setEnabled(oven===1);
+ if(bakeryOvenBread?.isEnabled()!==(oven===2))bakeryOvenBread?.setEnabled(oven===2);
+}
 function BakeryKitchen(x,z){
   const brick=Surface("Oven fired brick",[137,81,52],0),
     soot=Surface("Blackened oven mouth",[45,28,20],2),
@@ -459,11 +468,25 @@ function BakeryKitchen(x,z){
   b("Baker peel handle",16.06,1.10,31.62,.06,1.44,.06,timber).rotation.z=.10;
   b("Baker peel blade",15.98,.36,31.62,.10,.39,.40,timber).rotation.z=.10;
   Table(12.86,33.10,1.79,.62,.79);
-  for(let j=0;j<5;j++){
-    const X=12.21+j*.31;
-    SaleObject(Oval("Fresh loaf",null,V(X,.88,33.10),V(.27,.17,.35),crust),"bread","Bread",2,j);
-    b("Loaf score",X,.961,33.10,.12,.014,.035,meal).rotation.y=.4;
+  // Twenty actual visible loaves in two staggered layers. Each root is
+  // enabled by the authoritative stock count, not a permanent decoration.
+  const crusts=[Surface("Dark baked crust",[113,76,45],2),Surface("Golden baked crust",[133,87,51],2),Surface("Floured crust",[148,105,66],2)],scored=Surface("Baked score",[165,141,107],2);
+  for(let j=0;j<BAKER.capacity;j++){
+    const layer=Math.floor(j/10),col=j%5,row=Math.floor(j/5)%2;
+    const loaf=Joint(null,"Baker stock loaf "+j,V(12.22+col*.318+layer*.022,.875+layer*.15,32.95+row*.30-layer*.014));
+    loaf.rotation.y=.18*Math.sin(j*2.1);
+    Oval("Fresh loaf",loaf,V(),V(.285,.17+.007*Math.sin(j*2.7),.275),crusts[j%3]);
+    Block("Loaf score",V(0,.085,0),V(.12,.014,.035),scored,false,loaf).rotation.y=.4;
+    bakeryLoaves.push(loaf);
   }
+  // His own loaf bakes in the rear half of the chamber; the player's
+  // physical oven slot remains separate and always available.
+  bakeryOvenDough=Joint(null,"Baker's dough",V(15.56,.94,oz+.34));
+  Oval("Rising dough",bakeryOvenDough,V(),V(.25,.15,.24),dough);
+  bakeryOvenBread=Joint(null,"Baker's bread",V(15.56,.94,oz+.34));
+  Oval("Baked loaf",bakeryOvenBread,V(),V(.29,.18,.27),crusts[1]);
+  Block("Score",V(0,.091,0),V(.11,.01,.028),scored,false,bakeryOvenBread);
+  bakeryOvenDough.setEnabled(false);bakeryOvenBread.setEnabled(false);
   Taper(13.55,.79,33.12,.24);
   AddMerchant("Baker",V(12.5,0,32.25),0,linen);
 }
@@ -1810,6 +1833,20 @@ function House(x, z, side, variant) {
   }
   Piece("Wool runner",x,2.226,z+.7,1.46,.018,2.42,variant%2?sage:madder);
   Piece("Window seat",x+side*1.88,2.42,z+.62,.52,.44,1.61,timber,true);
+  if(variant===7&&x>12){
+    const [bx,y,bz]=BAKER.bed;
+    Piece("Bedstead",bx,y+.235,bz,1.12,.47,2.34,timber,true);
+    Piece("Tick",bx,y+.51,bz,1.08,.15,2.29,linen);
+    Piece("Quilt",bx,y+.615,bz-.19,1.11,.10,1.84,sage);
+    Piece("Pillow",bx,y+.66,bz+.84,.87,.17,.44,linen);
+    Piece("Headboard",bx,y+.48,bz+1.17,1.14,.97,.09,timber);
+    for(let j=0;j<3;j++){
+      const h=.46+.06*(j%2),sack=Form(null,"Stored flour sack",linen,R(0,.18,.17),R(h*.4,.24,.21),R(h*.85,.17,.15),R(h,.09,.09));
+      sack.position=V(13.03+j*.46,2.22,33.22);
+      Oval("Sack tie",null,V(13.03+j*.46,2.22+h,33.22),V(.19,.07,.19),leather);
+    }
+  }
+
   let over = width / 2 + 0.35;
   let rise = 2.2;
   for (let s = -1; s <= 1; s += 2) {

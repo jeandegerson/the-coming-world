@@ -7,6 +7,19 @@ export const MILL=Object.freeze({x:34.9,z:92.6,left:32,right:37.8,south:89.66,no
 export const inBakery=(x,z)=>x>11.86&&x<16.14&&z>28.35&&z<33.55;
 export const MILL_DEFAULT=Object.freeze({ratio:2,period:10000,capacity:20,abandon:300000,bakeMs:15000,loaves:1});
 const clamp=t=>Math.max(0,Math.min(1,t));
+export const BAKER=Object.freeze({capacity:20,period:40000,bed:[15.4,2.2,32.43],coffer:[12.55,2.2,32.84]});
+export const bakeryCount=s=>s?.baker?.count??(s?.stock?s.stock.filter(k=>k.startsWith("bread-")&&Number(k.split("-")[1])<80).length:BAKER.capacity);
+export function bakerPhase(state,now){
+ const t=(now-(state?.started??now))/1000;
+ if(!state?.started||state.count>=BAKER.capacity||t<0||t>=40)return {action:"Serving bread",at:0,carry:false,oven:0};
+ // A complete physical round lasts 40s: prepare, bake, carry and stack.
+ if(t<2)return {action:"Making rounds",at:t/2,carry:false,oven:0};
+ if(t<12)return {action:"Kneading dough",at:1,carry:false,oven:0};
+ if(t<15)return {action:"Making rounds",at:1+(t-12)/3,carry:false,oven:0};
+ if(t<30)return {action:"Tending oven",at:2,carry:false,oven:t<23?1:2};
+ if(t<34)return {action:"Making rounds",at:2*(1-(t-30)/4),carry:true,oven:0,back:true};
+ return {action:"Stacking bread",at:0,carry:true,oven:0};
+}
 export const ovenSlot=i=>i?.hearth===-1||i?.hearth===-2;
 export function ovenStage(i,now,bakeMs=MILL_DEFAULT.bakeMs){
  return now>=i.ready?2:now>=i.ready-bakeMs/2?1:0;
