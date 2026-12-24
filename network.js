@@ -1,3 +1,4 @@
+import {makeClient,signPacket,readPacket,verifyPacket,SUPABASE_URL,SUPABASE_KEY} from "./identity.js";
 import {physicalFactor,clampNourishment,effortTarget,attackPace} from "./nourishment.js";
 import {validExchange} from "./dialogue.js";
 import {finds} from "./gather.js";
@@ -7,7 +8,7 @@ export const world = {
   state: null,
   offset: 0,
   online: false,
-  peers: new Map(),
+  peers: new Map(), identities:new Map(),
   now: () => Date.now() + world.offset,
 };
 let effortOwner=null,effortAck=0,effortPending=0,lastEffortCache=0;
@@ -74,6 +75,36 @@ function readMaster(p){
     dropped:Number.isFinite(m.dropped)&&m.dropped>p.t-6500&&m.dropped<=p.t+100?m.dropped:0,
     bind:readBind(m.bind,p.t),student:readBind(m.student,p.t)};
 }
+let account=null,sequence=0,signQueue=Promise.resolve(),unknownAfter=0;
+const receiveQueues=new Map();
+function syncDirectory(rows){
+ if(!account||!Array.isArray(rows))return;
+ const next=new Map();
+ for(const row of rows){
+   if(!row?.id||!row?.generation||!row.key)continue;
+   const old=world.identities.get(row.id);
+   if(old?.generation===row.generation){Object.assign(old,row);next.set(row.id,old);}
+   else {const peer=world.peers.get(row.id);if(peer){peer.f?.root.dispose();world.peers.delete(row.id);}next.set(row.id,{...row,seen:new Map()});}
+ }
+ world.identities=next;
+}
+function receiveSigned(event,raw,fn){
+ const p=readPacket(raw,event,world.now());if(!p||p.id===world.state?.id)return;
+ const record=world.identities.get(p.id);
+ if(!record||record.generation!==p.generation||record.expires<world.now()){
+   if(performance.now()>unknownAfter){unknownAfter=performance.now()+1500;request("read");}return;
+ }
+ const lane=receiveQueues.get(p.id)??{tail:Promise.resolve(),pending:0};
+ if(lane.pending>=12)return;
+ lane.pending++;receiveQueues.set(p.id,lane);
+ lane.tail=lane.tail.then(async()=>{
+   if(record!==world.identities.get(p.id)||record.expires<world.now()||p.seq<=(record.seen.get(event)||0))return;
+   if(!await verifyPacket(raw,record))return;
+   if(record!==world.identities.get(p.id))return;
+   record.seen.set(event,p.seq);
+   fn({payload:p.payload});
+ }).catch(()=>{}).finally(()=>{lane.pending--;if(!lane.pending)receiveQueues.delete(p.id)});
+}
 let guest = null,
   db,
   channel,
@@ -93,9 +124,12 @@ const valid = (p) =>
   (p.x<=165 || (p.x<=1310&&p.z>=224&&p.z<=996)) &&
   p.z >= -1560 &&
   p.z <= 1610;
-export async function connect(current, callbacks) {
+export async function connect(current, callbacks,sessionContext=null) {
+  account=sessionContext;
   pose = current;
   events = callbacks;
+  if(account){db=account.db;guest=null;}
+  else {
   db = supabase.createClient(url, key, {
     global: {
       fetch: (input, options) =>
@@ -119,16 +153,21 @@ export async function connect(current, callbacks) {
       localStorage.setItem("tcw.guest.v1", guest);
     }
   }
+  }
   await rpc("read");
   await db.realtime.setAuth();
-  channel = db.channel("tcw:village", {
+  channel = db.channel(account?"tcw:inhabitants:v2":"tcw:village", {
     config: {
       private: false,
       broadcast: { ack: true },
       presence: { key: world.state.id },
     },
   });
-  channel
+  const wire={
+    on(kind,filter,fn){channel.on(kind,filter,account&&kind==="broadcast"?({payload})=>receiveSigned(filter.event,payload,fn):fn);return this;},
+    subscribe(fn){return channel.subscribe(fn);}
+  };
+  wire
     .on("broadcast", { event: "move" }, ({ payload: p }) => {
       if (
         !valid(p) ||
@@ -139,7 +178,7 @@ export async function connect(current, callbacks) {
       let peer = world.peers.get(p.id);
       if (!peer) {
         if (world.peers.size >= 48) return;
-        peer = { samples: [] };
+        peer = { samples: [],identity:world.identities.get(p.id) };
         world.peers.set(p.id, peer);
       }
       const previous=peer.samples.at(-1);
@@ -251,16 +290,34 @@ export async function connect(current, callbacks) {
     });
   setInterval(() => {
     if (world.online && !document.hidden) request("read");
-  }, 30000);
+  }, account?12000:30000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {cacheEffort();checkpoint();}
     else {lastPose=null;lastSend=0;request("read");}
   });
   window.addEventListener("online", () => request("read"));
-  window.addEventListener("pagehide",cacheEffort);
+  window.addEventListener("pagehide",()=>{
+    cacheEffort();
+    if(account&&account.accessToken&&world.state){
+      const p=pose(),target=p.leadPos?JSON.stringify(p.leadPos):p.loft?"loft":"";
+      const packet={proof:account.proof,px:p.x,pz:p.z,heading:p.yaw,target};
+      fetch(SUPABASE_URL+"/rest/v1/rpc/tcw_depart",{method:"POST",keepalive:true,headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+account.accessToken,"Content-Type":"application/json"},body:JSON.stringify(packet)}).catch(()=>{});
+    }
+  });
 }
-function send(event, payload) {
-  if (world.online) channel.send({ type: "broadcast", event, payload });
+function send(event,payload){
+ if(!world.online)return Promise.resolve("error");
+ if(!account)return Promise.resolve(channel.send({type:"broadcast",event,payload})).catch(()=>"error");
+ const n=++sequence,now=world.now();
+ const signed=signQueue.then(()=>signPacket(account,event,payload,now,n));
+ signQueue=signed.then(()=>{},()=>{});
+ return signed.then(packet=>world.online?channel.send({type:"broadcast",event,payload:packet},{timeout:4500}):"error").catch(()=>"error");
+}
+export async function logout(){
+ if(!account)return;
+ await request("save");world.online=false;
+ await db.rpc("tcw_leave",{proof:account.proof}).catch(()=>{});
+ await db.auth.signOut({scope:"local"});
 }
 export function sendLog(fire,log){
   if(!world.online || log?.sku!=="log")return;
@@ -289,7 +346,7 @@ export function sendLesson(key,point){
 export async function sendDialogue(e) {
   if(!world.online)return false;
   send("move",{...pose(),id:world.state.id,t:world.now()});
-  const result=await channel.send({type:"broadcast",event:"npc-talk",payload:e},{timeout:4500}).catch(()=>"error");
+  const result=await send("npc-talk",e);
   return result==="ok";
 }
 export async function say(text) {
@@ -297,10 +354,7 @@ export async function say(text) {
   // Establish proximity for listeners even when both players are at rest.
   const id = world.state.id;
   send("move", { ...pose(), t: world.now(), id });
-  const result = await channel.send(
-    { type: "broadcast", event: "say", payload: { id, text } },
-    { timeout: 4500 },
-  ).catch(()=> "error");
+  const result=await send("say",{id,text});
   if (result !== "ok") return false;
   events.speech(world.state.id, text);
   return true;
@@ -315,18 +369,19 @@ async function rpc(op, target = "", retried=false, checkpointTarget=effortTarget
     cacheEffort();
   }
   let { data, error } = await db
-    .rpc("tcw_play", {
+    .rpc(account?"tcw_session_play":"tcw_play", {
       op,
       target:wireTarget,
       px: a.x,
       pz: a.z,
       heading: a.yaw,
       revision: world.state?.rev ?? null,
-      guest,
+      ...(account?{proof:account.proof}:{guest}),
     })
     .abortSignal(AbortSignal.timeout(8500));
   if (error) throw error;
   syncEffort(data);
+  if(account){if(data.generation!==account.generation)throw Error("Character session ended. Return to the menu");syncDirectory(data.directory);}
   if (Date.now() - before < 3000)
     world.offset = data.now - (Date.now() + before) / 2;
   if (op==="save") lastSave=a;
@@ -371,6 +426,7 @@ export function request(op, target) {
       return true;
     })
     .catch(async (e) => {
+      if(account&&/Character session ended|Sign in with a verified email/i.test(e.message)){world.online=false;events.sessionLost?.();return false;}
       if(!/Hold a log first|Hold suitable food first|Equip a fishing rod/i.test(e.message))
         events.note(e.message?.slice(0, 72) || "Connection interrupted");
       if (op !== "read") await rpc("read").catch(() => {});

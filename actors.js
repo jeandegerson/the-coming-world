@@ -13,11 +13,11 @@ export function turn(a, b, k) {
   let d = b - a;
   return a + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k);
 }
-export function traveler(id) {
+export function traveler(id,appearance=null) {
   let f = T.CreateFigure(
     "Traveler",
     Surface("Blue wool coat", [66, 78, 94], 2),
-    parseInt(id.slice(0, 8), 16) || 1,
+    parseInt(id.slice(0, 8), 16) || 1,appearance,
   );
   bake();
   return f;
@@ -295,7 +295,7 @@ export function actors(dt, now,viewer) {
     const v=V(p.x,wet?wet.y:T.towerBase(p.x,p.z)?p.stairY:T.indoorHeight(p.x,p.z,p.loft?2.2:0),p.z);
     peer.master=p.master;
     if (!peer.f) {
-      peer.f = traveler(id);
+      peer.f = traveler(id,peer.identity?.appearance);
       peer.f.root.position = v;
     }
     let f = peer.f,

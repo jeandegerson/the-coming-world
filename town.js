@@ -1,3 +1,4 @@
+import {appearance as characterLook,COLORS,SKINS,HAIR} from "./identity.js";
 import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
 import {frontage,commons,landings} from "./village.js";
@@ -75,7 +76,7 @@ function AddMonk(name, w, route, offset) {
   people.push(figure.root);
   monks.push({ figure, route: [...route, route[0]], offset });
 }
-export function town() {
+export function figureMaterials() {
   stone = Surface("Rubble masonry", [103, 87, 71, 255], 0);
 
   paving = Surface("Cobbles", [128, 105, 81, 255], 0);
@@ -97,6 +98,14 @@ export function town() {
   leather = Surface("Leather", [55, 39, 33, 255], 1);
   linen = Surface("Linen", [156, 143, 118, 255], 2);
 
+  madder = Surface("Madder", [132, 47, 32, 255], 2);
+  spruce = Surface("Fir needles", [39, 55, 43, 255], 2);
+  sage = Surface("Sage", [74, 85, 50, 255], 2);
+  grain = Surface("Ochre", [190, 129, 60, 255], 2);
+
+}
+export function town(){
+  figureMaterials();
   Block("Cobbled lane", V(0, -0.09, 27), V(7.8, 0.18, 72), paving, true);
   for (let s = -1; s <= 1; s += 2)
     for (let z = 4; z < 54; z += 4) {
@@ -115,10 +124,6 @@ export function town() {
   Block("Market paving", V(7.75, -0.09, 31), V(7.7, 0.18, 13), paving, true);
   Block("Side lane", V(-9.2, -0.09, 19), V(10.6, 0.18, 4), paving, true);
 
-  madder = Surface("Madder", [132, 47, 32, 255], 2);
-  spruce = Surface("Fir needles", [39, 55, 43, 255], 2);
-  sage = Surface("Sage", [74, 85, 50, 255], 2);
-  grain = Surface("Ochre", [190, 129, 60, 255], 2);
 
   Highlands();
 
@@ -2099,7 +2104,9 @@ function Highlands() {
   monk.body.rotation = rot(5, 0, 0);
 }
 let nextPortrait = 1;
-export function CreateFigure(label, wool, identity = 0) {
+export function CreateFigure(label, wool, identity = 0, customLook=null) {
+  const look=customLook?characterLook(customLook):null;
+  if(look)wool=Surface("Dyed wool",COLORS[look.color],2);
   let portrait = identity == 0 ? -nextPortrait++ : identity;
   let f = {
     root: Joint(null, label, V(0, 0, 0)),
@@ -2111,10 +2118,11 @@ export function CreateFigure(label, wool, identity = 0) {
   f.root.renderRadius=6;
   let monk = label == "Sacristan" || label.endsWith("monk");
   const npc=label!=="Traveler", variant=Math.abs(portrait);
-  const longDress=["Innkeeper","Seamstress","Fruit seller","Farmer","Weaver"].includes(label);
+  const longDress=look?look.body===1||look.outfit===2:["Innkeeper","Seamstress","Fruit seller","Farmer","Weaver"].includes(label);
   const apron=["Baker","Innkeeper","Miller","Cheesemonger","Seamstress"].includes(label);
   const trim=monk?Surface("Black scapular",[19,19,22],2):[sage,linen,madder,spruce,grain,leather][variant%6];
-  const hem=monk?-.81:longDress?-.69:npc?-.19-.09*(variant%4):-.28;
+  const hem=look?(longDress?-.50:look.outfit===1?-.38:-.28):monk?-.81:longDress?-.69:npc?-.19-.09*(variant%4):-.28;
+  if(look?.body)f.root.scaling=V(.88,1,.92);
   if(npc){
     const width=.87+.058*(variant%6);
     f.root.scaling=V(width,.94+.022*((variant*3)%7),width);
@@ -2139,7 +2147,7 @@ export function CreateFigure(label, wool, identity = 0) {
     R(0.51, 0.109, 0.109),
     R(0.61, 0.078, 0.078),
   );
-  ShapeHead(f, portrait, monk);
+  ShapeHead(f, portrait, monk,look);
   if(monk){
     Form(b,"Folded cowl",wool,R(.27,.16,.123,-.1),R(.44,.24,.16,-.065),R(.57,.135,.13,-.04));
     Block("Scapular",V(0,-.17,.176),V(.205,1.18,.025),trim,false,b).rotation.x=.085;
@@ -2153,8 +2161,8 @@ export function CreateFigure(label, wool, identity = 0) {
     }
   }
   let cloth =
-    label == "Traveler" ? Surface("Umber mantle", [102, 83, 60, 255], 2) : monk?wool:trim;
-  let mantleLength = monk ? 1.16 : apron?.25:0.45 + 0.27 * repeat(portrait * 0.38197, 1);
+    label == "Traveler" ? Surface("Umber mantle",look?COLORS[(look.color+3)%COLORS.length]:[102, 83, 60, 255], 2) : monk?wool:trim;
+  let mantleLength = look?[.17,.63,.37][look.outfit]:monk ? 1.16 : apron?.25:0.45 + 0.27 * repeat(portrait * 0.38197, 1);
   Form(
     b,
     "Shoulder cape",
@@ -2196,7 +2204,7 @@ export function CreateFigure(label, wool, identity = 0) {
       Form(
         elbow,
         "Hand",
-        PortraitSkin(portrait),
+        PortraitSkin(portrait,look),
         R(-0.38, 0.026, 0.037, 0.014),
         R(-0.308, 0.041, 0.055),
         R(-0.23, 0.034, 0.039),
@@ -2249,7 +2257,8 @@ export function CreateFigure(label, wool, identity = 0) {
   return f;
 }
 
-function PortraitSkin(identity) {
+function PortraitSkin(identity,look=null) {
+  if(look)return PortraitTint(SKINS[look.skin]);
   switch (PortraitIndex(identity, 755009, 5)) {
     case 0:
       return PortraitTint([196, 142, 116, 255]);
@@ -2264,14 +2273,14 @@ function PortraitSkin(identity) {
   }
 }
 
-function ShapeHead(figure, id, monk) {
+function ShapeHead(figure, id, monk,look=null) {
   let h = (figure.head = Joint(figure.body, "Head", V(0, 0.64, 0)));
-  let flesh = PortraitSkin(id);
+  let flesh = PortraitSkin(id,look);
 
-  let face = PortraitIndex(id, 923177, 4),
-    hairStyle = PortraitIndex(id, 1069817, 4);
+  let face = look?.face??PortraitIndex(id, 923177, 4),
+    hairStyle = look?.hair??PortraitIndex(id, 1069817, 4);
   h.scaling = V(0.89 + face * 0.075, 1.02 + (face % 2) * 0.09, 1);
-  let hair =
+  let hair = look?PortraitTint(HAIR[look.hairColor]):
     hairStyle == 0
       ? PortraitTint([42, 28, 27, 255])
       : hairStyle == 1
@@ -2341,12 +2350,14 @@ function ShapeHead(figure, id, monk) {
       h,
       "Hair",
       hair,
-      R(hairStyle == 3 ? -0.1 : -0.032, 0.079, 0.05, -0.057),
+      R(look?[-.015,-.035,-.08,-.17,-.045][hairStyle]:hairStyle == 3 ? -0.1 : -0.032, 0.079, 0.05, -0.057),
       R(0.084, 0.097, 0.096, -0.021),
       R(0.147, 0.08, 0.09),
       R(0.181, 0.048, 0.054),
     );
-    let cap = PortraitIndex(id, 1923821, 3);
+    if(look&&hairStyle===4)Oval("Bound hair",h,V(0,.01,-.10),V(.11,.12,.12),hair);
+    if(look&&hairStyle===3)for(const sign of [-1,1])Oval("Long hair",h,V(sign*.082,-.10,-.032),V(.055,.23,.12),hair);
+    let cap = look?(look.outfit===2?1:2):PortraitIndex(id, 1923821, 3);
     if (cap == 0)
       Form(
         h,
@@ -2374,6 +2385,11 @@ function ShapeHead(figure, id, monk) {
   if(["Miller","Fisherman","Forester","Beekeeper"].includes(role)){
     Form(h,"Broad felt brim",leather,R(.113,.184,.19),R(.136,.174,.181),R(.15,.103,.11),R(.225,.071,.077));
     Form(h,"Tapered beard",hair,R(-.153,.032,.027,.098),R(-.057,.078,.064,.067),R(-.022,.073,.051,.056));
+    return;
+  }
+  if(look){
+    if(look.beard===1||look.beard===2)Oval("Beard",h,V(0,look.beard===2?-.075:-.052,.093),V(.103,look.beard===2?.105:.042,.072),hair);
+    if(look.beard===1||look.beard===3)Oval("Moustache",h,V(0,-.017,.125),V(.069,.012,.018),hair);
     return;
   }
   if (face == 0 || face == 3) {

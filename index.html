@@ -89,14 +89,42 @@
       <div id="stick" hidden><i></i></div>
     </main>
     <section id="menu">
-      <div>
-        <span>✧</span>
-        <h1>The Coming World</h1>
-        <button id="enter" disabled>Preparing…</button>
+      <div class="account-panel">
+        <header><span>✧</span><h1>The Coming World</h1></header>
+        <div id="accountActions" aria-label="Main menu"></div>
+        <button id="enter" disabled hidden>Preparing…</button>
         <button id="graphicsMode" hidden aria-pressed="false">Frame rate: Balanced (30 FPS)</button>
-        <p id="warning"></p>
+        <form id="accountForm" hidden>
+          <h2 id="authTitle">Enter the World</h2>
+          <input id="authEmail" aria-label="Email address" type="email" autocomplete="email" placeholder="Email address" required />
+          <input id="authPassword" aria-label="Password" type="password" autocomplete="current-password" placeholder="Password" required />
+          <input id="authConfirm" aria-label="Confirm password" type="password" autocomplete="new-password" placeholder="Confirm password" hidden />
+          <button id="authSubmit" type="submit">Sign in</button>
+        </form>
+        <form id="verifyForm" hidden>
+          <h2 id="verifyTitle">Verify your email</h2>
+          <p>Copy the original link from your email and paste it here.</p>
+          <input id="verifyToken" type="url" placeholder="Verification link" aria-label="Verification link" required autocomplete="off" />
+          <button type="submit">Continue</button>
+        </form>
+        <form id="characterForm" hidden>
+          <div class="portrait-preview">
+            <canvas id="characterPreview" aria-label="3D preview of your character"></canvas>
+            <div class="portrait-controls"><button id="rotateLeft" type="button">↶</button><button id="rotateRight" type="button">↷</button></div>
+          </div>
+          <div class="portrait-options">
+            <h2>A new inhabitant</h2>
+            <label>Name<input id="characterName" maxlength="24" required autocomplete="off" placeholder="Your character's name" /></label>
+            <div id="appearanceFields"></div>
+            <label id="claimBox" hidden><input id="claimGuest" type="checkbox" /> Keep my existing traveller and possessions</label>
+            <button type="submit">Enter the World</button>
+          </div>
+        </form>
+        <p id="warning" role="status" aria-live="polite">Connecting…</p>
       </div>
     </section>
+    <button id="accountExit" type="button" hidden>Log out</button>
+    <div id="arrivalFade" hidden></div>
     <button id="screenMode" hidden>Full screen</button>
     <dialog id="screenHelp">
       <p>
@@ -162,7 +190,7 @@
           badge.title = build;
           // Map every local module, including transitive imports, to the same revision.
           const assets = [
-            "main",
+            "main","account","identity","character-preview",
             "rhythm", "stations", "life", "routes", "skiff",
             "outdoors","animals",
             "actors","fencing",
@@ -192,7 +220,7 @@
           });
           document.head.append(css);
           await styled;
-          await import(imports["./main.js"]);
+          await import(imports["./account.js"]);
           async function check() {
             if (document.hidden) return;
             const latest = await revision().catch(() => null);

@@ -1147,5 +1147,62 @@ assert(!(await db.query("select has_table_privilege('anon','tcw.mill_batch','sel
 assert(!(await db.query("select has_function_privilege('anon','tcw.advance_mill(bigint,boolean)','execute') a")).rows[0].a);
 console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume, concurrent reservation, protected collection, bakery sale and bread, abandoned batch and private tables passed");
 }
+// Accounts are applied only after the legacy regression suite so we
+// explicitly exercise the compatibility migration of populated worlds.
+{
+ const guestBefore=await play(0);
+ await db.exec("reset role;alter table auth.users add column email_confirmed_at timestamptz;update auth.users set email_confirmed_at=now();insert into auth.users values ('00000000-0000-4000-8000-000000000101',now()),('00000000-0000-4000-8000-000000000102',now()),('00000000-0000-4000-8000-000000000103',null)");
+ const oldCount=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+ await db.exec(readFileSync(new URL("../db/accounts.sql",import.meta.url),"utf8"));
+ assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,oldCount);
+ const {DEFAULT_LOOK,makeSigner}=await import("../identity.js");
+ const look=JSON.stringify(DEFAULT_LOOK),signer=await makeSigner(),jwk=JSON.stringify(signer.jwk);
+ const token="1".repeat(64),second="2".repeat(64),other="3".repeat(64);
+ await db.exec("create or replace function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.id',true),'')::uuid$$");
+ const user=async n=>db.exec("reset role;set role authenticated;set test.id='00000000-0000-4000-8000-000000000"+n+"'");
+ const rpc=async(sql,args=[])=> (await db.query(sql,args)).rows[0].state;
+ await user(103);await assert.rejects(rpc("select public.tcw_character() state"),/verified email/);
+ await user(101);assert.equal((await rpc("select public.tcw_character($1) state",[players[0]])).canClaim,true);
+ const claimed=await rpc("select public.tcw_create_character('Alix of the Vale',$1::jsonb,$2) state",[look,players[0]]);
+ assert.equal(claimed.id,guestBefore.id);assert.deepEqual(claimed.appearance,DEFAULT_LOOK);
+ await db.exec("reset role;reset test.id;set role anon");
+ await assert.rejects(db.query("select public.tcw_play(guest=>$1)",[players[0]]),/character account/);
+ assert((await db.query("select public.tcw_play(guest=>$1) state",[players[1]])).rows[0].state.id);
+ await user(101);
+
+ await assert.rejects(rpc("select public.tcw_create_character('Another',$1::jsonb) state",[look]),/already have/);
+ const lease=await rpc("select public.tcw_enter($1,$2::jsonb) state",[token,jwk]);
+ const state=await rpc("select public.tcw_session_play($1) state",[token]);
+ assert.equal(state.id,guestBefore.id);assert.deepEqual(state.bag,guestBefore.bag);assert.equal(state.x,guestBefore.x);assert.equal(state.z,guestBefore.z);
+ await assert.rejects(rpc("select public.tcw_enter($1,$2::jsonb) state",[second,jwk]),/already in the world/);
+ await assert.rejects(rpc("select public.tcw_session_play($1) state",[second]),/session ended/);
+ assert(!JSON.stringify(state.directory).includes(token));
+ await user(102);await assert.rejects(rpc("select public.tcw_create_character('alix of the vale',$1::jsonb) state",[look]),/already in use/);
+ await assert.rejects(rpc("select public.tcw_create_character('Aldred',$1::jsonb,$2) state",[look,players[0]]),/not available/);
+ await assert.rejects(rpc("select public.tcw_create_character('Aldred',$1::jsonb) state",[JSON.stringify({...DEFAULT_LOOK,skin:99})]),/Invalid appearance/);
+ const fresh=await rpc("select public.tcw_create_character('Aldred',$1::jsonb) state",[look]);assert.notEqual(fresh.id,claimed.id);
+ await rpc("select public.tcw_enter($1,$2::jsonb) state",[other,jwk]);
+ const start=await rpc("select public.tcw_session_play($1) state",[other]);
+ assert.deepEqual(start.bag,[{id:"gold",sku:"gold",count:20}]);assert(Math.abs(start.z+2.3)<.0001);
+ assert(start.directory.some(d=>d.id===claimed.id&&d.name==="Alix of the Vale"&&d.generation===lease.generation));
+ await assert.rejects(rpc("select public.tcw_session_play($1) state",[token]),/session ended/);
+ await assert.rejects(db.query("select * from tcw.players"));
+ await assert.rejects(db.query("select public.tcw_play()"));
+ await user(101);
+ assert(await rpc("select public.tcw_leave($1) state",[token]));
+ const transfer=await rpc("select public.tcw_enter($1,$2::jsonb) state",[second,jwk]);assert.notEqual(transfer.generation,lease.generation);
+ const resumed=await rpc("select public.tcw_session_play($1) state",[second]);assert.deepEqual(resumed.bag,state.bag);
+ await assert.rejects(rpc("select public.tcw_session_play($1) state",[token]),/session ended/);
+ await db.exec("reset role;update tcw.character_sessions set expires=0 where player=(select uid from tcw.players where account='00000000-0000-4000-8000-000000000101')");
+ await user(101);const expired=await rpc("select public.tcw_enter($1,$2::jsonb) state",[token,jwk]);assert.notEqual(expired.generation,transfer.generation);
+ await assert.rejects(rpc("select public.tcw_session_play($1) state",[second]),/session ended/);
+ assert(await rpc("select public.tcw_depart($1,$2,$3,$4,$5) state",[token,resumed.x,resumed.z,resumed.yaw,resumed.loft?"loft":""]));
+ await assert.rejects(rpc("select public.tcw_session_play($1) state",[token]),/session ended/);
+ await db.exec("reset role");
+ await db.exec(readFileSync(new URL("../db/account-cutover.sql",import.meta.url),"utf8"));
+ await db.exec("set role anon");await assert.rejects(rpc("select public.tcw_character() state"));
+ await assert.rejects(db.query("select public.tcw_play()"));
+ console.log("Accounts: verified users, unique names, validated appearance, secure guest claim, preserved IDs and inventory, new spawn gold, single lease, cross-device transfer, private identity and retired guest endpoint passed");
+}
 await db.close();
 }

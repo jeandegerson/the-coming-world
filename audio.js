@@ -927,10 +927,11 @@ export const audio = {
       Module.mouthSources.add(source);
     });
   },
-  PaintTownMenu: function () {
+  PaintTownMenu: function (accountMenu=false) {
     var panel = document.getElementById("menu");
-    if (!panel || panel.querySelector("canvas")) return;
+    if (!panel || panel.querySelector("canvas[data-town-menu]")) return;
     var canvas = document.createElement("canvas");
+    canvas.dataset.townMenu="";
     canvas.width = 1000;
     canvas.height = 760;
     canvas.style.cssText =
@@ -1037,6 +1038,7 @@ export const audio = {
     edge.addColorStop(1, "#100b0ce8");
     ctx.fillStyle = edge;
     ctx.fillRect(0, 0, 1000, 760);
+    if(accountMenu)return;
     var ornament = layers[39],
       title = layers[40],
       button = panel.querySelector("button");

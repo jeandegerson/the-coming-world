@@ -952,6 +952,14 @@ export function partition(s){
   };
   return result;
 }
+// Character creation uses the identical articulated meshes and colors
+// without constructing terrain, weather, world collision or audio.
+export function previewRenderer(s){
+ scene=s;mat=new B.StandardMaterial("Preview wool",scene);
+ mat.diffuseColor=new B.Color3(1,1,1);mat.specularColor=new B.Color3(.02,.02,.02);
+ mat.backFaceCulling=false;solidPass=glass=waterPass=mat;
+ return mat;
+}
 export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();

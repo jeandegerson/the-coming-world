@@ -19,7 +19,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import * as T from "./town.js";
 import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request, sendLog, sendBell, sendDialogue, physical, spendEffort } from "./network.js";
+import { world, connect, publish, request, sendLog, sendBell, sendDialogue, physical, spendEffort,logout } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
@@ -166,6 +166,7 @@ window.visualViewport?.addEventListener("scroll", fitChat);
 fitChat();
 audio.PaintTownMenu();
 audio.PrepareVillageAudio();
+const nameTags=new Map();
 let f,
   pos = V(0, 0, -2.3),
   lookUntil = 0,
@@ -1900,6 +1901,19 @@ function view(dt) {
     }
   }
 }
+function showPlayerNames(){
+  // Only nearby named inhabitants get a discreet label, never an account address.
+  const seenNames=new Set();
+  if(window.tcwSession)for(const [id,peer] of world.peers){
+    const q=peer.f?.root.position,name=peer.identity?.name;
+    if(!q||!name||Math.abs(q.y-pos.y)>1.8||Math.hypot(q.x-pos.x,q.z-pos.z)>7)continue;
+    const p=project(q.add(V(0,1.93,0)));if(p.z<=0||p.z>=1||p.x<0||p.x>innerWidth||p.y<0||p.y>innerHeight)continue;
+    seenNames.add(id);let tag=nameTags.get(id);
+    if(!tag){tag=document.createElement("div");tag.className="player-name";tag.textContent=name;$("hud").append(tag);nameTags.set(id,tag);}
+    tag.style.left=p.x+"px";tag.style.top=p.y+"px";
+  }
+  for(const [id,tag] of nameTags)if(!seenNames.has(id)){tag.remove();nameTags.delete(id);}
+}
 window.addEventListener("item-animation-error", () =>
   note("Item animation paused. Stow the item to reset it."),
 );
@@ -2060,6 +2074,7 @@ function frame() {
   updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers,world.state.fleece,world.state.shearRules?.regrow);
   millFrame(world.state.mill,world.state.millRules,now,pos,homes[8]?.worker,audio,yaw);
   view(dt);
+  showPlayerNames();
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);
   if(world.state && lastPatch && Math.hypot(pos.x-lastPatch.x,pos.z-lastPatch.z)>2)refreshDrops(world.state);
@@ -2102,7 +2117,8 @@ async function run() {
       lesson:masterSpeech,
       dialogue:receiveDialogue,
       nourished:n=>personalMessage(n>=75?"You feel well nourished.":"You feel nourished."),
-      speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d)),
+      speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d),id===world.state?.id?null:world.identities.get(id)?.name),
+      sessionLost:()=>window.gameIssue("Your character session ended. Return to the menu."),
       bell: strike,
       fire:addLog,
       animal:(id,event,p)=>{
@@ -2111,8 +2127,9 @@ async function run() {
           react(id,event,world.now());
       },
       status: (s) => ($("status").textContent = s),
-    });
+    },window.tcwSession);
   } catch (e) {
+    if(window.tcwSession){window.gameIssue(e.message||"Could not enter the world");throw e;}
     console.warn("Connection:", e.message);
     world.preview = true;
     boat.root.setEnabled(false);
@@ -2131,7 +2148,7 @@ async function run() {
     $("status").textContent = "Offline preview";
   }
   let s = world.state;
-  f = traveler(s.id);
+  f = traveler(s.id,s.character?.appearance);
   pos = V(s.x, s.loft?2.2:0, s.z);
   restoreTower(s);
   restoreHorseSpace(s);
@@ -2160,9 +2177,18 @@ async function run() {
     $("hud").hidden = false;
     canvas.focus();
     engine.runRenderLoop(playFrame);
+    $("accountExit").hidden=!window.tcwSession;
+    if(window.tcwSession){
+      const fade=$("arrivalFade");fade.hidden=false;requestAnimationFrame(()=>{fade.classList.add("revealed");setTimeout(()=>fade.hidden=true,1800);});
+    }
   };
+  if(window.tcwSession)$("enter").click();
 }
-run().catch((e) => {
+$("accountExit").onclick=async()=>{
+  $("accountExit").disabled=true;releaseInput();try{await logout();}finally{location.reload();}
+};
+export const readyToEnter=run().catch((e) => {
   console.error(e);
   $("warning").textContent = "Could not open the village. " + e.message;
+  if(window.tcwSession)throw e;
 });

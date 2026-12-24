@@ -501,3 +501,50 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 @media(max-height:480px){#items .goods .portrait {width:42px;height:42px}}
 
 #graphicsMode {display:block;margin:12px auto 0;font-size:14px;min-height:40px;padding:6px 12px}
+
+/* Login and the small, separately rendered portrait room. */
+#menu{overflow:auto;display:flex;align-items:center;justify-content:center;padding:16px max(16px,env(safe-area-inset-right)) 16px max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 50% 40%,#35372f,#20252b 54%,#151922);}
+#menu .account-panel{width:min(92vw,480px);margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;}
+#menu .account-panel div{margin:0;}
+#menu h1{font-size:clamp(34px,8.2vw,68px);margin:4px 0 15px;}
+#accountActions{display:flex;flex-direction:column;width:min(100%,290px);gap:7px;}
+#accountActions button,#authSubmit,#characterForm button[type=submit]{width:100%;min-height:44px;}
+#accountForm{width:min(100%,330px);display:flex;flex-direction:column;gap:9px;order:-1;}
+#accountForm input,#characterForm input,#characterForm select{font-size:16px;min-height:42px;width:100%;user-select:text;-webkit-user-select:text;}
+#accountForm h2,#characterForm h2{font-size:22px;font-weight:normal;margin:0 0 4px;}
+#menu #warning{margin:5px auto;min-height:1em;}
+.character-name{font-size:20px;color:#e6cb9f;margin:0 0 5px;}
+#menu .busy #accountActions button,#menu .busy form button{pointer-events:none;opacity:.65;}
+#menu.creating .account-panel{width:min(96vw,850px);}
+#menu.creating header h1{font-size:clamp(22px,5vw,38px);margin:0;}
+#menu.creating header span{font-size:20px;}
+#menu.creating #accountActions{order:3;width:min(100%,240px);}
+#characterForm{display:grid;grid-template-columns:minmax(200px,1fr) minmax(220px,1fr);gap:14px;width:100%;align-items:start}
+.portrait-preview{min-height:280px;position:relative;border:1px solid #a88b5d80;background:#11171a;}
+#characterPreview{display:block;width:100%;height:clamp(250px,48dvh,440px);touch-action:none;outline:none;}
+.portrait-controls{display:flex;justify-content:center;gap:8px;padding:3px;}
+.portrait-controls button{min-width:44px;min-height:38px;}
+.portrait-options{display:grid;gap:8px;text-align:left;}
+#appearanceFields{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+#characterForm label{display:grid;font-size:13px;color:#e6c99c;gap:3px;}
+#characterForm select{border:1px solid #a88b5d99;background:#25251f;color:#f3e1bc;max-width:100%;font-family:Georgia,serif;}
+#characterForm #claimBox{display:flex;align-items:center;font-size:14px;}
+#claimGuest{width:22px!important;flex:none;min-height:22px!important;}
+#accountExit{position:fixed;right:var(--right);top:calc(var(--top) + 56px);z-index:5;font-size:13px;padding:4px 9px;min-height:34px;}
+.typing #accountExit{display:none!important;}
+#arrivalFade{position:fixed;inset:0;background:#080a0b;z-index:9;pointer-events:none;opacity:1;transition:opacity 1.6s ease;}
+#arrivalFade.revealed{opacity:0;}
+@media(max-width:560px) and (orientation:portrait){
+ #characterForm{grid-template-columns:1fr;gap:8px;}
+ #characterPreview{height:clamp(210px,32dvh,300px);}
+ .portrait-preview{min-height:0;}
+ #menu.creating{align-items:start;}
+ #menu.creating .account-panel{margin:0 auto;}
+}
+@media(max-height:460px){#menu{align-items:start;}#menu .account-panel{gap:6px;} #menu.creating header{display:none;} #characterPreview{height:220px;} #characterForm label{font-size:12px;} }
+
+#verifyForm{width:min(100%,330px);display:flex;flex-direction:column;gap:9px;}#verifyForm h2{font-size:22px;font-weight:normal;margin:0;}#verifyForm p{font-size:14px;margin:2px 0;}#verifyForm input{width:100%;font-size:16px;min-height:44px;}
+
+#menu .account-panel header{order:-2}#accountForm,#verifyForm,#characterForm{order:0}#accountActions{order:2}#menu #warning{order:4} .player-name{position:fixed!important;z-index:3;pointer-events:none;transform:translate(-50%,-100%);font:13px Georgia,serif;color:#f6dfb8;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 4px #000;max-width:160px;overflow:hidden;text-overflow:ellipsis;}
+
+#menu canvas[data-town-menu]{opacity:.72;z-index:0}#menu .account-panel{position:relative;z-index:1}#menu.creating canvas[data-town-menu]{opacity:.25}#menu h1,#menu h2,#menu label,#menu #warning{text-shadow:0 1px 5px #090a0a} #characterForm .portrait-options{background:#171a1be8;padding:8px;border-radius:3px;}

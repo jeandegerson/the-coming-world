@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {appearance,DEFAULT_LOOK,validName,newProof,makeSigner,signPacket,readPacket,verifyPacket} from "../identity.js";
+assert.deepEqual(appearance({skin:99,body:1,beard:3}),{...DEFAULT_LOOK,body:1});
+for(const name of ["Éloïse","Jean de Bruges","Arthur","O'Neil"])assert(validName(name));
+for(const name of ["","a","xxx<script>","A  B","1234"])assert(!validName(name));
+const a=await makeSigner(),b=await makeSigner(),ctx={...a,character:{id:"one"},generation:"session-a"};
+assert(!a.privateKey.extractable);assert.match(newProof(),/^[0-9a-f]{64}$/);
+const now=Date.now(),raw=await signPacket(ctx,"say",{id:"forged",text:"Hello"},now,1);
+const parsed=readPacket(raw,"say",now);assert.equal(parsed.payload.id,"one");
+assert(await verifyPacket(raw,{key:a.jwk}));assert(!await verifyPacket(raw,{key:b.jwk}));
+assert(!readPacket(raw,"move",now));assert(!readPacket(raw,"say",now+9000));
+const fake={...raw,body:raw.body.replace("Hello","Changed")};
+assert(!await verifyPacket(fake,{key:a.jwk}));
+console.log("Validated appearance and names, nonextractable private key, signed sender identity, tamper rejection and timestamp checks passed");
