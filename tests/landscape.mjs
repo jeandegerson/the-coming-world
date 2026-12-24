@@ -34,7 +34,9 @@ for(const needle of [true,false]){
  assert.equal(kinds.size,needle?3:4);
  assert(same/n>.85&&open/n>.15&&open/n<.6,"coherent stands and open-canopy pockets");
 }
-assert(scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)<1880734*1.05,"static world geometry budget");
+// Allow the deliberately added two physical doors and lightweight fences.
+// Matched v1.100 survey: 1,974,741; v1.101: 1,976,213 (+0.075%).
+assert(scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)<1880734*1.05+1600,"static world geometry budget including private gardens");
 console.log("31,822 persistent tree anchors and 1,712 Longwood finds unchanged; ten distinct crowns and coherent groves passed");
 stream(R.V(-180,T.floorHeight(-180,-18),-18),true);
 function samples(x,z){

@@ -1,6 +1,7 @@
 // Three kitchen gardens reuse the cultivated enclosure EAST of the southern
 // lane. Existing plant ids and their biological timestamps are preserved.
 import {V,Joint,Block,Oval,Form,Surface,custom,bake} from './render.js';
+import {PRIVATE_GARDENS,PRIVATE_CROP_PLOTS,gardenAt} from './housing-spec.js';
 export const CROP_KINDS=Object.freeze({
  turnip:{name:'Turnip',seed:'turnipSeed',duration:720000},
  cabbage:{name:'Cabbage',seed:'cabbageSeed',duration:960000},
@@ -13,11 +14,16 @@ export const CROP_FIELDS=Object.freeze([
 ].map(Object.freeze));
 export const CROP_CENTER=Object.freeze({x:10.6,z:-17.6});
 export const CROP_HALF_WIDTH=3.7,CROP_HALF_LENGTH=2.75;
-export const CROP_PLOTS=Object.freeze(CROP_FIELDS.flatMap(({kind,x,z},bed)=>
+export const PUBLIC_CROP_PLOTS=Object.freeze(CROP_FIELDS.flatMap(({kind,x,z},bed)=>
  Array.from({length:20},(_,i)=>Object.freeze({
   id:i<9?bed*9+i+1:28+bed*11+i-9,kind,
   x:x-2.8+(i%5)*1.4,z:z-2.025+Math.floor(i/5)*1.35
  }))));
+export {PRIVATE_CROP_PLOTS};
+export const CROP_PLOTS=Object.freeze([...PUBLIC_CROP_PLOTS,...PRIVATE_CROP_PLOTS]);
+export const cropNear=(x,z,r)=>Math.hypot(x-CROP_CENTER.x,z-CROP_CENTER.z)<r||
+ PRIVATE_GARDENS.some(g=>Math.hypot(x-g.cx,z-g.cz)<r);
+export const cropAccessible=(plot,pos)=>!plot.garden||gardenAt(pos.x,pos.z)?.id===plot.garden;
 export const cropStage=(row,now)=>!row||row.planted==null?0:now>=row.ready?3:now-row.planted>=(row.ready-row.planted)*.45?2:1;
 export const cropLabel=kind=>CROP_KINDS[kind]?.name||'Vegetable';
 const earth=Surface('Worked loam',[108,83,56],2),ridge=Surface('Loam ridge',[125,96,65],2),wood=Surface('Weathered oak',[101,77,50],1);
@@ -51,6 +57,17 @@ export function cropModel(root,kind,stage=3,held=false,seed=1,offset=V(),plantSc
   for(let j=0;j<6;j++)leafMesh(root,offset.x,offset.z,.60*size,.047*size,j*2.399+seed*.17,j%2?dark:young,.42);
  }
 }
+function plantingMound(plot,height,radius,batch){
+ const mounds=[],mt=[],y=height(plot.x,plot.z);
+ for(let i=0;i<8;i++){
+  const a=i*Math.PI/4,rr=radius*(1+.06*Math.sin(plot.id+i*2.2));
+  mounds.push(V(plot.x+rr*Math.cos(a),y+.052,plot.z+rr*Math.sin(a)));
+ }
+ mounds.push(V(plot.x,y+.14,plot.z));
+ for(let i=0;i<8;i++)mt.push(i,8,(i+1)%8);
+ const mark=custom("Individual planting mounds",mounds,mt,seedbed);
+ mark.landscape=true;mark.focusSlice=true;mark.focusBatch=batch;moundsById.set(plot.id,mark);
+}
 export function buildCropFields(height){
  roots.clear();moundsById.clear();lastCheck=-Infinity;
  for(let bed=0;bed<CROP_FIELDS.length;bed++){
@@ -80,29 +97,31 @@ export function buildCropFields(height){
   }
   // Each individual sowing position is legible even when no plant is there:
   // a low hand-worked mound in its furrow, with a slightly flat centre.
-  for(const plot of CROP_PLOTS.filter(p=>p.kind===CROP_FIELDS[bed].kind)){
-   const mounds=[],mt=[],y=height(plot.x,plot.z);
-   for(let i=0;i<8;i++){
-    const a=i*Math.PI/4,rr=.44*(1+.06*Math.sin(plot.id+i*2.2));
-    mounds.push(V(plot.x+rr*Math.cos(a),y+.052,plot.z+rr*Math.sin(a)));
-   }
-   mounds.push(V(plot.x,y+.14,plot.z));
-   for(let i=0;i<8;i++)mt.push(i,8,(i+1)%8);
-   // Keep all mounds in the existing landscape batches, but remember the
-   // exact vertex range for one planting position. No extra scene meshes.
-   const mark=custom('Individual planting mounds',mounds,mt,seedbed);mark.landscape=true;mark.focusSlice=true;mark.focusBatch='garden-mounds/far';moundsById.set(plot.id,mark);
+  for(const plot of PUBLIC_CROP_PLOTS.filter(p=>p.kind===CROP_FIELDS[bed].kind)){
+   plantingMound(plot,height,.44,'garden-mounds/far');
   }
   // A simple low split-oak marker at each end, no hard collision or text HUD.
   for(const dz of [-2.65,2.65])for(const dx of [-3.58,3.58])
    Block('Garden boundary stake',V(center+dx,height(center+dx,z+dz)+.22,z+dz),V(.10,.44,.11),wood);
  }
+ // Small privately tended beds, otherwise the same physical crop system.
+ for(const g of PRIVATE_GARDENS)for(const x of g.columns){
+  const z0=g.rows[0]-.46,z1=g.rows.at(-1)+.46,verts=[],tris=[];
+  for(let i=0;i<=10;i++){
+    const z=z0+(z1-z0)*i/10,mid=x+.033*Math.sin(i*1.37+x),w=.48+.025*Math.sin(i*2.31);
+    verts.push(V(mid-w,height(mid-w,z)+.015,z),V(mid,height(mid,z)+.075,z),V(mid+w,height(mid+w,z)+.015,z));
+    if(i){const k=i*3;tris.push(k-3,k,k+1,k-3,k+1,k-2,k-2,k+1,k+2,k-2,k+2,k-1);}
+  }
+  const soil=custom("Kitchen garden worked bed",verts,tris,earth);soil.landscape=true;
+ }
+ for(const plot of PRIVATE_CROP_PLOTS)plantingMound(plot,height,.35,"garden-mounds/"+plot.garden+"/far");
 }
 export function syncCrops(state,now,pos,height){
  if(now-lastCheck<350)return;lastCheck=now;
- const close=Math.hypot(pos.x-CROP_CENTER.x,pos.z-CROP_CENTER.z)<90,rows=new Map((state?.crops||[]).map(r=>[r.id,r]));
+ const close=cropNear(pos.x,pos.z,90),rows=new Map((state?.crops||[]).map(r=>[r.id,r]));
  let built=false;
  for(const plot of CROP_PLOTS){
-  const row=rows.get(plot.id),stage=close?cropStage(row,now):0,old=roots.get(plot.id);
+  const row=rows.get(plot.id),stage=close&&Math.hypot(pos.x-plot.x,pos.z-plot.z)<94?cropStage(row,now):0,old=roots.get(plot.id);
   if(old?.stage===stage)continue;
   if(old){old.root.dispose();roots.delete(plot.id);}
   if(!stage)continue;

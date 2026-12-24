@@ -1,7 +1,7 @@
 import {appearance as characterLook,COLORS,SKINS,HAIR} from "./identity.js";
 import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
-import {PROPERTIES,propertyByDoor} from "./housing-spec.js";
+import {PROPERTIES,propertyByDoor,gardenByHouse} from "./housing-spec.js";
 import {frontage,commons,landings,churchyardClearing} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground,brook,width as brookWidth,water as brookWater} from "./woodmap.js";
@@ -284,7 +284,7 @@ export function ferryPosition(state,now){
 }
 export const doors=[];
 function door(id,x,y,z,side,home=null){
-  const cell=home!=null && home>=19 && home<24;
+  const cell=home!=null && home>=19 && home<24,gardenDoor=!!propertyByDoor(id)?.property;
   const width=cell?1.46:side?1.59:1.5,height=cell?2.32:side?1.96:2.3;
   // Keep the stair-side jamb clear throughout the swing.
   const reverse=!!side && !cell;
@@ -293,14 +293,15 @@ function door(id,x,y,z,side,home=null){
   const leaf=Block("Plank door",V(width/2,height/2,0),V(width,height,.09),timber,false,hinge);
   if(id)leaf.action={door:id};
   for(const s of [-1,1]){
-    for(let j=1;j<6;j++)Block("Board seam",V(j*width/6,height/2,s*.046),V(.012,height,.009),leather,false,hinge);
-    for(const h of [.27,height-.27])Block("Strap",V(.43,h,s*.06),V(.86,.075,.024),iron,false,hinge);
-    Oval("Latch",hinge,V(width-.18,1,s*.085),V(.11,.12,.1),grain);
+    for(let j=1;!gardenDoor&&j<6;j++)Block("Board seam",V(j*width/6,height/2,s*.046),V(.012,height,.009),leather,false,hinge);
+    for(const h of gardenDoor?[.30]:[.27,height-.27])Block("Strap",V(.43,h,s*.06),V(.86,.075,.024),iron,false,hinge);
+    if(gardenDoor)Block("Latch",V(width-.18,1,s*.085),V(.11,.055,.11),grain,false,hinge);
+    else Oval("Latch",hinge,V(width-.18,1,s*.085),V(.11,.12,.1),grain);
   }
   if(propertyByDoor(id))for(const s of [-1,1]){
     Block("Door lock plate",V(width-.19,.79,s*.064),V(.16,.18,.026),iron,false,hinge);
     Block("Door key hole",V(width-.19,.824,s*.081),V(.041,.041,.011),leather,false,hinge);
-    Block("Door key slot",V(width-.19,.784,s*.082),V(.025,.077,.012),leather,false,hinge);
+    if(!gardenDoor)Block("Door key slot",V(width-.19,.784,s*.082),V(.025,.077,.012),leather,false,hinge);
   }
   hinge.rotation.y=side?(reverse?1:-1)*Math.PI/2:0;
   doors.push({id,home,x,y,z,side,width,hinge,reverse,open:0});
@@ -315,7 +316,7 @@ export function updateDoors(dt,state,homes,player,peers){
     // A passing NPC must never silently unlatch a player's locked door.
     const property=propertyByDoor(id);
     const crossing=id && !property && people.some(a=>near(a.position,1.05));
-    let open=id?(property&&state.doors?.[id]===undefined?true:!!state.doors?.[id]):!w || near(w.f.root.position,1.85);
+    let open=id?(property&&state.doors?.[id]===undefined?!property.property:!!state.doors?.[id]):!w || near(w.f.root.position,1.85);
     const inFrame=p=>p && Math.abs(p.y-y)<1.7 && Math.abs(p.x-x)<(side?.32:1) && Math.abs(p.z-z)<(side?1:.32);
     if(crossing || (d.open>.8 && (inFrame(player) || visitors.some(inFrame))))open=true;
     // An occupied threshold stays clear until visitors can leave safely.
@@ -1947,7 +1948,7 @@ function House(x, z, side, variant) {
 // Two modest dwellings selected from clear land, at the woodland edge and
 // beside the cultivated fields. Their new decor never consumes the old RNG.
 function PrivateCottage(p){
-  const {cx:x,cz:z,hx:a,hz:b}=p, farm=p.style==="farm",y=p.y;
+  const {cx:x,cz:z,hx:a,hz:b}=p, farm=p.style==="farm",y=p.y,garden=gardenByHouse(p.id);
   const finish=building([x,z,a,b,null,y],{label:p.name});
   const lime=Surface("Cottage lime",[151,129,100],2),thatch=Surface("Old thatch",[130,112,75],1);
   const height=farm?2.88:2.65,rise=farm?1.82:1.48;
@@ -1957,21 +1958,32 @@ function PrivateCottage(p){
   // The foundations follow the same level walking surface. No tabletop or
   // hearth may narrow the route through the door and into the central room.
   for(const s of [-1,1]){
-    box("Cottage sill",x+s*a,.20,z,.26,.40,b*2+.19,stone,true);
-    // One true recessed window per side wall, above knee level.
-    const wx=z+(farm?.6:.3),winW=.81,lower=.98,upper=1.93;
-    box("Cottage wall",x+s*a,(lower+.4)/2,z,.20,lower-.4,2*b,timberwall,true);
-    box("Cottage wall",x+s*a,(upper+height)/2,z,.20,height-upper,2*b,timberwall,true);
-    const left=wx-winW/2-(z-b),right=z+b-(wx+winW/2);
-    box("Cottage wall",x+s*a,(lower+upper)/2,z-b+left/2,.20,upper-lower,left,timberwall,true);
-    box("Cottage wall",x+s*a,(lower+upper)/2,z+b-right/2,.20,upper-lower,right,timberwall,true);
+    // Preserve the original wall/window on the west. The east wall now has
+    // a real opening to the private garden and a relocated window.
+    const exit=garden&&s===1,wallStart=z-b,wallEnd=exit?garden.z-.83:z+b;
+    const wx=z+(exit?-.80:farm?.6:.3),winW=.81,lower=.98,upper=1.93;
+    const span=wallEnd-wallStart,mid=(wallEnd+wallStart)/2;
+    box("Cottage sill",x+s*a,.20,mid,.26,.40,span,stone,true);
+    box("Cottage wall",x+s*a,(lower+.4)/2,mid,.20,lower-.4,span,timberwall,true);
+    box("Cottage wall",x+s*a,(upper+height)/2,mid,.20,height-upper,span,timberwall,true);
+    const left=wx-winW/2-wallStart,right=wallEnd-(wx+winW/2);
+    box("Cottage wall",x+s*a,(lower+upper)/2,wallStart+left/2,.20,upper-lower,left,timberwall,true);
+    box("Cottage wall",x+s*a,(lower+upper)/2,wallEnd-right/2,.20,upper-lower,right,timberwall,true);
     Window(x+s*a,y+(upper+lower)/2,wx,s,winW,upper-lower,false);
+    if(exit){
+      const hi=garden.z+.83,w=z+b-hi;
+      box("Garden door return",x+a,height/2,hi+w/2,.22,height,w,timberwall,true);
+      box("Garden door header",x+a,(height+1.96)/2,garden.z,.23,height-1.96,1.66,timberwall,true);
+      for(const sign of [-1,1])box("Garden door jamb",x+a,1.0,garden.z+sign*.86,.24,2,.07,timber,true);
+      box("Garden door threshold",x+a,.008,garden.z,.38,.04,1.62,stone);
+      door(garden.id,garden.x,y,garden.z,1);
+    }
     for(const q of [-1,1]){
       box("Cottage upright",x+s*a,height/2,z+q*b,.24,height,.24,timber,true);
       Beam("Cottage brace",V(x+s*a,y+height-.24,z+q*(b-.13)),V(x+s*a,y+height-1.08,z+q*(b-.86)),.08,timber);
     }
     box("Eaves beam",x+s*a,height-.015,z,.23,.16,2*b+.30,timber);
-    if(!farm)for(let j=0;j<5;j++){
+    if(!farm&&!exit)for(let j=0;j<5;j++){
       const h=.5+j*.33;
       if(h>lower-.06&&h<upper+.06)continue;
       box("Plank siding",x+s*(a+.106),h,z,.012,.025,2*b,leather);
@@ -2030,7 +2042,7 @@ function PrivateCottage(p){
   const sy=0.46,sz=z-1.2;
   const place=Table(tx,sz,farm?1.22:.91,.42,sy);
   RegisterSeat(place,V(tx,y,sz),0,sy);
-  box("Hanging shelf",x+a-.27,1.48,z+1.75,.32,.07,1.1,timber);
+  box("Hanging shelf",x-a+.27,1.48,z+1.75,.32,.07,1.1,timber);
   Taper(tx-.2,.77,tz+.11,.20);
   box("Hearth slab",x+.25,.062,z+b-.42,1.21,.124,.77,stone);
   box("Fireback",x+.25,.70,z+b-.16,1.21,1.40,.19,stone,true);
@@ -2050,32 +2062,38 @@ function PrivateCottage(p){
     pathRows.push([v.subtract(d),v.add(d)]);
   }
   sheet("Cottage footpath",walk,pathRows,V(x,0,z),null,true);
-  if(farm){
-    // An ordinary household kitchen garden, not a new public cultivation
-    // resource. No invisible barrier or ownership mechanism on its boundary.
-    const gx=x+a+1.7,gz=z+.25;
-    for(const dz of [-1.1,1.1]){
-      box("Kitchen garden bed",gx,.075,gz+dz,2.3,.15,1.84,earth);
-      for(const s of [-1,1]){
-        box("Raised bed edge",gx+s*1.15,.12,gz+dz,.10,.24,1.9,timber);
-        box("Raised bed edge",gx,.12,gz+dz+s*.92,2.3,.24,.10,timber);
-      }
-      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
-        const px=gx+(i-1.5)*.52,pz=gz+dz+(j-1)*.5;
-        // Four folded leaves: 20 vertices instead of a round shrub.
-        const verts=[],tris=[];
-        for(let k=0;k<4;k++){
-          const a=k*Math.PI/2+(i+j)*.7,c=Math.cos(a),sn=Math.sin(a),m=verts.length;
-          const top=.28+.035*((i+j)%2);
-          verts.push(V(px,.16,pz),V(px+c*.13-sn*.065,.20,pz+sn*.13+c*.065),V(px+c*.18,top,pz+sn*.18),V(px+c*.13+sn*.065,.20,pz+sn*.13-c*.065),V(px+c*.11,top-.05,pz+sn*.11));
-          tris.push(m,m+1,m+4,m+1,m+2,m+4,m+2,m+3,m+4,m+3,m,m+4);
+  if(garden){
+    // A snug timber enclosure directly attached to the house wall. Three
+    // fence sides close the garden without an exterior gate. A single solid
+    // panel per span handles collision; individual battens give it texture.
+    const l=garden.cx-garden.hx,r=garden.cx+garden.hx,
+      b=garden.cz-garden.hz,t=garden.cz+garden.hz;
+    const fence=(x0,z0,x1,z1)=>{
+      const dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz),n=Math.ceil(len/.44);
+      const xx=(x0+x1)/2,zz=(z0+z1)/2,spread=1.72;
+      const ground=floorHeight(xx,zz);
+      const p=Piece("Private garden fence",xx,ground+spread/2,zz,dx?len+.06:.12,spread,dz?len+.06:.12,timber,true);
+      // Vertical seams on the two faces and irregular plank tips share
+      // simple quads rather than a separate six-faced box per plank.
+      const verts=[],tris=[];
+      for(let i=1;i<n;i++){
+        const f=i/n,x=x0+dx*f,z=z0+dz*f,y=floorHeight(x,z);
+        for(const sign of [-1,1]){
+          const k=verts.length,ox=dz?sign*.064:0,oz=dx?sign*.064:0,wx=dx?.014:0,wz=dz?.014:0;
+          verts.push(V(x-wx+ox,y,z-wz+oz),V(x+wx+ox,y,z+wz+oz),V(x+wx+ox,y+spread,z+wz+oz),V(x-wx+ox,y+spread,z-wz+oz));
+          tris.push(k,k+1,k+2,k,k+2,k+3);
         }
-        custom("Kitchen greens",verts,tris,i%2?sage:spruce);
       }
-    }
-    // Short dry-stone enclosure leaves the approach and nearby road free.
-    for(let j=0;j<4;j++)box("Low garden wall",gx+1.56,.24,gz-1.8+j*1.12,.35,.48,1.10,stone,true);
-    for(let j=0;j<4;j++)box("Low garden wall",gx-1.15+j*.76,.24,gz+2.30,.72,.48,.35,stone,true);
+      custom("Fence plank grooves",verts,tris,leather);
+      // A few staggered batten caps break the flat silhouette.
+      for(let i=1;i<n;i+=3){
+        const f=i/n,x=x0+dx*f,z=z0+dz*f,y=floorHeight(x,z),h=.075+.035*Math.sin(i*2.1);
+        Piece("Oak batten tip",x,y+spread+h/2,z,dx?.29:.12,h,dz?.29:.12,timber);
+      }
+      for(const h of [.40,1.38])Piece("Garden fence rail",xx,ground+h,zz,dx?len+.08:.19,.13,dz?len+.08:.19,leather);
+      for(const f of [0,.5,1]){const x=x0+dx*f,z=z0+dz*f,y=floorHeight(x,z);Piece("Oak fence post",x,y+.96,z,.21,1.92,.21,timber);}
+    };
+    fence(l,b,r,b);fence(r,b,r,t);fence(r,t,l,t);
   }
 }
 

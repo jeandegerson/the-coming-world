@@ -1395,6 +1395,58 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  // the surrounding wall even at the usual pickup range.
  await db.exec("reset role;insert into tcw.objects(id,sku,place,x,z,remaining) values('housing-test-floor','stone','floor',-4.9,40.33,1)");
  await assert.rejects(use(102,'pickup','housing-test-floor',hb),/Enter the house first/);
+ // Private gardens add only vacant plots and independent physical rear
+ // doors sharing the original house key. No existing object or plot reset.
+ await db.exec("reset role");
+ const keepPlots=(await db.query("select id,kind,planted,ready from tcw.crop_plots order by id")).rows;
+ const keepObjects=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+ const keepLocks=(await db.query("select id,state,generation,owner from tcw.housing_locks order by id")).rows;
+ await db.exec(readFileSync(new URL("../db/private-gardens.sql",import.meta.url),"utf8"));
+ assert.deepEqual((await db.query("select id,kind,planted,ready from tcw.crop_plots where id<=60 order by id")).rows,keepPlots);
+ assert.equal((await db.query("select count(*)::int n from tcw.crop_plots where garden is not null and planted is null")).rows[0].n,12);
+ assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,keepObjects);
+ assert.deepEqual((await db.query("select id,state,generation,owner from tcw.housing_locks where id not like 'garden-%' order by id")).rows,keepLocks);
+ const {PRIVATE_GARDENS,PRIVATE_CROP_PLOTS}=await import("../housing-spec.js");
+ const datasets=(await db.query("select id,property,door_x,door_z,cx,cz,hx,hz from tcw.housing_gardens")).rows;
+ for(const g of PRIVATE_GARDENS){const row=datasets.find(x=>x.id===g.id);assert.equal(row.property,g.property);for(const [a,b] of [[row.door_x,g.x],[row.door_z,g.z],[row.cx,g.cx],[row.cz,g.cz],[row.hx,g.hx],[row.hz,g.hz]])assert(Math.abs(a-b)<.0001);}
+ for(const g of PRIVATE_CROP_PLOTS){const row=(await db.query("select kind,x,z,garden from tcw.crop_plots where id=$1",[g.id])).rows[0];assert.equal(row.kind,g.kind);assert.equal(row.garden,g.garden);assert(Math.hypot(row.x-g.x,row.z-g.z)<.0001);}
+ await db.exec("update tcw.players set gold=2500,hand=null,started=null,loft=false,stamp=0 where account='"+auth101+"'");
+ ha=await go(101,-6.35,5.36);
+ const farm='house-farmstead',gate='garden-farmstead';
+ ha=await use(101,'house_buy',farm,ha);assert(ha.housing.locks[gate].hasKey&&ha.housing.locks[farm].hasKey);assert.equal(ha.housing.locks[gate].state,'closed');
+ // Lock the garden from the house, with the house key not held.
+ ha=await go(101,-41.75,-42.15);ha=await use(101,'lock_lock',gate,ha);assert.equal(ha.housing.locks[gate].state,'locked');
+ hb=await go(102,-41.75,-42.15);assert(!hb.housing.locks[gate].hasKey&&!hb.housing.locks[gate].canUnlock);
+ await assert.rejects(use(102,'lock_unlock',gate,hb),/correct key/);
+ await assert.rejects(use(102,'save','',hb,-39.9,-42.15),/Open the garden door/);
+ hb=await go(102,-36.6,-43.35);
+ await assert.rejects(use(102,'crop_sow','72',hb),/Enter the private garden/);
+ await assert.rejects(use(102,'save','',hb,-38,-43.35),/Open the garden door/);
+ // Seal the front door, then the owner can independently use the rear.
+ ha=await go(101,-44,-45.9);ha=await use(101,'lock_close',farm,ha);ha=await use(101,'lock_lock',farm,ha);
+ ha=await go(101,-41.75,-42.15);ha=await use(101,'lock_unlock',gate,ha);ha=await use(101,'lock_open',gate,ha);
+ ha=await go(101,-41.75,-42.15);ha=await use(101,'save','',ha,-39.90,-42.15);assert(Math.abs(ha.x+39.9)<.01);
+ hb=await go(102,-36.6,-43.35);await assert.rejects(use(102,'save','',hb,-38,-43.35),/Open the garden door/);
+ // A real seed is consumed only by this plot. Harvest has the ordinary
+ // single vegetable and two seeds; no owner-only invisible permission.
+ await db.exec("reset role");
+ await db.exec("insert into tcw.objects(id,sku,place,owner,remaining) select 'private-seed-test','turnipSeed','bag',uid,1 from tcw.players where account='"+auth101+"'");
+ ha=await go(101,-39.6,-45.85);const seedCount=ha.bag.filter(x=>x.sku==='turnipSeed').length;ha=await use(101,'crop_sow','67',ha);assert(ha.crops.find(x=>x.id===67).ready>ha.now);
+ assert.equal(ha.bag.filter(x=>x.sku==='turnipSeed').length,seedCount-1);await assert.rejects(use(101,'crop_sow','67',ha),/already planted/);
+ await db.exec("reset role;update tcw.crop_plots set planted=planted-720000,ready=ready-720000 where id=67");
+ ha=await go(101,-39.6,-45.85);const beforeTurnips=ha.bag.filter(x=>x.sku==='turnip').length;
+ ha=await use(101,'crop_harvest','67',ha);assert.equal(ha.bag.filter(x=>x.sku==='turnip').length,beforeTurnips+1);assert.equal(ha.crops.find(x=>x.id===67).planted,null);
+ // Close and lock, then a guest trapped on the garden side may escape.
+ ha=await go(101,-39.65,-42.15);ha=await use(101,'lock_close',gate,ha);ha=await use(101,'lock_lock',gate,ha);
+ hb=await go(102,-39.65,-42.15);assert(hb.housing.locks[gate].canUnlock&&!hb.housing.locks[gate].hasKey);
+ hb=await use(102,'lock_unlock',gate,hb);hb=await use(102,'lock_open',gate,hb);
+ hb=await go(102,-39.65,-42.15);hb=await use(102,'save','',hb,-41.75,-42.15);
+ // A lost house key is invalidated for both physical doors.
+ ha=await go(101,13,42);const oldFarmKey=ha.bag.find(x=>x.sku==='houseKey'&&ha.housing.keys[x.id].lock===farm).id;
+ ha=await use(101,'lock_replace',farm,ha);assert(!ha.housing.keys[oldFarmKey].valid);assert(ha.housing.locks[gate].hasKey);
+ assert.equal(ha.housing.locks[farm].state,'locked');assert.equal(ha.housing.locks[gate].state,'open');
+ await assert.rejects(db.query("select * from tcw.housing_gardens"));
+ console.log("Private gardens: 12 additive plots; shared key, separate doors, fence-side access, lock replacement, safe escape and crop conservation passed");
  await user(101);assert(await rpc("select public.tcw_leave($1) state",[token]));
  await rpc("select public.tcw_enter($1,$2::jsonb) state",[second,jwk]);const reconnect=await rpc("select public.tcw_session_play($1) state",[second]);
  assert(reconnect.housing.locks[pid].owner&&reconnect.housing.locks[pid].hasKey);assert.equal(reconnect.housing.locks[pid].state,'locked');

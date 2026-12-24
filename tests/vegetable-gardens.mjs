@@ -4,8 +4,8 @@ import {runInNewContext} from "node:vm";
 import B from "babylonjs";globalThis.BABYLON=B;
 const R=await import("../render.js"),T=await import("../town.js"),C=await import("../crops.js");
 const scene=new B.Scene(new B.NullEngine());R.renderer(scene);T.town();C.buildCropFields(T.floorHeight);R.bake();
-assert.equal(C.CROP_PLOTS.length,60);
-assert.equal(new Set(C.CROP_PLOTS.map(p=>p.id)).size,60);
+assert.equal(C.PUBLIC_CROP_PLOTS.length,60);assert.equal(C.PRIVATE_CROP_PLOTS.length,12);assert.equal(C.CROP_PLOTS.length,72);
+assert.equal(new Set(C.CROP_PLOTS.map(p=>p.id)).size,72);
 for(const p of C.CROP_PLOTS){
  const y=T.floorHeight(p.x,p.z);
  assert(T.canExplore(p));assert(!R.solids.some(({p:q,h})=>Math.abs(q.x-p.x)<h.x+.257&&Math.abs(q.z-p.z)<h.z+.257&&q.y+h.y>y+.24&&q.y-h.y<y+1.68),'Blocked plot '+p.id);
@@ -26,7 +26,7 @@ for(const bed of C.CROP_FIELDS)for(let x=bed.x-C.CROP_HALF_WIDTH-.06;x<=bed.x+C.
   assert(T.canExplore({x,z}),'field not dry walkable land');
   assert(!R.solids.some(({p:q,h})=>Math.abs(q.x-x)<h.x+.1&&Math.abs(q.z-z)<h.z+.1&&q.y+h.y>T.floorHeight(x,z)+.24&&q.y-h.y<T.floorHeight(x,z)+1.68),'field intersects solid');
  }
-const now=1e6,rows=C.CROP_PLOTS.map(p=>({id:p.id,kind:p.kind,planted:p.id%3===1?0:null,ready:p.id%3===1?now-1:null}));
+const now=1e6,rows=C.PUBLIC_CROP_PLOTS.map(p=>({id:p.id,kind:p.kind,planted:p.id%3===1?0:null,ready:p.id%3===1?now-1:null}));
 C.syncCrops({crops:rows},now,R.V(10.6,0,-17.6),T.floorHeight);
 const live=()=>scene.transformNodes.filter(n=>n.name.startsWith('Growing '));
 assert.equal(live().length,20);

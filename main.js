@@ -1,5 +1,5 @@
 import {PROPERTIES,STEWARD,propertyByDoor,propertyInside} from "./housing-spec.js";
-import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops,cropTarget} from "./crops.js";
+import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops,cropTarget,cropNear,cropAccessible} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
 import {buildOrgan,organHighlight} from "./organ-model.js";
 import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organAnimation} from "./organ-play.js";
@@ -1156,7 +1156,7 @@ function updateFocus(time){
   for(const d of T.doors)if(d.id){
     const property=propertyByDoor(d.id);
     // Private doors must never be targeted at a different floor or through a wall.
-    if(property&&Math.hypot(d.x-pos.x,d.z-pos.z)>2.35)continue;
+    if(property&&(Math.hypot(d.x-pos.x,d.z-pos.z)>2.35||property.property&&!propertyInside(property,pos,0)&&!propertyInside(PROPERTIES.find(p=>p.id===property.property),pos,0)))continue;
     test(V(d.x,d.y+1,d.z),{door:d.id});
   }
   for(const o of drops.values())if(lockableChest(o.metadata?.sku)&&o.isEnabled()&&Math.hypot(pos.x-o.metadata.x,pos.z-o.metadata.z)<=2.35){
@@ -1185,9 +1185,9 @@ function updateFocus(time){
   }
   // Beds expose their own physical actions even when empty. Select the
   // closest visible plot toward the player, not a tiny individual leaf.
-  if(!action&&!seat&&world.online&&world.state.crops?.length&&Math.hypot(pos.x-CROP_CENTER.x,pos.z-CROP_CENTER.z)<22){
+  if(!action&&!seat&&world.online&&world.state.crops?.length&&cropNear(pos.x,pos.z,22)){
     for(const plot of CROP_PLOTS){
-      const row=world.state.crops.find(c=>c.id===plot.id);if(!row)continue;
+      const row=world.state.crops.find(c=>c.id===plot.id);if(!row||!cropAccessible(plot,pos))continue;
       const dx=plot.x-pos.x,dz=plot.z-pos.z,d=Math.hypot(dx,dz);
       if(d>2.34||d<.08||dx*forwardX+dz*forwardZ<d*.40)continue;
       const y0=T.floorHeight(plot.x,plot.z),stage=cropStage(row,world.now());
@@ -1583,7 +1583,7 @@ activity.millAction=async(op,count)=>{
 activity.cropAction=async(op,id)=>{
  const plot=CROP_PLOTS.find(p=>p.id===Number(id));
  if(!plot||mounted||seat||sleeping||boat.mine||activity.swimming||activity.down||activity.cropWorking)return false;
- if(Math.hypot(plot.x-pos.x,plot.z-pos.z)>2.35)return note("Move beside the bed");
+ if(!cropAccessible(plot,pos)||Math.hypot(plot.x-pos.x,plot.z-pos.z)>2.35)return note("Move beside the bed");
  const start=pos.clone();activity.cropWorking=true;
  facing=Math.atan2(plot.x-pos.x,plot.z-pos.z);activity.gathered=performance.now();
  try{

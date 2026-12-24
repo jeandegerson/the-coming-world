@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import B from 'babylonjs';
 globalThis.BABYLON=B;
 const R=await import('../render.js'),T=await import('../town.js'),L=await import('../life.js'),O=await import('../outdoors.js');
-const {PROPERTIES,STEWARD,propertyInside}=await import('../housing-spec.js');
+const {PROPERTIES,STEWARD,propertyInside,PRIVATE_GARDENS,gardenAt}=await import('../housing-spec.js');
 const scene=new B.Scene(new B.NullEngine()),v=R.V,shade=R.renderer(scene),camera=new B.FreeCamera('View',v(0,2,0),scene);
 T.town();O.stable();L.household();R.bake();
 const peers=new Map(),state={doors:Object.fromEntries(PROPERTIES.map(p=>[p.id,true]))};
@@ -77,4 +77,45 @@ for(const p of PROPERTIES){
  if(p.loft)assert(upper,p.id+' loft inaccessible');
  console.log(p.id,'accessible surfaces',visited.size,'upper',upper);
 }
+// Survey the actual geometry, including the garden doors, fence junctions,
+ // surviving Eastwood tree, ordinary paths and each of the 12 plots.
+const {PRIVATE_CROP_PLOTS,cropAccessible}=await import('../crops.js');
+const {walks,outerPaths}=await import('../countryside.js'),{trips}=await import('../routes.js');
+const roads=[...Object.values(walks),...Object.values(outerPaths)],routes=Object.values(trips).flat();
+function distance(x,z,route){return Math.min(...route.slice(1).map(([b,d],i)=>{const [a,c]=route[i],u=b-a,v=d-c,t=Math.max(0,Math.min(1,((x-a)*u+(z-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,z-c-t*v); }));}
+for(const g of PRIVATE_GARDENS){
+ const p=PROPERTIES.find(p=>p.id===g.property),door=T.doors.find(d=>d.id===g.id);assert(door);
+ nearbySolids=R.solids.filter(({p:q,h})=>Math.abs(q.x-g.cx)<h.x+12&&Math.abs(q.z-g.cz)<h.z+12);
+ state.doors[g.id]=true;advance();
+ for(let i=0,y=0;i<=20;i++){const x=g.x-1.15+i*.115;
+  const next=walkable(x,g.z,y);assert(next!==null,g.id+' doorway blocked '+x+','+g.z+' '+(blocked(x,g.z,y)?.name||'door'));y=next;
+ }
+ const start=v(g.x+.70,0,g.z);assert(gardenAt(start.x,start.z)?.id===g.id);
+ for(const plot of PRIVATE_CROP_PLOTS.filter(q=>q.garden===g.id)){
+  assert(cropAccessible(plot,start));assert(!cropAccessible(plot,v(g.cx+g.hx+.3,0,g.cz)));
+  assert(walkable(plot.x,plot.z,0)!=null,g.id+' plot blocked '+plot.id);
+ }
+ const l=g.cx-g.hx,r=g.cx+g.hx,b=g.cz-g.hz,t=g.cz+g.hz;
+ for(let x=l+.2;x<r;x+=.2){
+  assert(blocked(x,b,0)?.name&&blocked(x,t,0)?.name,g.id+' fence gap');
+  assert(blocked(x,b,.70)&&blocked(x,t,.70),g.id+' fence can be jumped');
+ }
+ for(let z=b;z<t;z+=.20){assert(blocked(r,z,0));assert(blocked(r,z,.70));}
+ for(let x=l;x<=r;x+=.4)for(let z=b;z<=t;z+=.4){
+  assert(T.canExplore({x,z}));assert(roads.every(q=>distance(x,z,q)>2.25),'garden touches road');
+  assert(routes.every(q=>distance(x,z,q)>1.1),'garden touches NPC route');
+ }
+ state.doors[g.id]=false;advance();assert(T.doorBlocks(v(g.x,0,g.z),.257));
+ assert(T.doors.find(d=>d.id===p.id).open>.99,'rear latch changed front');
+ const fake={position:v(g.x,0,g.z)};T.people.push(fake);advance();T.people.pop();assert(door.open<.01);
+ // Still able to reach the whole garden from its only entrance when open.
+ state.doors[g.id]=true;advance();
+ const step=.14,queue=[[start.x,start.z]],seen=new Set();
+ for(let i=0;i<queue.length;i++){const [x,z]=queue[i],k=Math.round(x/step)+','+Math.round(z/step);if(seen.has(k))continue;seen.add(k);
+  for(const [dx,dz] of [[step,0],[-step,0],[0,step],[0,-step]]){const xx=x+dx,zz=z+dz;if(gardenAt(xx,zz)?.id!==g.id||walkable(xx,zz,0)==null)continue;const kk=Math.round(xx/step)+','+Math.round(zz/step);if(!seen.has(kk))queue.push([xx,zz]);}
+ }
+ for(const plot of PRIVATE_CROP_PLOTS.filter(q=>q.garden===g.id))assert(queue.some(([x,z])=>Math.hypot(x-plot.x,z-plot.z)<.35),'plant inaccessible '+plot.id);
+ console.log(g.id,'private garden, accessible plots and secure collision',seen.size);
+}
+assert(R.solids.some(b=>b.tree&&Math.hypot(b.p.x-77.2,b.p.z-11.9)<.2),'existing Eastwood tree preserved');
 console.log('Seven properties: existing resident identities, door coordinates, walkable doors, locked collision, NPC safety, beds, lofts, and all four camera directions passed.');
