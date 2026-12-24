@@ -18,10 +18,10 @@ const diagnostics=(p,dx,dz)=> {
  return d.buildings.find(b=>b.label===p.name).parts;
 };
 let tick=0;
-assert.equal(PROPERTIES.length,7);assert.equal(new Set(PROPERTIES.map(p=>p.id)).size,7);
+assert.equal(PROPERTIES.length,9);assert.equal(new Set(PROPERTIES.map(p=>p.id)).size,9);
 assert.equal(STEWARD.id,1);
 assert.equal(L.roster.find(r=>r[0]===1)[1],STEWARD.name);
-assert.equal(L.homes[60].x,6.5);assert.equal(L.homes.length,65);
+assert.equal(L.homes[60].x,6.5);assert.equal(L.homes.length,67);
 advance();
 for(const p of PROPERTIES){
  nearbySolids=R.solids.filter(({p:q,h})=>Math.abs(q.x-p.cx)<h.x+20&&Math.abs(q.z-p.cz)<h.z+20);
@@ -50,7 +50,7 @@ for(const p of PROPERTIES){
  for(const [dx,dz] of [[-4.48,0],[4.48,0],[0,-4.48],[0,4.48]]){
   let parts=diagnostics(p,dx,dz);
   assert(parts.some(q=>/roof/i.test(q.name)),p.id+' missing roof');
-  assert(parts.filter(q=>/roof slope|cottage roof|thatch roof course|shingle course|gable roof brace/i.test(q.name)).every(q=>q.fade>.99),p.id+' roof did not clear');
+  assert(parts.filter(q=>/roof slope|pitched roof|cottage roof|thatch roof course|shingle course|gable roof brace/i.test(q.name)).every(q=>q.fade>.99),p.id+' roof did not clear');
   assert(parts.filter(q=>/bedstead|headboard|oak stair/i.test(q.name)).every(q=>q.fade<.01),p.id+' furniture or stairs faded');
  }
  // Coarse exploration inside both stories while enforcing collision, reach
@@ -87,20 +87,20 @@ for(const g of PRIVATE_GARDENS){
  const p=PROPERTIES.find(p=>p.id===g.property),door=T.doors.find(d=>d.id===g.id);assert(door);
  nearbySolids=R.solids.filter(({p:q,h})=>Math.abs(q.x-g.cx)<h.x+12&&Math.abs(q.z-g.cz)<h.z+12);
  state.doors[g.id]=true;advance();
- for(let i=0,y=0;i<=20;i++){const x=g.x-1.15+i*.115;
-  const next=walkable(x,g.z,y);assert(next!==null,g.id+' doorway blocked '+x+','+g.z+' '+(blocked(x,g.z,y)?.name||'door'));y=next;
+ for(let i=0,y=0;i<=20;i++){const d=-1.15+i*.115,x=g.x+(g.side?d:0),z=g.z+(g.side?0:d);
+  const next=walkable(x,z,y);assert(next!==null,g.id+' doorway blocked '+x+','+z+' '+(blocked(x,z,y)?.name||'door'));y=next;
  }
- const start=v(g.x+.70,0,g.z);assert(gardenAt(start.x,start.z)?.id===g.id);
+ const start=v(g.x+(g.side?.70:0),0,g.z+(g.side?0:.70));assert(gardenAt(start.x,start.z)?.id===g.id);
  for(const plot of PRIVATE_CROP_PLOTS.filter(q=>q.garden===g.id)){
   assert(cropAccessible(plot,start));assert(!cropAccessible(plot,v(g.cx+g.hx+.3,0,g.cz)));
   assert(walkable(plot.x,plot.z,0)!=null,g.id+' plot blocked '+plot.id);
  }
  const l=g.cx-g.hx,r=g.cx+g.hx,b=g.cz-g.hz,t=g.cz+g.hz;
  for(let x=l+.2;x<r;x+=.2){
-  assert(blocked(x,b,0)?.name&&blocked(x,t,0)?.name,g.id+' fence gap');
-  assert(blocked(x,b,.70)&&blocked(x,t,.70),g.id+' fence can be jumped');
+  assert(blocked(x,t,0)?.name&&blocked(x,t,.70),g.id+' north fence gap');
+  if(g.side)assert(blocked(x,b,0)?.name&&blocked(x,b,.70),g.id+' southern fence gap');
  }
- for(let z=b;z<t;z+=.20){assert(blocked(r,z,0));assert(blocked(r,z,.70));}
+ for(let z=b;z<t;z+=.20){assert(blocked(r,z,0)&&blocked(r,z,.70));if(!g.side)assert(blocked(l,z,0)&&blocked(l,z,.70));}
  for(let x=l;x<=r;x+=.4)for(let z=b;z<=t;z+=.4){
   assert(T.canExplore({x,z}));assert(roads.every(q=>distance(x,z,q)>2.25),'garden touches road');
   assert(routes.every(q=>distance(x,z,q)>1.1),'garden touches NPC route');
@@ -118,4 +118,4 @@ for(const g of PRIVATE_GARDENS){
  console.log(g.id,'private garden, accessible plots and secure collision',seen.size);
 }
 assert(R.solids.some(b=>b.tree&&Math.hypot(b.p.x-77.2,b.p.z-11.9)<.2),'existing Eastwood tree preserved');
-console.log('Seven properties: existing resident identities, door coordinates, walkable doors, locked collision, NPC safety, beds, lofts, and all four camera directions passed.');
+console.log('Nine properties: existing resident identities, door coordinates, walkable doors, locked collision, NPC safety, beds, lofts, and all four camera directions passed.');

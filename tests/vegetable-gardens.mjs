@@ -4,8 +4,8 @@ import {runInNewContext} from "node:vm";
 import B from "babylonjs";globalThis.BABYLON=B;
 const R=await import("../render.js"),T=await import("../town.js"),C=await import("../crops.js");
 const scene=new B.Scene(new B.NullEngine());R.renderer(scene);T.town();C.buildCropFields(T.floorHeight);R.bake();
-assert.equal(C.PUBLIC_CROP_PLOTS.length,60);assert.equal(C.PRIVATE_CROP_PLOTS.length,12);assert.equal(C.CROP_PLOTS.length,72);
-assert.equal(new Set(C.CROP_PLOTS.map(p=>p.id)).size,72);
+assert.equal(C.PUBLIC_CROP_PLOTS.length,60);assert.equal(C.PRIVATE_CROP_PLOTS.length,30);assert.equal(C.CROP_PLOTS.length,90);
+assert.equal(new Set(C.CROP_PLOTS.map(p=>p.id)).size,90);
 for(const p of C.CROP_PLOTS){
  const y=T.floorHeight(p.x,p.z);
  assert(T.canExplore(p));assert(!R.solids.some(({p:q,h})=>Math.abs(q.x-p.x)<h.x+.257&&Math.abs(q.z-p.z)<h.z+.257&&q.y+h.y>y+.24&&q.y-h.y<y+1.68),'Blocked plot '+p.id);

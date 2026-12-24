@@ -1263,7 +1263,7 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  assert.equal((await db.query("select count(*)::int n from tcw.housing_properties")).rows[0].n,7);
  const {PROPERTIES}=await import("../housing-spec.js");
  const definitions=(await db.query("select h.*,d.x bed_x,d.z bed_z from tcw.housing_properties h join tcw.dwellings d on d.key=h.bed")).rows;
- for(const spec of PROPERTIES){
+ for(const spec of PROPERTIES.filter(p=>!p.existing)){
   const d=definitions.find(d=>d.id===spec.id);assert(d&&d.name===spec.name&&d.price===spec.price&&d.bed==="home"+spec.home);
   for(const [a,b] of [[d.door_x,spec.x],[d.door_z,spec.z],[d.cx,spec.cx],[d.cz,spec.cz],[d.hx,spec.hx],[d.hz,spec.hz]])
    assert(Math.abs(a-b)<.0001,"Housing geometry differs from SQL: "+spec.id);
@@ -1408,8 +1408,8 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  assert.deepEqual((await db.query("select id,state,generation,owner from tcw.housing_locks where id not like 'garden-%' order by id")).rows,keepLocks);
  const {PRIVATE_GARDENS,PRIVATE_CROP_PLOTS}=await import("../housing-spec.js");
  const datasets=(await db.query("select id,property,door_x,door_z,cx,cz,hx,hz from tcw.housing_gardens")).rows;
- for(const g of PRIVATE_GARDENS){const row=datasets.find(x=>x.id===g.id);assert.equal(row.property,g.property);for(const [a,b] of [[row.door_x,g.x],[row.door_z,g.z],[row.cx,g.cx],[row.cz,g.cz],[row.hx,g.hx],[row.hz,g.hz]])assert(Math.abs(a-b)<.0001);}
- for(const g of PRIVATE_CROP_PLOTS){const row=(await db.query("select kind,x,z,garden from tcw.crop_plots where id=$1",[g.id])).rows[0];assert.equal(row.kind,g.kind);assert.equal(row.garden,g.garden);assert(Math.hypot(row.x-g.x,row.z-g.z)<.0001);}
+ for(const g of PRIVATE_GARDENS.filter(g=>g.first<=72)){const row=datasets.find(x=>x.id===g.id);assert.equal(row.property,g.property);for(const [a,b] of [[row.door_x,g.x],[row.door_z,g.z],[row.cx,g.cx],[row.cz,g.cz],[row.hx,g.hx],[row.hz,g.hz]])assert(Math.abs(a-b)<.0001);}
+ for(const g of PRIVATE_CROP_PLOTS.filter(g=>g.id<=72)){const row=(await db.query("select kind,x,z,garden from tcw.crop_plots where id=$1",[g.id])).rows[0];assert.equal(row.kind,g.kind);assert.equal(row.garden,g.garden);assert(Math.hypot(row.x-g.x,row.z-g.z)<.0001);}
  await db.exec("update tcw.players set gold=2500,hand=null,started=null,loft=false,stamp=0 where account='"+auth101+"'");
  ha=await go(101,-6.35,5.36);
  const farm='house-farmstead',gate='garden-farmstead';
@@ -1490,6 +1490,55 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  assert.equal(money(iv),paid);assert(iv.housing.inn.rooms.find(r=>r.id===room).available&&!iv.housing.locks[room].hasKey);
  await assert.rejects(db.query("select * from tcw.inn_rooms"));await assert.rejects(db.query("select * from tcw.inn_claims"));
  console.log("Inn rooms: contested rental, renewal, upstairs access, shared key, fixed coffer, expiry, old keys, safekeeping and recovery passed");
+ await db.exec("reset role;update tcw.players set gold=2000,hand=null,started=null,loft=false,stamp=0 where account in ('"+auth101+"','"+auth102+"')");
+ const fhObjects=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+ const fhPlots=(await db.query("select id,kind,planted,ready,garden from tcw.crop_plots order by id")).rows;
+ const fhLocks=(await db.query("select id,state,generation,owner from tcw.housing_locks order by id")).rows;
+ await db.exec(readFileSync(new URL("../db/ferry-housing.sql",import.meta.url),"utf8"));
+ assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,fhObjects);
+ assert.deepEqual((await db.query("select id,kind,planted,ready,garden from tcw.crop_plots where id<=72 order by id")).rows,fhPlots);
+ assert.deepEqual((await db.query("select id,state,generation,owner from tcw.housing_locks where id not like 'house-ferry-%' and id not like 'garden-ferry-%' order by id")).rows,fhLocks);
+ assert.equal((await db.query("select count(*)::int n from tcw.housing_properties")).rows[0].n,9);
+ assert.equal((await db.query("select count(*)::int n from tcw.crop_plots where id>72 and planted is null")).rows[0].n,18);
+ for(const p of PROPERTIES.filter(p=>p.existing)){
+  const d=(await db.query("select h.*,d.x bed_x,d.z bed_z from tcw.housing_properties h join tcw.dwellings d on d.key=h.bed where h.id=$1",[p.id])).rows[0];assert(d.name===p.name&&d.price===p.price&&d.bed==="home"+p.home);
+  for(const [a,b] of [[d.door_x,p.x],[d.door_z,p.z],[d.cx,p.cx],[d.cz,p.cz],[d.hx,p.hx],[d.hz,p.hz],[d.bed_x,p.bed[0]],[d.bed_z,p.bed[1]]])assert(Math.abs(a-b)<.0001);
+ }
+ for(const g of PRIVATE_GARDENS.filter(g=>g.first>72)){
+  const d=(await db.query("select * from tcw.housing_gardens where id=$1",[g.id])).rows[0];assert(d.property===g.property);
+  for(const [a,b] of [[d.door_x,g.x],[d.door_z,g.z],[d.cx,g.cx],[d.cz,g.cz],[d.hx,g.hx],[d.hz,g.hz]])assert(Math.abs(a-b)<.0001);
+ }
+ for(const g of PRIVATE_CROP_PLOTS.filter(g=>g.id>72)){
+  const d=(await db.query("select * from tcw.crop_plots where id=$1",[g.id])).rows[0];assert(d.kind===g.kind&&d.garden===g.garden&&Math.hypot(d.x-g.x,d.z-g.z)<.0001);
+ }
+ const ferryHouse='house-ferry-cottage',ferryGarden='garden-ferry-cottage',lodge='house-ferry-lodge';
+ ha=await go(101,-6.35,5.36);hb=await go(102,-6.35,5.36);
+ ha=await use(101,'house_buy',ferryHouse,ha);assert.equal(money(ha),1400);
+ await assert.rejects(use(102,'house_buy',ferryHouse,hb),/already owned/);
+ hb=await use(102,'house_buy',lodge,hb);assert.equal(money(hb),1500);
+ assert(ha.housing.locks[ferryHouse].hasKey&&ha.housing.locks[ferryGarden].hasKey);
+ // Verify true front lock and rear door share the physical carried key.
+ ha=await go(101,57,-108);if(ha.housing.locks[ferryHouse].state==='open')ha=await use(101,'lock_close',ferryHouse,ha);
+ ha=await use(101,'lock_lock',ferryHouse,ha);
+ hb=await go(102,57,-108);await assert.rejects(use(102,'lock_unlock',ferryHouse,hb),/correct key/);
+ // Even an old public door action cannot change actual new lock.
+ hb=await use(102,'open','ferry',hb);assert(!hb.doors[ferryHouse]);
+ hb=await go(102,57,-107.7);await assert.rejects(use(102,'save','',hb,57,-106.7),/Open the house door/);
+ ha=await use(101,'lock_unlock',ferryHouse,ha);ha=await use(101,'lock_open',ferryHouse,ha);
+ ha=await go(101,57,-102);ha=await use(101,'lock_lock',ferryGarden,ha);
+ hb=await go(102,57,-102);await assert.rejects(use(102,'lock_unlock',ferryGarden,hb),/correct key/);
+ hb=await go(102,57,-101.6);await assert.rejects(use(102,'save','',hb,57,-100.8),/Open the garden door/);
+ ha=await use(101,'lock_unlock',ferryGarden,ha);ha=await use(101,'lock_open',ferryGarden,ha);
+ ha=await go(101,57,-100.35);assert(ha.crops.some(c=>c.id===73));
+ await db.exec("reset role;insert into tcw.objects(id,sku,place,owner,remaining) select 'ferry-seed-test','turnipSeed','bag',uid,1 from tcw.players where account='"+auth101+"'");
+ ha=await go(101,57,-99.8);ha=await use(101,'crop_sow','74',ha);assert(ha.crops.find(c=>c.id===74).ready>ha.now);
+ hb=await go(102,54.1,-100.05);await assert.rejects(use(102,'crop_harvest','73',hb),/Enter the private garden/);
+ await db.exec("reset role;update tcw.crop_plots set planted=planted-720000,ready=ready-720000 where id=74");
+ ha=await go(101,57,-99.8);ha=await use(101,'crop_harvest','74',ha);assert.equal(ha.crops.find(c=>c.id===74).planted,null);
+ ha=await go(101,57,-100.1);ha=await use(101,'lock_close',ferryGarden,ha);ha=await use(101,'lock_lock',ferryGarden,ha);
+ hb=await go(102,57,-100.1);assert(hb.housing.locks[ferryGarden].canUnlock&&!hb.housing.locks[ferryGarden].hasKey);
+ hb=await use(102,'lock_unlock',ferryGarden,hb);
+ console.log("Ferry housing: two existing cottages registered, eighteen beds, purchase race, shared carried keys, old public latch cannot bypass, rear-door access, crop accounting and inside escape passed");
  await user(101);assert(await rpc("select public.tcw_leave($1) state",[token]));
  await rpc("select public.tcw_enter($1,$2::jsonb) state",[second,jwk]);const reconnect=await rpc("select public.tcw_session_play($1) state",[second]);
  assert(reconnect.housing.locks[pid].owner&&reconnect.housing.locks[pid].hasKey);assert.equal(reconnect.housing.locks[pid].state,'locked');

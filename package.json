@@ -10,6 +10,7 @@
     "test:cutaway-browser": "node tests/cutaway-browser.cjs",
     "test:highlights-browser": "node tests/highlights-browser.cjs",
     "test:farm-browser": "node tests/farm-browser.cjs",
+    "test:ferry-garden-browser": "node tests/ferry-garden-browser.cjs",
     "test:private-garden-browser": "node tests/private-garden-browser.cjs",
     "test:inn-browser": "node tests/inn-browser.cjs",
     "test:housing-browser": "node tests/housing-browser.cjs"

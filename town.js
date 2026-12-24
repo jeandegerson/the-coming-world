@@ -233,6 +233,7 @@ export function town(){
   SpawnResident(2.4, 0.47, [58, 67, 77, 255]);
   SpawnResident(-1.1, 0.78, [77, 74, 50, 255]);
   for(const property of PROPERTIES.filter(p=>p.style)) PrivateCottage(property);
+  for(const property of PROPERTIES.filter(p=>p.existing)) PrivateGardenFence(gardenByHouse(property.id));
 }
 function Taper(x, y, z, h) {
   Piece("Beeswax", x, y + h / 2, z, 0.047, h, 0.047, linen);
@@ -2089,7 +2090,11 @@ function PrivateCottage(p){
     pathRows.push([v.subtract(d),v.add(d)]);
   }
   sheet("Cottage footpath",walk,pathRows,V(x,0,z),null,true);
-  if(garden){
+  PrivateGardenFence(garden);
+}
+
+function PrivateGardenFence(garden){
+    if(!garden)return;
     // A snug timber enclosure directly attached to the house wall. Three
     // fence sides close the garden without an exterior gate. A single solid
     // panel per span handles collision; individual battens give it texture.
@@ -2120,8 +2125,8 @@ function PrivateCottage(p){
       for(const h of [.40,1.38])Piece("Garden fence rail",xx,ground+h,zz,dx?len+.08:.19,.13,dz?len+.08:.19,leather);
       for(const f of [0,.5,1]){const x=x0+dx*f,z=z0+dz*f,y=floorHeight(x,z);Piece("Oak fence post",x,y+.96,z,.21,1.92,.21,timber);}
     };
-    fence(l,b,r,b);fence(r,b,r,t);fence(r,t,l,t);
-  }
+    if(garden.side===0){fence(l,b,l,t);fence(l,t,r,t);fence(r,t,r,b);}
+    else{fence(l,b,r,b);fence(r,b,r,t);fence(r,t,l,t);}
 }
 
 function Window(x, y, z, side, w, h, lit=false) {

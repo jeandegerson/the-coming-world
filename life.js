@@ -32,6 +32,7 @@ homes.push({x:94,z:572.5,bx:94,bz:574.23,cx:94,cz:576.3});
     homes.push({x:p.cx,z:p.cz,bx,bz,noCoffer:true,property:p.id});
   }
   for(const r of INN_ROOMS)homes.push({x:r.cx,z:r.cz,bx:r.bed[0],bz:r.bed[1],noCoffer:true,loft:true,guestRoom:r.id});
+  for(const p of PROPERTIES.filter(p=>p.existing))homes.push({x:p.cx,z:p.cz,bx:p.bed[0],bz:p.bed[1],noCoffer:true,property:p.id});
   for(const [i,h] of homes.entries()){
     h.id="home"+i;
     h.y=h.loft?2.2:T.floorHeight(h.x,h.z);

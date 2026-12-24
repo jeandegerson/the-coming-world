@@ -16,6 +16,7 @@ import {
 } from "./render.js";
 
 import {wheatBatch,fieldWheat,finishWheat} from "./gather.js";
+import {PROPERTIES,gardenByHouse} from "./housing-spec.js";
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 // The breaks in the vineyard slope are also columns in the valley mesh.
@@ -393,11 +394,12 @@ export function buildCountry({
       ).position = V(x, y, z);
     box("Cask", x, y + 0.46, z, 0.58, 0.91, 0.58, wood, true);
   }
-  function hut(x, z, w, d, open = false, cover = roof) {
+  function hut(x, z, w, d, open = false, cover = roof, property=null) {
     const y = H(x, z),
       a = w / 2,
       b = d / 2;
-    const finishBuilding=building([x,z,a,b,null,y],{label:open?"Open country shelter":"Country cottage"});
+    const finishBuilding=building([x,z,a,b,null,y],{label:property?.name||(open?"Open country shelter":"Country cottage")});
+    const garden=property&&gardenByHouse(property.id);
     if(!open){
       const px=x+a-.23;
       box("Peg shelf",px,y+1.87,z,.26,.071,1.61,timber);
@@ -525,6 +527,18 @@ export function buildCountry({
       box("Lantern top", x, y + 2.68, z - 1, 0.32, 0.12, 0.32, iron);
     }
     box("Ridge", x, y + 4.53, z, 0.26, 0.2, d + 1, wood);
+    if(garden){
+      // Existing gable, roof, hearth and sideboard remain in place. Cut a
+      // real central rear doorway through only the existing plaster wall.
+      for(const sign of [-1,1]){
+        const span=a-.82;
+        box("Rear wall",x+sign*(.82+span/2),y+1.4,z+b,span,2.82,.19,plaster,true);
+        box("Garden door jamb",x+sign*.81,y+1.15,z+b,.13,2.30,.24,timber,true);
+      }
+      box("Garden door header",x,y+2.56,z+b,1.64,.52,.19,timber,true);
+      box("Garden door threshold",x,y+.008,z+b,1.5,.04,.42,stone);
+      door(garden.id,garden.x,y,garden.z,0);
+    }else{
     box(
       "Rear wall",
       x,
@@ -536,6 +550,7 @@ export function buildCountry({
       open ? wood : plaster,
       true,
     );
+    }
     if (!open) {
       box("Lintel", x, y + 2.57, z - b, 1.68, 0.54, 0.19, wood, true);
       fireplace(x+a-.7,y,z+b-.82,0,5.05);
@@ -1117,8 +1132,9 @@ export function buildCountry({
   // The two forest entries are drawn as continuous routes by Longwood.
   for(const [name,path] of Object.entries(outerPaths)) if(name!=="wood"&&name!=="highwood")ribbon(name,path,name==="ridge"?1.65:2.32,loam,.016);
   const cottage=(id,x,z,w=5,d=6,cover=slate)=>{
-    hut(x,z,w,d,false,cover);
-    door(id,x,H(x,z),z-d/2,0);
+    const property=PROPERTIES.find(p=>p.existing===id);
+    hut(x,z,w,d,false,cover,property);
+    door(property?.id||id,x,H(x,z),z-d/2,0);
   };
   // The ridge shelter looks south over a line of weathered outcrops.
   hut(-118,181,5,4,true,straw);

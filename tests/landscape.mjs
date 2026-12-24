@@ -36,7 +36,7 @@ for(const needle of [true,false]){
 }
 // Allow the deliberately added two physical doors and lightweight fences.
 // Matched v1.100 survey: 1,974,741; v1.101: 1,976,213 (+0.075%).
-assert(scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)<1880734*1.05+3600,"static world geometry budget including private gardens and inn rooms");
+assert(scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)<1880734*1.05+6400,"static world geometry budget including private gardens inn rooms, and ferry garden fences");
 console.log("31,822 persistent tree anchors and 1,712 Longwood finds unchanged; ten distinct crowns and coherent groves passed");
 stream(R.V(-180,T.floorHeight(-180,-18),-18),true);
 function samples(x,z){
