@@ -61,7 +61,7 @@ camera.position.set(14,3.9,26.9);
 for(let i=0;i<40;i++)shade(i,v(14,0,31),1,.033);
 const boards=scene.getMeshByName("Upper boards"),chair=scene.getMeshByName("Distant upstairs chair");
 assert.equal(amount(boards),1);
-assert.equal(amount(chair),0);
+assert.equal(amount(chair),1,"upper-floor furniture is hidden while viewing the occupied lower floor");
 for(let i=0;i<45;i++)shade(i,v(14,2.2,31),1,.033);
 assert.equal(amount(boards),0);
 assert.equal(amount(chair),0);
@@ -168,8 +168,10 @@ const farPlank=scene.meshes.filter(m=>m.name==="Loft plank").at(-1);
 camera.position.set(150,4,-4);
 for(let i=0;i<60;i++)shade(i,v(150,0,0),1.04,.033);
 assert(amount(crossing)>.99);
-assert.equal(amount(farPlank),0);
-console.log("Layered loft floor transparency remains local to the actual obstruction");
+assert.equal(amount(farPlank),1,"the entire ceiling disappears while the lower floor is occupied");
+for(let i=0;i<60;i++)shade(i,v(150,2.2,0),1.04,.033);
+assert.equal(amount(crossing),0);assert.equal(amount(farPlank),0);
+console.log("Complete overhead floor cutaway and restoration on upper storey passed");
 
 // An oblique beam has a large AABB covering the silhouette, but only its
 // narrow solid diagonal hides the player. Bounding boxes alone would fade it.
@@ -219,17 +221,48 @@ function maximumFadeWhere(predicate){
 const millPlayer=v(35.45,.50,93.10);
 camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
-assert(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&z>89.7&&z<95.7)>.97,"actual east mill facade not revealed");
-const stairFade=()=>maximumFadeWhere((x,y,z)=>x>36.43&&x<37.55&&y>1.0&&y<2.71&&z>90.4&&z<94.3);
-assert.equal(stairFade(),0,"partial stair cover should stay solid");
+assert(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&y<2.1&&z>89.7&&z<95.7)>.97,"actual east mill facade not revealed");
+const stairFade=()=>maximumFadeWhere((x,y,z)=>Math.abs(x-36.40)<.012&&y>1.0&&y<2.40&&z>90.4&&z<94.3);
+assert(stairFade()>.97,"near staircase should reveal the occupied room even if it hides only part of the player");
 camera.position.set(millPlayer.x+4.48,3.4,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
 assert(stairFade()>.97,"combined stair treads hiding most of player should reveal");
 camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
-assert.equal(stairFade(),0,"stairs restore when no longer blocking the player");
-assert.equal(maximumFadeWhere((x,y,z)=>x>31.9&&x<32.3&&z>89.7&&z<95.7),0,"far mill facade faded");
+assert(stairFade()>.97,"near staircase remains part of the complete room cutaway");
+assert.equal(maximumFadeWhere((x,y,z)=>x>31.9&&x<32.3&&y<2.1&&z>89.7&&z<95.7),0,"far mill facade faded");
 camera.position.set(millPlayer.x-4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
-assert.equal(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&z>89.7&&z<95.7),0,"east wall did not restore");
+assert.equal(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&y<2.1&&z>89.7&&z<95.7),0,"east wall did not restore");
+assert.equal(stairFade(),0,"stairs behind player did not restore");
 console.log("Assembled occluders and actual mill facades use the normal majority-only transparency");
+
+// The indoor view removes the entire near facade and overhead storey,
+// not just the small area covered by the player's silhouette. The room's
+// furniture and rear wall remain; outside we immediately restore the shell.
+const cut=R.building([225,0,3,3,2.2]);
+function roomPiece(name,x,y,z,w,h,d){
+ const o=R.Block(name,v(x,y,z),v(w,h,d),stone,true);cut();R.bake();return scene.getMeshByName(name);
+}
+const farFront=roomPiece("Room front far wing",227.45,1.05,-3,.9,2.1,.16);
+const front=roomPiece("Room front centre",225,1.05,-3,3,2.1,.16);
+const back=roomPiece("Room rear wall",225,1.05,3,6,2.1,.16);
+const roof=roomPiece("Room roof",225,4.47,0,6.4,.2,6.4);
+const upstairs=roomPiece("Upstairs wardrobe",227,2.95,.5,.7,1.5,.85);
+const chimney=roomPiece("Chimney",227.8,3.4,.5,.55,3.6,.65);
+const furnishing=roomPiece("Room bench",227,.40,.5,.7,.8,1.2);
+const ground=roomPiece("Room ground floor",225,-.04,0,6,.08,6);
+const loft=roomPiece("Loft floor cutaway sample",225,2.14,0,6,.12,6);
+const sibling=R.building([234,0,2.5,2.5]);R.Block("Neighbour roof",v(234,3.1,0),v(5,.2,5),stone);sibling();R.bake();
+const neighbor=scene.getMeshByName("Neighbour roof");
+camera.position.set(225,1.46,-4.48);
+for(let i=0;i<60;i++)shade(i,v(225,0,0),1.04,.033);
+for(const m of [farFront,front,roof,upstairs,loft,chimney])assert.equal(amount(m),1,m.name+" not revealed");
+for(const m of [back,furnishing,ground,neighbor])assert.equal(amount(m),0,m.name+" inappropriately revealed");
+camera.position.set(225,3.66,-4.48);
+for(let i=0;i<60;i++)shade(i,v(225,2.2,0),1.04,.033);
+assert.equal(amount(roof),1);assert.equal(amount(loft),0);assert.equal(amount(upstairs),0);
+camera.position.set(225,1.46,-8.8);
+for(let i=0;i<60;i++)shade(i,v(225,0,-4.3),1.04,.033);
+for(const m of [farFront,front,roof,upstairs,loft,chimney])assert.equal(amount(m),0,m.name+" did not restore outdoors");
+console.log("Complete occupied storey, remote facade wing, roof, furniture, neighboring building and outdoor restoration passed");

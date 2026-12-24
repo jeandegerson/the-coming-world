@@ -3198,6 +3198,7 @@ function Castle() {
       stone,
     );
   // Walk-in great hall, open to the ward.
+  const finishHall=building([39,143,5.2,3.5,null,15]);
   for (const s of [-1, 1]) {
     wall(39 + s * 5.2, 143, 0.7, 7, 10.5);
     wall(39 + s * 3.25, 139.5, 4.1, 0.68, 10.5);
@@ -3265,6 +3266,7 @@ function Castle() {
   Piece("Standard", 39, 27.5, 143, 0.12, 5, 0.12, timber);
   Piece("Swallowtail", 40.2, 29.1, 143, 2.4, 1.34, 0.06, madder);
   Piece("Gold band", 39.85, 29.1, 142.95, 0.21, 1.34, 0.05, grain);
+  finishHall();
 }
 
 function WestWing() {
@@ -3607,6 +3609,7 @@ export function forge(){
  smith.root.position=V(13,0,42.2);smith.root.rotation.y=Math.PI;
  smith.root.action={person:60};
  people.push(smith.root);
+ const finishSmithy=building([13,42,2,1.86]);
  for(const j of [-1,1]){
   for(const k of [-1,1]){
    box("Forge post",13+j*2,1.48,42+k*1.86,.21,3,.21,timber,true);
@@ -3657,6 +3660,7 @@ export function forge(){
   const a=.33+k*.31;
   box("Horseshoe",13.32+i*.36+.119*Math.cos(a),2.55-.16*Math.sin(a),39.995,.056,.069,.07,iron).rotation.z=-a;
  }
+ finishSmithy();
  const joint=(name,parent=null)=>Joint(parent,name,V());
  smith.hammer=joint("Hammer grip",smith.rightElbow);
  Block("Hammer",V(0,0,.1),V(.046,.048,.46),timber,false,smith.hammer);

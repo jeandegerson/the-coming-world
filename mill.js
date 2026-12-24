@@ -41,7 +41,7 @@ export function buildMill(K){
   wheat=Surface("Wheat",[176,134,68],2),wood=Surface("Oak",[103,74,48],1),
   cog=Surface("Worn oak teeth",[151,110,66],1),cloth=Surface("Unbleached sack",[165,148,115],2),
   dark=Surface("Old oak",[66,46,31],1),mortar=Surface("Dressed stone",[127,123,113],0);
- const finish=building([m.x,m.z,2.9,3.1,m.upper]);
+ const finish=building([m.x,m.z,2.9,3.1,m.upper,m.ground]);
  // Each wall and stair is one actual assembled obstruction. Individual
  // planks or window piers may cover too little of the character on their
  // own, while the combined finite rays can hide most of the silhouette.

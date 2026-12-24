@@ -420,17 +420,97 @@ export function lightPixels(){
 export function building(...rects){
   const start=pending.length;
   // Mark architectural pieces for complete rather than partial transparency.
-  const owner={rects};
+  const owner={rects,parts:new Set()};
   return ()=>{
     for(let i=start;i<pending.length;i++)pending[i].owner??=owner;
+    buildings.add(owner);
   };
 }
 
-const streets=new Map(), fading=new Set(), dirty=new Set();
+const streets=new Map(), fading=new Set(), dirty=new Set(),buildings=new Set();
+const cutRect=new B.Vector4(0,0,0,0);
+let cutLevel=-1;
+function occupiedBuilding(pos){
+  let selected=null,best=Infinity;
+  for(const owner of buildings){
+    if(!owner.parts.size)continue;
+    for(const rect of owner.rects){
+      const [x,z,w,d,upper,base]=rect,dx=Math.abs(pos.x-x),dz=Math.abs(pos.z-z);
+      if(dx>w-.09||dz>d-.09||Number.isFinite(base)&&pos.y<base-.30)continue;
+      // Prefer the smaller occupied room where building footprints overlap.
+      const score=w*d+dx/w+dz/d;
+      if(score<best){selected={owner,rect,upper:Number.isFinite(upper)?upper:null};best=score;}
+    }
+  }
+  return selected;
+}
+const roofPiece=/roof|shingle|ceiling|ridge|eaves|rafter|truss|gable infill|pitched gable|^gable$|vault rib|wall rib|range slate|slate spire|steeple cross|^chimney$|^flue$|flue mouth|^coping$/i;
+const wallPiece=/wall|facade|façade|front|rear|return|^back$|^side$|pier|jamb|lintel|plaster|window|mullion|muntin|shutter|quoin|cladding|wattle|^sill$|^sash$|^light$|glazing|^recess$|door|brace|upright|timber plate|tie beam|west range|or(chard)? portal|^gable end$|^gable bay$|buttress|^aisle$|^tie$|^string course$/i;
+const furniture=/hanging|shelf|cupboard|dresser|bench|table|seat|bed|chest|sack|rack|chair|altar|book|crock|stone frame|gear|hopper|chute|anvil|sieve/i;
+function partWorld(part){
+  const {mid,h,parent}=part;
+  // Only hinged door parts are parented candidates in the scenery index.
+  if(!parent)return {x:mid.x,y:mid.y,z:mid.z,w:h.x,d:h.z,hh:h.y};
+  const c=Math.cos(parent.rotation.y),s=Math.sin(parent.rotation.y);
+  return {x:parent.position.x+c*mid.x+s*mid.z,y:mid.y+parent.position.y,z:parent.position.z+c*mid.z-s*mid.x,w:Math.abs(c)*h.x+Math.abs(s)*h.z,d:Math.abs(c)*h.z+Math.abs(s)*h.x,hh:h.y};
+}
+const stairPiece=/^(oak stair|stair string|gallery rail|baluster|mill stair (post|stringer|handrail)|mill loft (bottom rail|guardrail|baluster))$/i;
+const wallDecor=/^(woven wall hanging|wall hanging|hanging|woven lozenge|border)$/i;
+function onCameraFacade(part,p,owner,eye,pos){
+  if(p.y+p.hh<pos.y+.12)return false;
+  const stair=stairPiece.test(part.name),decor=wallDecor.test(part.name);
+  if(!stair&&!decor&&furniture.test(part.name))return false;
+  const structural=wallPiece.test(part.name)||decor||stair||
+    part.solid&&p.hh>.38&&Math.min(p.w,p.d)<.36&&Math.max(p.w,p.d)>.40;
+  if(!structural)return false;
+  for(const [x,z,w,d] of owner.rects){
+    // The camera-facing outer shell is one cutaway, even when individual
+    // windows or piers do not obscure the character itself. Preserve
+    // opposite walls and furniture, and keep it tied to the occupied owner.
+    const atX=side=>Math.abs(p.x-(x+side*w))<.62&&Math.abs(p.z-z)<=d+p.d+.22;
+    const atZ=side=>Math.abs(p.z-(z+side*d))<.62&&Math.abs(p.x-x)<=w+p.w+.22;
+    if(eye.x>x+w-.12&&atX(1)||eye.x<x-w+.12&&atX(-1)||
+       eye.z>z+d-.12&&atZ(1)||eye.z<z-d+.12&&atZ(-1))return true;
+    // A staircase or its rail on the near side of the active room is
+    // also part of the architectural cutaway. It can block the view of
+    // equipment and the lower half of the room without covering 60% of
+    // the character. Never cut steps below the player or on the far side.
+    if(stair&&(Math.abs(eye.x-x)>w-.12||Math.abs(eye.z-z)>d-.12)){
+      const dx=eye.x-pos.x,dz=eye.z-pos.z,len=Math.hypot(dx,dz)||1;
+      const f=((p.x-pos.x)*dx+(p.z-pos.z)*dz)/len;
+      const across=Math.abs((p.x-pos.x)*dz-(p.z-pos.z)*dx)/len;
+      if(f>.22&&f<len+.15&&across<Math.hypot(w,d)+.2&&p.y+p.hh>pos.y+.18)return true;
+    }
+  }
+  return false;
+}
+function indoorCutaway(pos,eye,tick){
+  cutLevel=-1;
+  const active=occupiedBuilding(pos);
+  if(!active)return;
+  const {owner,rect,upper}=active;
+  const below=upper!==null&&pos.y<upper-.12;
+  if(below){
+    const [x,z,w,d]=rect;
+    cutLevel=upper-.075;
+    cutRect.set(x-w-.34,z-d-.34,x+w+.34,z+d+.34);
+  }
+  for(const part of owner.parts){
+    const p=partWorld(part),low=p.y-p.hh,high=p.y+p.hh;
+    if(high<pos.y+.12)continue;
+    const upperSlab=below&&(low>=upper-.255||
+      /loft floor|loft plank|upper landing|upper boards|wool runner|joist|floor beam/i.test(part.name)&&high>=upper-.28);
+    const roof=roofPiece.test(part.name)||
+      p.y>pos.y+2.05&&p.hh<.22&&p.w>1.25&&p.d>1.25&&!furniture.test(part.name);
+    if(!upperSlab&&!roof&&!onCameraFacade(part,p,owner,eye,pos))continue;
+    part.seen=tick;part.goal=1;fading.add(part);
+  }
+}
 function registerScenery(mesh,parts){
   const batch={mesh,count:0},cells=new Set();
   for(const part of parts){
     (part.tree||part).batch=batch;
+    if(part.owner){part.owner.parts.add(part);buildings.add(part.owner);}
     const p=part.parent?.position||part.mid;
     const pad=part.parent?2:0;
     for(let i=Math.floor((p.x-part.h.x-pad)/8);i<=Math.floor((p.x+part.h.x+pad)/8);i++)
@@ -445,7 +525,7 @@ function registerScenery(mesh,parts){
       const list=streets.get(k)?.filter(p=>(p.tree||p).batch!==batch);
       if(list?.length)streets.set(k,list);else streets.delete(k);
     }
-    for(const p of parts)fading.delete(p.tree||p);
+    for(const p of parts){fading.delete(p.tree||p);if(p.owner){p.owner.parts.delete(p);if(!p.owner.parts.size)buildings.delete(p.owner);}}
     batch.ghost?.dispose();
   });
 }
@@ -519,6 +599,9 @@ function reveal(pos,eye,height,dt){
   const span=height>1.5?.43:.29, length=Math.hypot(dx,dz)||1;
   hits.length=0;
   changing=false;
+  // Indoor cutaway is floor-aware; outdoors the separate majority-only
+  // sightline logic below still handles trees, walls and other obstructions.
+  indoorCutaway(pos,eye,tick);
   for(let i=0;i<15;i++){
     const side=(i%3-1)*span;
     rays[i*3]=1/((-dx+side*dz/length)||1e-8);
@@ -680,7 +763,7 @@ export function bake(tile=false) {
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
       if(h.x<55&&h.z<55){
-        const part={tree:root?.group,owner:o.owner,coverGroup:o.coverGroup,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
+        const part={name,solid,tree:root?.group,owner:o.owner,coverGroup:o.coverGroup,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
         if(o.owner&&/^(Loft floor|Loft plank|Upper landing|Wool runner)$/.test(name))
           part.coverGroup=o.owner.floor??={pieces:[]};
         g.parts.push(part);
@@ -818,7 +901,7 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=westMap=null;
-  streets.clear();fading.clear();dirty.clear();
+  streets.clear();fading.clear();dirty.clear();buildings.clear();cutLevel=-1;
   changing=false;
   const makeMaterial=(blend,scenery=false)=>new B.ShaderMaterial(
     "Town dusk",
@@ -828,7 +911,7 @@ export function renderer(s) {
       attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
-      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight","campB","campC","campD"],
+      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight","campB","campC","campD","cutRect","cutLevel"],
       samplers: ["grain","lightMap","westMap"],
     },
   );
@@ -868,6 +951,8 @@ export function renderer(s) {
     for(const material of materials)material
       .setVector3("eye", scene.activeCamera.position)
       .setVector3("walker", pos)
+      .setVector4("cutRect",cutRect)
+      .setFloat("cutLevel",cutLevel)
       .setFloat("clock", time)
       .setVector4("campLight",campLight)
       .setVector4("campB",campLights[1])
@@ -907,6 +992,7 @@ void main(){
 const fragment = `precision highp float;
 varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight,campB,campC,campD;uniform sampler2D grain;
 uniform sampler2D lightMap,westMap;
+uniform vec4 cutRect;uniform float cutLevel;
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 float vegetationTone(){
  // Light grey scree and snow still use the continuous terrain projection,
@@ -919,6 +1005,15 @@ vec3 sampleTint(vec2 uv){
  vec4 t=texture2D(grain,uv)*1.635;
  return tint.rgb*(l<1.5?t.x:l<2.5?t.y:l<3.5?t.z:l<4.5?mix(mix(1.,t.w,.48),t.w,vegetationTone()):mix(1.,t.w,.48));}
 void main(){
+ // Keep NPCs, dropped objects, and animated machinery on the hidden
+ // upper storey out of the ground-floor cutaway as well. This is a
+ // local view filter only; collision and multiplayer state stay intact.
+ if(cutLevel>0. && P.y>=cutLevel && P.x>=cutRect.x && P.z>=cutRect.y && P.x<=cutRect.z && P.z<=cutRect.w){
+  // The walker crosses the ceiling plane before their feet reach the
+  // next floor on a stair. Never cut the local character's head and arms.
+  bool localClimber=walker.y+2.05>=cutLevel && distance(P.xz,walker.xz)<.70 && P.y<walker.y+2.75;
+  if(!localClimber)discard;
+ }
  vec3 normal=normalize(N),axis=abs(normal);float scale=abs(coords.z),glow=max(0.,tint.a);
  vec2 uv=scale>0.?((coords.z<0. || axis.y>max(axis.x,axis.z))?P.xz:axis.x>axis.z?P.zy:P.xy)*scale:coords.xy;
  vec3 color=vec3(0.);
