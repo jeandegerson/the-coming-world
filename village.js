@@ -1,5 +1,5 @@
 export const landings=[-342,-140,290,789];
-import {V,Block,Beam,Oval,Surface,Pyramid} from "./render.js";
+import {V,Block,Beam,Oval,Surface,Pyramid,ownBuildingPart} from "./render.js";
 import {trailX,streamX,channel} from "./alp.js";
 import {pathDistance} from "./woodmap.js";
 const {sin,cos,hypot,abs}=Math;
@@ -111,9 +111,9 @@ export function commons(K){
  for(let i=0;i<3;i++){
   const z=11.8+i*3.6;
   for(const j of [-1,1])beam([16.67,3.25,z+j*1.46],[16.67,2.78,z],.047,leather);
-  b("Tack rail",16.67,2.78,z,.13,.097,1.64,old);
-  b("Saddlecloth",16.58,2.26,z,.066,1.09,1.19,[madder,blue,sage][i]);
-  b("Hem",16.54,1.82,z,.03,.076,1.2,husk);
+  ownBuildingPart(b("Tack rail",16.67,2.78,z,.13,.097,1.64,old),"Stable",true);
+  ownBuildingPart(b("Saddlecloth",16.58,2.26,z,.066,1.09,1.19,[madder,blue,sage][i]),"Stable",true);
+  ownBuildingPart(b("Hem",16.54,1.82,z,.03,.076,1.2,husk),"Stable",true);
  }
  for(let j=0;j<4;j++){
   const x=49+j*.43;
@@ -126,43 +126,43 @@ export function commons(K){
  for(const j of [-1,1]){
   for(let i=0;i<3;i++){
    const x=j*(1.51+i*1.07),m=[pink,blue,sage][i];
-   b("Limewash",x,3.26,89.71,1.01,3.61,.045,ash);
-   b("Painted hem",x,1.64,89.663,.93,.18,.021,pink);
-   fruit(x,4.07,89.655,.72,.77,.041,husk);
-   fruit(x,4.03,89.611,.39,.49,.049,clay);
-   for(let k=0;k<6;k++)b("Mantle",x,2.15+k*.29,89.61,.81-k*.066,.31,.034,m);
-   b("Tablet",x+j*.13,3.14,89.572,.29,.46,.032,linen).rotation.z=j*.19;
+   ownBuildingPart(b("Limewash",x,3.26,89.71,1.01,3.61,.045,ash),"Church",true);
+   ownBuildingPart(b("Painted hem",x,1.64,89.663,.93,.18,.021,pink),"Church",true);
+   ownBuildingPart(fruit(x,4.07,89.655,.72,.77,.041,husk),"Church",true);
+   ownBuildingPart(fruit(x,4.03,89.611,.39,.49,.049,clay),"Church",true);
+   for(let k=0;k<6;k++)ownBuildingPart(b("Mantle",x,2.15+k*.29,89.61,.81-k*.066,.31,.034,m),"Church",true);
+   ownBuildingPart(b("Tablet",x+j*.13,3.14,89.572,.29,.46,.032,linen),"Church",true).rotation.z=j*.19;
   }
   for(let i=0;i<5;i++){
    const z=74.2+3.39*i;
-   for(const y of [.33,4.61,5.07])b("Pier moulding",j*3.24,y,z,.72,.11,.72,ash);
+   for(const y of [.33,4.61,5.07])ownBuildingPart(b("Pier moulding",j*3.24,y,z,.72,.11,.72,ash),"Church",true);
    if(i===4)continue;
    for(let k=0;k<7;k++){
     const v=Math.PI*(k+.5)/7;
-    b("Voussoir",j*3.24,4.99+1.69*sin(v),z+1.695+1.69*cos(v),.45,.33,.78,k%2?stone:ash).rotation.x=Math.PI/2-v;
+    ownBuildingPart(b("Voussoir",j*3.24,4.99+1.69*sin(v),z+1.695+1.69*cos(v),.45,.33,.78,k%2?stone:ash),"Church",true).rotation.x=Math.PI/2-v;
    }
   }
   for(let k=0;k<5;k++){
    const x=-14.4+j*2.65,z=78.2+k*2.05;
    for(const u of [-1,1])b("Wicker edging",x+u*1.47,.172,z,.046,.153,1.88,old);
   }
-  for(let k=0;k<7;k++)b("Cloister ring",j===1?-9.18:-19.67,1.92,75+k*2.5,.51,.1,.51,ash);
+  for(let k=0;k<7;k++)ownBuildingPart(b("Cloister ring",j===1?-9.18:-19.67,1.92,75+k*2.5,.51,.1,.51,ash),j===1?"East cloister":"West cloister",true);
   for(let k=0;k<4;k++){
    const x=-14.86+j*3+(k-1.5)*.59;
-   b("Quire",x,.765,95.63,.46,.079,.35,k%2?leather:blue);
-   b("Leaf",x,.81,95.63,.39,.016,.316,linen);
-   fruit(-25+j*.92,.93,76.1+k*.075,.26,.12,.19,clay);
+   ownBuildingPart(b("Quire",x,.765,95.63,.46,.079,.35,k%2?leather:blue),"Chapter house");
+   ownBuildingPart(b("Leaf",x,.81,95.63,.39,.016,.316,linen),"Chapter house");
+   ownBuildingPart(fruit(-25+j*.92,.93,76.1+k*.075,.26,.12,.19,clay),"West range");
   }
  }
  for(const z of [75,79,83,87,91]){
-  b("Prayer cross",-34.03,1.63,z+1.05,.046,.56,.07,old);
-  b("Crossbar",-34.03,1.73,z+1.05,.045,.07,.39,old);
+  ownBuildingPart(b("Prayer cross",-34.03,1.63,z+1.05,.046,.56,.07,old),"West range",true);
+  ownBuildingPart(b("Crossbar",-34.03,1.73,z+1.05,.045,.07,.39,old),"West range",true);
  }
  for(let i=0;i<8;i++){
   const x=-26+i*.29;
-  b("Bundle",x,2.38,80.02,.13,.45+.12*cos(i),.142,i%2?sage:moss).rotation.z=.14*sin(i);
+  ownBuildingPart(b("Bundle",x,2.38,80.02,.13,.45+.12*cos(i),.142,i%2?sage:moss),"West range").rotation.z=.14*sin(i);
  }
- b("Hanging rod",-25,2.69,80.02,2.6,.06,.07,timber);
+ ownBuildingPart(b("Hanging rod",-25,2.69,80.02,2.6,.06,.07,timber),"West range");
  for(let i=0;i<7;i++){
   const x=7.4+1.41*(i%3),z=86+1.74*Math.floor(i/3)+.31*cos(i);
   b("Unmarked grave",x,.027,z,.78,.085,1.39,stone).rotation.y=.045*i;

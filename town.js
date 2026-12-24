@@ -1161,7 +1161,7 @@ export function inChurch(x,z){
     (x>=-7.42 && x<=-4.65 && Math.abs(z-82.4)<1.23);
 }
 function Church() {
-  const finishBuilding=building([0,81,4.9,9],[4.04,71.135,1.57,1.25],[-4.04,71.135,1.57,1.25]);
+  const finishBuilding=building([0,81,4.9,9],[4.04,71.135,1.57,1.25],[-4.04,71.135,1.57,1.25],{label:"Church"});
   let coloredGlass = Surface("Dark stained glass", [65, 52, 62, 255], 2);
   Piece("Churchyard", 0, -0.09, 67.4, 12, 0.18, 8.8, paving, true);
   Piece("Nave pavement", 0, -0.067, 81, 10, 0.14, 18.4, paving, true);

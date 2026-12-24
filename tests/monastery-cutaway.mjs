@@ -48,6 +48,7 @@ for(const [x,z,dx,dz,label,axis,line] of [
  check(p,p=>p.name==='Slate walk roof',1,label+' roof');
  check(p,p=>p.name==='Cloister pavement',0,label+' pavement');
  check(p,p=>Math.abs(p[axis]-line)<.05&&/Cloister pillar|Cloister arch stone|Carved capital|Arcade cornice/.test(p.name),1,label+' garden arcade');
+ if(axis==='x')check(p,p=>p.name==='Cloister ring',1,label+' later decorative rings follow arcade');
 }
 p=inspect(-6.1,82.4,0,-4.48,'Church passage');
 check(p,p=>p.name==='Church passage wall'&&p.z<82.4,1,'covered passage foreground wall');
@@ -61,7 +62,7 @@ for(const [x,z,dx,dz] of [[6.5,14,4.48,0],[14,31,-4.48,0],[35.45,93.10,4.48,0]])
  p=inspect(x,z,dx,dz,null,x>30?.50:0);
  check(p,p=>/roof|rafter|gable infill/i.test(p.name),1,'shop/mill overhead '+x);
  check(p,p=>/^(Oak stair|Mill stair stringer|Mill stair handrail|Loft step)$/i.test(p.name),0,'shop/mill stairs '+x);
- if(x===14)check(p,p=>p.name==='Lit glass'&&p.x<14,1,'bakery camera-side glazing stays with wall');
+ if(x===14)check(p,p=>/^(Lit glass|Mullion|Lead came|Transom)$/.test(p.name)&&p.x<14,1,'bakery camera-side glazing and trim stay with wall');
 }
 for(const label of ['Open country shelter','Longwood shelter','Longwood cottage']){
  const groups=R.cutawayDiagnostics(v()).buildings.filter(g=>g.label===label);
@@ -76,4 +77,5 @@ for(const label of ['East cloister','West cloister','South cloister','North cloi
  const g=d.buildings.find(b=>b.label===label);
  check(g.parts,p=>/roof|slate|ceiling/i.test(p.name)||p.name==='Church passage lintel',0,label+' restored from courtyard');
 }
+for(const label of ['East cloister','West cloister'])check(d.buildings.find(g=>g.label===label).parts,p=>p.name==='Cloister ring',0,label+' rings restore in courtyard');
 console.log('Actual monastery: chapter rear, eight room/cell views, four cloister arcades, passage, stable and courtyard restoration passed');

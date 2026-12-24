@@ -428,6 +428,12 @@ export function building(...rects){
   };
 }
 
+// Village embellishments are authored after their structural buildings.
+ // Carry explicit ownership through the same bake rather than leaving wall
+ // decorations suspended when their supporting building disappears.
+export function ownBuildingPart(part,label,decor=false){
+  part.buildingLabel=label;part.wallDecor=decor;return part;
+}
 const streets=new Map(), fading=new Set(), dirty=new Set(),buildings=new Set();
 const cutRect=new B.Vector4(0,0,0,0);
 const foreignRects=Array.from({length:3},()=>new B.Vector4(0,0,0,0));
@@ -456,8 +462,8 @@ export function cutawayDiagnostics(pos){
     buildings:[...buildings].map(o=>({label:o.label,rects:o.rects,rooms:o.rooms,
       parts:[...o.parts].map(p=>({name:p.name,...partWorld(p),fade:p.fade}))}))};
 }
-const roofPiece=/roof|shingle|ceiling|ridge|eaves|rafter|truss|gable infill|stepped gable|pitched gable|range crossbeam|^gable$|vault rib|wall rib|range slate|arcade cornice|slate spire|steeple cross|^chimney$|^flue$|flue mouth|^coping$/i;
-const wallPiece=/wall|facade|façade|front|rear|return|enclosure|cloister (pillar|arch stone)|carved capital|pier plinth|arcade (post|cornice)|queen post|forge post|^post$|^prop$|^rail$|wall plate|^back$|^side$|pier|jamb|lintel|plaster|window|lancet|leaded light|lit glass|dark glass|lantern glass|glazed lamp|mullion|muntin|shutter|quoin|cladding|wattle|^sill$|^sash$|^light$|glazing|^recess$|door|brace|upright|timber plate|tie beam|west range|or(chard)? portal|frontage bracket|^bracket$|^stone repair$|^moss joint$|^gable end$|^gable bay$|buttress|^aisle$|^tie$|^string course$/i;
+const roofPiece=/roof|shingle|ceiling|ridge|eaves|rafter|truss|gable infill|stepped gable|pitched gable|range crossbeam|^voussoir$|^gable$|vault rib|wall rib|range slate|arcade cornice|slate spire|steeple cross|^chimney$|^flue$|flue mouth|^coping$/i;
+const wallPiece=/wall|facade|façade|front|rear|return|enclosure|cloister (pillar|arch stone|ring)|carved capital|pier plinth|arcade (post|cornice)|queen post|forge post|^post$|^prop$|^rail$|wall plate|^back$|^side$|pier|jamb|lintel|plaster|window|lancet|leaded light|lit glass|dark glass|lantern glass|glazed lamp|lead came|transom|iron cap|iron base|lantern iron|mullion|muntin|shutter|quoin|cladding|wattle|^sill$|^sash$|^light$|glazing|^recess$|door|brace|upright|timber plate|tie beam|west range|or(chard)? portal|frontage bracket|^bracket$|^stone repair$|^moss joint$|^gable end$|^gable bay$|buttress|^aisle$|^tie$|^string course$/i;
 const furniture=/hanging|shelf|cupboard|dresser|bench|table|seat|bed|chest|sack|rack|chair|altar|book|crock|stone frame|gear|hopper|chute|anvil|sieve/i;
 function partWorld(part){
   const {mid,h,parent}=part;
@@ -502,7 +508,7 @@ function onCameraFacade(part,p,faces,pos){
     const hinge=part.parent.position;
     return faces.some(({axis,coordinate,along,span})=>Math.abs((axis===0?hinge.x:hinge.z)-coordinate)<.66&&Math.abs((axis===0?hinge.z:hinge.x)-along)<span+1.6);
   }
-  const decor=wallDecor.test(part.name);
+  const decor=part.wallDecor||wallDecor.test(part.name);
   if(!decor&&furniture.test(part.name))return false;
   const structural=wallPiece.test(part.name)||decor||
     part.solid&&p.hh>.38&&Math.min(p.w,p.d)<.36&&Math.max(p.w,p.d)>.40;
@@ -777,7 +783,7 @@ function reveal(pos,eye,height,dt){
   for(const b of dirty){
     const target=b.count?solidPass:mat;
     if(b.mesh.material!==target)b.mesh.material=target;
-    b.ghost.setEnabled(b.count>0 && b.mesh.isEnabled());
+    b.ghost.setEnabled(b.count>0&&b.mesh.isEnabled());
     b.mesh.updateVerticesData("uv3",b.mask);
   }
   dirty.clear();
@@ -787,7 +793,9 @@ export function bake(tile=false) {
   let root=null;
   const before=lamps.length;
   let groups = new Map();
+  const named=new Map([...buildings].filter(b=>b.label).map(b=>[b.label,b]));
   for (let o of pending) {
+    if(o.buildingLabel&&!o.owner)o.owner=named.get(o.buildingLabel);
     let { data, name, position: p, scaling: s, m, solid, parent, action } = o;
     if(name==="Forest trunk")forestCells.add(roofKey(p.x,p.z));
     if(!parent)addRoof(name,p,s,o.rotation);
@@ -859,7 +867,7 @@ export function bake(tile=false) {
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
       if(h.x<55&&h.z<55){
-        const part={name,solid,tree:root?.group,owner:o.owner,coverGroup:o.coverGroup,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
+        const part={name,solid,tree:root?.group,owner:o.owner,wallDecor:o.wallDecor,coverGroup:o.coverGroup,mid:low.add(high).scale(.5).add(p),h,parent,start:base,end:g.positions.length/3,firstIndex,lastIndex:g.indices.length,fade:0};
         if(o.owner&&/^(Loft floor|Loft plank|Upper landing|Wool runner)$/.test(name))
           part.coverGroup=o.owner.floor??={pieces:[]};
         g.parts.push(part);
