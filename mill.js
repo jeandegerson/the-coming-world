@@ -5,7 +5,7 @@ export const MILL=Object.freeze({x:34.9,z:92.6,left:32,right:37.8,south:89.66,no
   stairX:37.0,stairStart:90.35,stairEnd:94.35,hopper:[34.0,3.88,92.6],lever:[35.12,1.37,91.2],sack:[34.85,.96,94.25],
   doorX:34.75,doorZ:89.66,work:[35.55,91.85],oven:[15.03,1.13,30.38],dough:[14.72,.96,32.62]});
 export const inBakery=(x,z)=>x>11.86&&x<16.14&&z>28.35&&z<33.55;
-export const MILL_DEFAULT=Object.freeze({ratio:2,period:10000,capacity:20,abandon:300000,bakeMs:15000,loaves:2});
+export const MILL_DEFAULT=Object.freeze({ratio:2,period:10000,capacity:20,abandon:300000,bakeMs:15000,loaves:1});
 const clamp=t=>Math.max(0,Math.min(1,t));
 export const ovenSlot=i=>i?.hearth===-1||i?.hearth===-2;
 export function ovenStage(i,now,bakeMs=MILL_DEFAULT.bakeMs){
