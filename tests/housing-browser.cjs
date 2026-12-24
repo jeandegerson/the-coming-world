@@ -29,7 +29,7 @@ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PA
 await page.route('**/*',async r=>{const u=new URL(r.request().url());if(/\.(mp3|ogg|wav|m4a)$/i.test(u.pathname))return r.abort();
 if(u.hostname==='cdn.jsdelivr.net'){if(u.pathname.includes('babylon'))return r.fulfill({path:'node_modules/babylonjs/babylon.js',contentType:'application/javascript'});return r.fulfill({body:mock,contentType:'application/javascript'});}
 if(u.hostname==='localhost'){if(u.pathname==='/release.txt')return r.fulfill({body:'1'.repeat(40)});const fn=u.pathname==='/'?'index.html':u.pathname.slice(1);
-if(fn==='main.js')return r.fulfill({body:fs.readFileSync(fn,'utf8')+`\nwindow.housingProbe=(x,z,a,p=.30)=>{pos=V(x,T.floorHeight(x,z),z);yaw=a;pitch=p;facing=a;f.root.position=pos;f.root.rotation.y=a;}; window.housingNpc=(id,x,z)=>{nextFocus=Infinity;const n=id===60?smith:homes[id].worker.f; n.root.position=V(x,0,z);if(id!==60){homes[id].worker.asleep=false;homes[id].worker.common=false;}choose({person:id});activity.housingService=(type,p)=>type==="steward"?p===1&&Math.hypot(pos.x+6.35,pos.z-5.36)<=3:p===60&&Math.hypot(pos.x-13,pos.z-42)<=5;}; window.housingChoose=a=>{nextFocus=Infinity;choose(a);}; window.housingActivity=activity; window.housingDrops=drops;`,contentType:'application/javascript'});
+if(fn==='main.js')return r.fulfill({body:fs.readFileSync(fn,'utf8')+`\nwindow.housingProbe=(x,z,a,p=.30)=>{pos=V(x,T.floorHeight(x,z),z);yaw=a;pitch=p;facing=a;f.root.position=pos;f.root.rotation.y=a;}; window.housingNpc=(id,x,z)=>{nextFocus=Infinity;if(id===1){const t=performance.now();world.now=()=>1797610000000+performance.now()-t;}const n=id===60?smith:homes[id].worker.f; n.root.position=V(x,0,z);if(id!==60){homes[id].worker.asleep=false;homes[id].worker.common=false;}choose({person:id});}; window.serviceState=id=>({active:activeService?.npc??null,position:(id===60?smith.root:homes[id].worker.f.root).position.asArray(),talk:!!conversation(id,world.now())}); window.housingChoose=a=>{nextFocus=Infinity;choose(a);}; window.housingActivity=activity; window.housingDrops=drops;`,contentType:'application/javascript'});
 if(fs.existsSync(fn)&&fs.statSync(fn).isFile())return r.fulfill({path:fn,contentType:fn.endsWith('.js')?'application/javascript':fn.endsWith('.css')?'text/css':fn.endsWith('.html')?'text/html':undefined});}
 return r.abort();});
 await page.addInitScript(()=>{localStorage.session='yes';localStorage.character=JSON.stringify({id:'12345678-0000-4000-8000-000000000001',name:'Housing Tester',appearance:{body:0,face:0,skin:1,hair:1,hairColor:1,beard:0,outfit:0,color:0}})});
@@ -51,6 +51,12 @@ await page.evaluate(()=>{window.housingProbe(-6.35,4.0,0,.25);window.housingNpc(
 await page.getByRole('button',{name:'Houses',exact:true}).waitFor({timeout:30000});
 await page.getByRole('button',{name:'Houses',exact:true}).tap();
 await page.getByText('Available dwellings',{exact:true}).waitFor({timeout:30000});
+await page.waitForFunction(()=>window.serviceState(1).active===1&&window.serviceState(1).talk);
+const luc=await page.evaluate(()=>window.serviceState(1).position);
+await page.waitForTimeout(7200);
+assert.deepEqual(await page.evaluate(()=>window.serviceState(1).position),luc,"Luc must remain at the exact spot during the entire register");
+assert.equal(await page.evaluate(()=>window.serviceState(1).active),1);
+
 await page.getByRole('button',{name:'300 gold',exact:true}).tap();
 await page.getByRole('button',{name:'Purchase',exact:true}).tap();
 await page.getByRole('button',{name:'Confirm 300 gold',exact:true}).tap();
@@ -58,10 +64,13 @@ await page.getByText('Registered to you',{exact:true}).waitFor({timeout:30000});
 assert.equal(await page.evaluate(()=>window.housingMock.gold),4700);
 await page.screenshot({path:'/tmp/housing-register.png',timeout:120000});
 await page.locator('#items').getByRole('button',{name:'Close',exact:true}).tap();
+await page.waitForFunction(()=>window.serviceState(1).active===null&&!window.serviceState(1).talk);
 // Purchase at the existing blacksmith.
 await page.evaluate(()=>{window.housingProbe(13,40.8,0,.25);window.housingNpc(60,13,42);});
 await page.getByRole('button',{name:'Locksmith',exact:true}).waitFor({timeout:30000});
 await page.getByRole('button',{name:'Locksmith',exact:true}).tap();
+await page.waitForFunction(()=>window.serviceState(60).active===60);
+const forge=await page.evaluate(()=>window.serviceState(60).position);await page.waitForTimeout(3200);assert.deepEqual(await page.evaluate(()=>window.serviceState(60).position),forge);
 await page.getByRole('button',{name:/Key ring.*5 gold/i}).tap();
 await page.getByRole('button',{name:'Confirm',exact:true}).tap();
 await page.waitForFunction(()=>window.housingMock.bag.some(i=>i.sku==='keyRing'));
@@ -96,6 +105,6 @@ await page.getByRole('button',{name:'Take 1',exact:true}).tap();
 await page.getByText('Chest · 3/40',{exact:true}).waitFor({timeout:30000});
 await page.screenshot({path:'/tmp/housing-chest-portrait.png',timeout:120000});
 assert.equal(await page.evaluate(()=>window.housingMock.chests['chest-1'].count),3);
-assert(!errors.length,errors.join('; '));console.log('Actual authenticated UI: vacant door, steward purchase, smith purchases, ring attach, physical chest placement, quantity slider, contents, phone portrait and landscape passed.');
+assert(!errors.length,errors.join('; '));console.log('Actual authenticated UI: vacant door, Luc holds 7.2 seconds in the steward register and resumes, smith stays during service, purchases, ring attach, chest placement and quantity slider in phone portrait and landscape passed.');
 await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

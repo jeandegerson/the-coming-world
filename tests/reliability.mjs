@@ -3,7 +3,7 @@ import B from "babylonjs";
 globalThis.BABYLON=B;
 const {world,connect,publish,request,interpolate}=await import("../network.js");
 const local="11111111-1111-1111-1111-111111111111", remote="22222222-2222-2222-2222-222222222222";
-let heard=0,z=0,dialogues=[];
+let heard=0,z=0,dialogues=[],services=[];
 let time=10000, status, x=0, sent=0, reads=0, saves=0, lastX, chat=0;
 const handlers={}, listeners={};
 Date.now=()=>time;
@@ -23,7 +23,7 @@ globalThis.supabase={createClient:()=>({
     return {data:{id:local,now:time}};
   }})
 })};
-await connect(()=>({x,z,yaw:0}),{lesson(){heard++},dialogue(e,p){dialogues.push([e,p])},inventory(){},status(){},speech(){chat++},note:assert.fail});
+await connect(()=>({x,z,yaw:0}),{lesson(){heard++},dialogue(e,p){dialogues.push([e,p])},npcService(e,p){services.push([e,p])},inventory(){},status(){},speech(){chat++},note:assert.fail});
 const move=(x,t=time)=>handlers.move({payload:{id:remote,t,x,z:0,yaw:0}});
 move(0);
 time+=1500;
@@ -90,3 +90,12 @@ for(const bad of [{...n,line:100},{...n,tx:42.5},{...n,id:local},{...n,at:time-5
 }
 assert.equal(dialogues.length,1);
 console.log("NPC replies use the existing realtime channel; reject unknown phrases, stale, out-of-reach and self-echo events");
+
+const svc={id:remote,npc:1,at:time,since:time,end:false,x:41,y:0,z:137,tx:40,tz:136};
+handlers["npc-service"]({payload:svc});assert.equal(services.length,1);
+for(const bad of [{...svc,tx:70},{...svc,at:time-6000},{...svc,id:local},{...svc,npc:999},{...svc,tx:38}]){
+ handlers["npc-service"]({payload:bad});
+}
+assert.equal(services.length,1);
+handlers["npc-service"]({payload:{id:remote,npc:1,at:time,end:true}});assert.equal(services.length,2);
+console.log("Nearby service hold, stale/remote/unknown sender rejection and explicit release passed");

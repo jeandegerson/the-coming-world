@@ -31,9 +31,11 @@ for(const [i,c] of [a,b].entries()){
   assert(!c.eligible(2,"a",time+4000));
   assert(c.eligible(2,"b",time+4000));
   assert(c.conversation(0,time+1000));
-  assert.equal(c.routineTime(0,time+1800),time+600);
-  assert.equal(c.conversation(0,time+2401),null);
-  assert.equal(c.routineTime(0,time+6800),time+6800);
+  assert.equal(c.routineTime(0,time+1800),time);
+  assert(c.conversation(0,time+6400));
+  assert.equal(c.conversation(0,time+6601),null);
+  const recovering=c.routineTime(0,time+6800);assert(recovering<time+6800&&recovering>time);
+  assert.equal(c.routineTime(0,time+23000),time+23000);
 }
 assert.deepEqual(delivered[0],delivered[1]);assert.equal(delivered[0].length,1);
 assert.equal(delivered[0][0][0],"a");
@@ -50,3 +52,31 @@ let count=0;
 for(let i=0;i<1000;i++)if(b.chooseLine(19,"z",time+i,()=>i/1000).rare)count++;
 assert.equal(count,50);
 console.log("Every existing NPC has individual dialogue; opposite-order multiplayer arbitration, proximity payload, deduplication, 5s cooldown, 5% rare eligibility and pause recovery passed");
+
+// Two visitors holding the same NPC: no position transfer on refresh,
+// release one without releasing the other; loss expires automatically.
+const service=(id,at,since=at,end=false)=>({npc:1,id,at,since,end,x:0,y:0,z:0,tx:1,tz:0});
+const t=time+300000;
+for(const d of [a,b]){
+ assert(d.acceptInteraction(service("one",t),t));
+ assert(d.acceptInteraction(service("two",t+100),t+100));
+ for(let x=1500;x<=60000;x+=1500){
+   assert(d.acceptInteraction(service("one",t+x,t),t+x));
+   assert(d.acceptInteraction(service("two",t+x,t+100),t+x));
+   assert.equal(d.routineTime(1,t+x),t);
+   assert.equal(d.conversation(1,t+x).x,0);
+ }
+ assert(!d.acceptInteraction({...service("one",t+60100,t),x:2},t+60100),"cannot shift held NPC");
+ assert(d.acceptInteraction(service("one",t+60200,t,true),t+60200));
+ assert(d.conversation(1,t+60201));
+ assert(d.acceptInteraction(service("two",t+60300,t+100,true),t+60300));
+ assert.equal(d.conversation(1,t+60301),null);
+ const first=d.routineTime(1,t+60301),next=d.routineTime(1,t+60401);
+ assert(next-first<=145.001&&next>first,"bounded recovery after long visit");
+ const u=t+300000;
+ assert(d.acceptInteraction(service("one",u),u));
+ assert(d.conversation(1,u+5000));assert(!d.conversation(1,u+5300));
+ assert(!d.acceptInteraction({...service("remote",u),tx:100},u));
+ assert(!d.acceptInteraction(service("remote",u-5000),u));
+}
+console.log("Two concurrent visitors, sixty-second hold, heartbeat anchor integrity, release and lost-connection expiry passed");

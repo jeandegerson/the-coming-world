@@ -213,6 +213,10 @@ async function act(op, id) {
   }
 }
 let sit, stand, currentSeat;
+export function activeNpcInteraction(){
+  if($("items").hidden)return null;
+  return trading??(housingPanel?.type==="properties"||housingPanel?.type==="smith"?housingPanel.person:null);
+}
 export function selectedTarget(){
   return busy||activity.down||!$("items").hidden||document.activeElement===$("message")?null:choice;
 }
@@ -245,6 +249,7 @@ export function draw() {
     a = choice = null;
   // A save or realtime refresh may arrive between touch-down and click.
   // Keep the original buttons alive until their actions actually change.
+  if(trading!=null&&!$("items").hidden&&activity.atShop?.(trading)===false){trading=null;choice=null;$("items").hidden=true;$("bag").setAttribute("aria-expanded","false");lastBag=null;}
   if(housingPanel&&!$("items").hidden&&!housingPanelReachable(housingPanel,s)){
     housingPanel=null;choice=null;$("items").hidden=true;$("bag").setAttribute("aria-expanded","false");lastBag=null;
   }
@@ -460,7 +465,7 @@ export function draw() {
       button(bar,"Locksmith",()=>openHousing({type:"smith",person:a.person}));
     if(shops[a.person]&&!home?.worker?.asleep&&!home?.worker?.common)button(bar,"Trade",()=>{
       if(!activity.atShop(a.person))return note("Move closer to the merchant");
-      choose(null);receipt="";trading=a.person;lastBag=null;$("items").hidden=false;bag();
+      choose(null);receipt="";trading=a.person;lastBag=null;$("items").hidden=false;activity.beginNpcInteraction?.(a.person);bag();
     });
   }
   else if(a?.ovenBread){
@@ -637,6 +642,7 @@ function housingPanelReachable(p,s){
 function openHousing(p){
   if(!housingPanelReachable(p,world.state))return note("Move closer");
   choosingAmount=false;choice=null;trading=null;housingPanel=p;lastBag=null;lastBar=null;
+  if(p.type==="properties"||p.type==="smith")activity.beginNpcInteraction?.(p.person);
   $("items").hidden=false;$("bag").setAttribute("aria-expanded","true");
   bag();draw();
   // The open chest's contents enter a snapshot only when the player is

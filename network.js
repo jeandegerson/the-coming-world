@@ -1,7 +1,7 @@
 import {makeClient,signPacket,readPacket,verifyPacket,SUPABASE_URL,SUPABASE_KEY} from "./identity.js";
 import {physicalFactor,clampNourishment,effortTarget,attackPace} from "./nourishment.js";
 import {validOrganPacket,atStation} from "./organ-spec.js";
-import {validExchange} from "./dialogue.js";
+import {validExchange,validInteraction} from "./dialogue.js";
 import {finds} from "./gather.js";
 const url = "https://tiohseyhyuvczlslvnzj.supabase.co",
   key = "sb_publishable_Ybi6NO7xNEjeBXRm1L894Q_gcvvclcp";
@@ -255,6 +255,14 @@ export async function connect(current, callbacks,sessionContext=null) {
           Math.hypot(a.x-e.tx,a.z-e.tz)>1.2||Math.abs(a.t-e.at)>3000)return;
       events.dialogue?.(e,a);
     })
+    .on("broadcast",{event:"npc-service"},({payload:e})=>{
+      if(!validInteraction(e,world.now())||e.id===world.state.id)return;
+      if(e.end){events.npcService?.(e,null);return;}
+      const peer=world.peers.get(e.id),a=peer?.samples.at(-1);
+      if(!a||performance.now()-peer.last>4000||a.sleeping||a.mount||a.aboard||
+          Math.hypot(a.x-e.tx,a.z-e.tz)>1.2||Math.abs(a.t-e.at)>3000)return;
+      events.npcService?.(e,a);
+    })
     .on("broadcast", { event: "say" }, ({ payload: p }) => {
       let peer = world.peers.get(p?.id),
         a = peer?.samples.at(-1),
@@ -361,6 +369,11 @@ export async function sendDialogue(e) {
   send("move",{...pose(),id:world.state.id,t:world.now()});
   const result=await send("npc-talk",e);
   return result==="ok";
+}
+export function sendNpcService(e){
+  if(!world.online)return Promise.resolve("error");
+  if(!e.end)send("move",{...pose(),id:world.state.id,t:world.now()});
+  return send("npc-service",e);
 }
 export async function say(text) {
   if (!world.online) return false;

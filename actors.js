@@ -1028,7 +1028,8 @@ export function workForge(f,now,listener,talk=null,clock=now){
  const heat=pulse(0,1.7,6,7.7),cool=pulse(17,18.55,20.5,22);
  const walk=pulse(0,.3,1.45,1.7)+pulse(6,6.3,7.45,7.7)+pulse(17,17.3,18.25,18.55)+pulse(20.5,20.8,21.7,22);
  const p=f.root.position;
- p.set(13.78-.39*heat+.29*cool,0,42.06+.69*heat-.43*cool);
+ if(talk&&Number.isFinite(talk.x+talk.y+talk.z))p.set(talk.x,talk.y,talk.z);
+ else p.set(13.78-.39*heat+.29*cool,0,42.06+.69*heat-.43*cool);
  const dist=Vec.Distance(listener,p),gain=clamp(1-dist/30)**2;
  const rest=pulse(22,22.9,27.8,28.98),attend=rest*clamp((4.5-dist)/2);
  const yaw=Math.PI-1.8*heat-.86*cool;

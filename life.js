@@ -380,10 +380,21 @@ export function routines(dt,now,viewer,bakerState) {
     w.elapsed=w.updated&&now>w.updated?Math.min(.45,(now-w.updated)/1000):dt;
     w.updated=now;
     const {i,f,h,routes:[room,commute,local]}=w;
-    const timing=rhythm(i,now);
-    // Sleep and the communal Office always outrank a brief conversation.
-    const talk=!timing.asleep&&!w.common&&conversation(i,now);
-    const adjusted=timing.asleep||w.common||h.cell?now:routineTime(i,now);
+    const timing=rhythm(i,now),talk=conversation(i,now),adjusted=routineTime(i,now);
+    // The actual physical pose is held independently of scheduled sleep,
+    // communal events and baker stock changes. Receive only near, validated
+    // events; the same position is shared with every observing client.
+    if(talk){
+      const root=f.root;
+      if(Number.isFinite(talk.x+talk.y+talk.z))root.position.set(talk.x,talk.y,talk.z);
+      if(i===2&&w.onSite&&Number.isFinite(w.localDistance))w.resumeBaker=w.localDistance;
+      w.resumeBed=true;w.asleep=false;w.common=false;w.moving=false;w.quiet=false;w.greeting=talk;w.talk=talk;
+      w.angle=Math.atan2(talk.tx-root.position.x,talk.tz-root.position.z);
+      w.action="Talking";
+      if(!w.restElbow)w.restElbow=f.rightElbow.rotation.clone();
+      continue;
+    }
+    w.talk=null;w.greeting=null;
     const {t,n,length,rest,asleep,carrying}=adjusted===now?timing:rhythm(i,adjusted), speed=1.17+(i%4)*.058;
     const round=w.exchange && draw(i,n,8)%3===0?w.exchange:local;
     const root=f.root;
@@ -397,7 +408,16 @@ export function routines(dt,now,viewer,bakerState) {
     if(w.asleep){
       w.kit.setEnabled(false);
       w.bread?.setEnabled(false);
-      w.action="Sleeping";
+      // An interaction can span the instant the resident's schedule says
+      // to lie down. Finish the last short walk to the bed after the visitor
+      // leaves rather than jumping from the room threshold to the mattress.
+      const delta=h.bed.subtract(root.position),dist=delta.length(),step=speed*w.elapsed;
+      if(w.resumeBed&&dist>step+.04&&dist<3&&Math.abs(delta.y)<.20){
+        root.position.addInPlace(delta.scale(step/dist));
+        w.asleep=false;w.moving=true;w.angle=Math.atan2(delta.x,delta.z);w.action="Going to bed";
+        continue;
+      }
+      w.resumeBed=false;w.action="Sleeping";
       lieDown(f,h,clock+i);
       continue;
     }
@@ -421,11 +441,21 @@ export function routines(dt,now,viewer,bakerState) {
       w.onSite=true;
       if(i===2){
         const stage=bakerPhase(bakerState,adjusted),mix=local.segments[1].at+local.segments[1].size;
-        const distance=stage.at<=1?stage.at*mix:mix+(stage.at-1)*(local.length-mix);
-        angle=travel(w,local,distance)+(stage.back?Math.PI:0);
-        moving=stage.action==="Making rounds";
+        const target=stage.at<=1?stage.at*mix:mix+(stage.at-1)*(local.length-mix);
+        let distance=target,back=stage.back;
+        // Selling bread can alter the baker's server-driven work phase
+        // during a trade. Rejoin the actual indoor route, never teleport
+        // to a newly selected station when the visitor closes the ledger.
+        if(w.resumeBaker!=null){
+          const delta=target-w.resumeBaker,step=speed*w.elapsed;
+          if(Math.abs(delta)>step){distance=w.resumeBaker+Math.sign(delta)*step;back=delta<0;w.resumeBaker=distance;}
+          else w.resumeBaker=null;
+        }
+        w.localDistance=distance;
+        angle=travel(w,local,distance)+(back?Math.PI:0);
+        moving=w.resumeBaker!=null||stage.action==="Making rounds";
         if(!moving)angle=stage.at===0?0:Math.PI/2;
-        w.action=stage.action;w.carrying=stage.carry;w.quiet=stage.action==="Serving bread";
+        w.action=moving&&w.resumeBaker!=null?"Returning to work":stage.action;w.carrying=stage.carry;w.quiet=!moving&&stage.action==="Serving bread";
       }else{
       const approach=10+commute.length/speed;
       if(w.visit?.n!==n){

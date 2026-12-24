@@ -6,7 +6,7 @@ import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organ
 import {MILL,millUpper,inMill,inBakery,millFrame,ovenSlot,ovenStage} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
-import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
+import {chooseLine,enqueue,flush,conversation,routineTime,acceptInteraction,SERVICE_HEARTBEAT,SERVICE_TTL,TALK_REACH,HEARING} from "./dialogue.js";
 import {specialName} from "./dialogue-lines.js";
 import {instructor,train,bout,inWard,lessons,masterPose,spectate} from "./fencing.js";
 import {channel} from "./village.js";
@@ -24,7 +24,7 @@ import {boat,buildBoat,syncBoat,row,afloat,land} from "./skiff.js";
 import { stable, horses, ride, nearby, activity, fishingPhase, fishResultDuration } from "./outdoors.js";
 import * as T from "./town.js";
 import { partition,treeKey,lightTree,brighten,syncForest,fallTrees,V, solids, bake, rainWindows, acousticSources, sheltered, renderer, degree, targets } from "./render.js";
-import { world, connect, publish, request, sendLog, sendBell, sendDialogue, physical, spendEffort,logout } from "./network.js";
+import { world, connect, publish, request, sendLog, sendBell, sendDialogue, sendNpcService, physical, spendEffort,logout } from "./network.js";
 import {
   actors, recover, fallDuration, retreatYaw, backstep, strokeBack, jumpPhase, jumpPose, clash, sweep, bladeDuration, chopBeat, workForge,
   traveler,
@@ -35,7 +35,7 @@ import {
   smooth,swimPose,millGesture,
 } from "./actors.js";
 import { audio } from "./audio.js";
-import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note, personalMessage } from "./ui.js";
+import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, activeNpcInteraction, draw, note, personalMessage } from "./ui.js";
 if (!window.BABYLON?.Engine.isSupported()) {
   audio.PaintTownMenu();
   $("warning").textContent =
@@ -1448,6 +1448,50 @@ function receiveDialogue(e,sender){
   if(Math.abs(height-e.y)>1.95)return false;
   return enqueue(e,world.now());
 }
+let activeService=null;
+function endNpcService(now){
+  if(!activeService)return;
+  const stop={npc:activeService.npc,id:activeService.id,at:now,end:true};
+  acceptInteraction(stop,now);
+  if(world.online)sendNpcService(stop);
+  activeService=null;
+}
+function receiveNpcService(e,sender){
+  if(e.end)return acceptInteraction(e,world.now());
+  const n=npc(e.npc),q=n?.root.position;
+  if(!q||!npcReady(e.npc)||Math.hypot(pos.x-e.x,pos.y-e.y,pos.z-e.z)>HEARING+5)return false;
+  if(Math.hypot(q.x-e.x,q.y-e.y,q.z-e.z)>2.4)return false;
+  const sy=sender?.stair?.y??(sender?.loft?T.floorHeight(sender.x,sender.z)+2.2:T.floorHeight(e.tx,e.tz));
+  if(Math.abs(sy-e.y)>1.95)return false;
+  return acceptInteraction(e,world.now());
+}
+activity.beginNpcInteraction=id=>{
+  const now=world.now(),q=npc(id)?.root.position;
+  if(!q||!activity.canTalk(id)||Math.hypot(pos.x-q.x,pos.y-q.y,pos.z-q.z)>TALK_REACH)return false;
+  if(activeService?.npc===id&&now-activeService.at<SERVICE_TTL)return true;
+  endNpcService(now);
+  activeService={npc:id,id:world.state.id,since:now,at:now,end:false,x:q.x,y:q.y,z:q.z,tx:pos.x,tz:pos.z};
+  if(!acceptInteraction(activeService,now)){activeService=null;return false;}
+  if(world.online)sendNpcService(activeService);
+  return true;
+};
+function tickNpcService(now){
+  const id=activeNpcInteraction();
+  const q=id==null?null:npc(id)?.root.position;
+  if(!q||(!world.online&&!world.preview)||mounted||sleeping||boat.mine||activity.swimming||activity.down||stair||
+     Math.hypot(q.x-pos.x,q.y-pos.y,q.z-pos.z)>TALK_REACH+.15){
+    endNpcService(now);
+    if(id!=null)choose(null);
+    return;
+  }
+  if(activeService?.npc!==id||now-activeService.at>=SERVICE_TTL){
+    activity.beginNpcInteraction(id);return;
+  }
+  if(now-activeService.at<SERVICE_HEARTBEAT)return;
+  activeService={...activeService,at:now,tx:pos.x,tz:pos.z};
+  if(!acceptInteraction(activeService,now)){endNpcService(now);return;}
+  if(world.online)sendNpcService(activeService);
+}
 activity.talk=id=>{
   if(!activity.canTalk(id)||activity.swimming||mounted||boat.mine||sleeping||cutting||activity.down||
      (id===61&&!inWard(pos))||stair||reading||passage||world.state.leading)return note("Move closer");
@@ -2151,6 +2195,7 @@ function frame() {
   let dt = Math.max(0.001, Math.min(0.067, engine.getDeltaTime() / 1000)),
     now = world.now();
   flush(now,speakDialogue);
+  tickNpcService(now);
   actors(dt, now,pos);
   workForge(smith,now,pos,conversation(60,now),routineTime(60,now));
   activity.tutor.talk=conversation(61,now);
@@ -2323,6 +2368,7 @@ async function run() {
       note,
       lesson:masterSpeech,
       dialogue:receiveDialogue,
+      npcService:receiveNpcService,
       organ:receiveOrgan,
       nourished:n=>personalMessage(n>=75?"You feel well nourished.":"You feel nourished."),
       speech:(id,text,d=0)=>speech(id,text,voiceDistance(world.peers.get(id)?.f?.root.position,d),id===world.state?.id?null:world.identities.get(id)?.name),

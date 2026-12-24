@@ -31,3 +31,28 @@ labels now have individual names. There are no rewards or new quest affordances.
 
 Regression: roster coverage, phrase validity, cooldown/rare selection, ordered concurrence,
 bounded pose, routine resumption, contextual controls, nearby transport and responsive UI.
+
+## v1.97: interaction continuity
+
+Conversation anchors now hold the actual NPC position for 6.6 seconds,
+covering arbitration and the full visible chat bubble. An accepted active
+conversation is not overridden by a scheduled sleep or departure. Already
+sleeping inhabitants, communal activities and active duels remain unavailable
+for starting a conversation.
+
+Trade, steward and locksmith panels reserve the physically nearby NPC for
+as long as the panel remains open and the visitor is in range. A signed
+`npc-service` start/renew/end message uses the existing world channel.
+Renewal every 1.5 seconds and a 5.2-second expiry make lost clients harmless;
+two overlapping visitors share the original anchor, and one departing does not
+release another's reservation. No persistent records, new subscriptions or
+database calls were added. Movement clocks recover gradually (up to 1.45 times
+their normal rate), the baker rejoins his actual workshop route if production
+changes during trade, and residents approach their bed before lying down.
+External listeners still validate the sender's recent position and the
+observed NPC position; this remains best-effort transient multiplayer state.
+
+Tests include Luc's actual transition to sleep during a thirty-second
+renewed service interaction, two visitors keeping the same anchor for one
+minute, release and timeout, a merchant's actual ledger staying open in the
+phone-sized browser, and the existing housing and commerce flows.
