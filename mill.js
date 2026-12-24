@@ -16,37 +16,26 @@ export function millHeight(x,z,previous=0){
   return m.ground+(m.upper-m.ground)*clamp((z-m.stairStart)/(m.stairEnd-m.stairStart));
  return previous>=2.15?m.upper:m.ground;
 }
-// The mill has a compact indoor orbit rather than letting the camera sit
-// outside the plaster and look through a window. Blend on the approach;
-// as the player turns, the normal smoothed follow range hugs the room.
+// Preserve the player's chosen orbit. The building may only shorten the
+// boom at an actual wall, ceiling or stairs; no pitch or lens changes.
 export function millOrbit(p,yaw,pitch){
- const inside=inMill(p.x,p.z);
- const approach=!inside&&p.x>33.6&&p.x<35.9&&p.z>=87.9&&p.z<MILL.south?
-   clamp((p.z-87.9)/(MILL.south-87.9)):0;
- if(!inside&&!approach)return null;
- const t=inside?1:approach*approach*(3-2*approach);
- const tilt=pitch+(Math.max(-.30,Math.min(1.10,pitch))-pitch)*t;
- let range=2.36;
- if(inside){
-   const dx=-Math.sin(yaw)*Math.cos(tilt),dz=-Math.cos(yaw)*Math.cos(tilt);
-   if(dx>.001){
-     range=Math.min(range,(MILL.right-.34-p.x)/dx);
-     // The long stair and its rail must never sit between the character
-     // and the camera. Keep the indoor camera on the aisle side.
-     const edge=(36.23-p.x)/dx,cutZ=p.z+dz*edge;
-     if(p.x<36.23&&cutZ>89.98&&cutZ<94.70)range=Math.min(range,edge);
-   }
-   else if(dx<-.001)range=Math.min(range,(MILL.left+.34-p.x)/dx);
-   const ceiling=p.y<1.05?MILL.upper-.25:4.83;
-   if(tilt>.001)range=Math.min(range,(ceiling-p.y-1.46)/Math.sin(tilt));
-   if(dz>.001)range=Math.min(range,(MILL.north-.34-p.z)/dz);
-   else if(dz<-.001){
-     const d=(MILL.south+.34-p.z)/dz;
-     // The entrance is open at ground level.
-     if(p.y>1.7||Math.abs(p.x+dx*d-MILL.doorX)>.62)range=Math.min(range,d);
-   }
+ if(!inMill(p.x,p.z))return null;
+ let range=4.48;
+ const dx=-Math.sin(yaw)*Math.cos(pitch),dz=-Math.cos(yaw)*Math.cos(pitch);
+ if(dx>.001){
+   range=Math.min(range,(MILL.right-.34-p.x)/dx);
+   const edge=(36.23-p.x)/dx,cutZ=p.z+dz*edge;
+   if(p.x<36.23&&cutZ>89.98&&cutZ<94.70)range=Math.min(range,edge);
+ }else if(dx<-.001)range=Math.min(range,(MILL.left+.34-p.x)/dx);
+ const ceiling=p.y<1.05?MILL.upper-.25:4.83;
+ if(pitch>.001)range=Math.min(range,(ceiling-p.y-1.46)/Math.sin(pitch));
+ if(dz>.001)range=Math.min(range,(MILL.north-.34-p.z)/dz);
+ else if(dz<-.001){
+   const d=(MILL.south+.34-p.z)/dz;
+   // The open ground-floor doorway permits the normal outdoor range.
+   if(p.y>1.7||Math.abs(p.x+dx*d-MILL.doorX)>.62)range=Math.min(range,d);
  }
- return {range:4.48+(Math.max(.45,range)-4.48)*t,tilt,blend:t,ground:inside&&p.y<1.05,inside};
+ return {range:Math.max(.45,range),tilt:pitch};
 }
 export function millSnapshot(state,now,rules=MILL_DEFAULT){
  const m=state||{},ratio=rules.ratio||2,period=rules.period||10000;

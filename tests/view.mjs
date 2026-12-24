@@ -68,3 +68,24 @@ for(const dt of [1/30,1/60])for(const pitch of [-22*Math.PI/180,4*Math.PI/180,.6
    assert(r.nearMax<.14,"snap at swim threshold: "+JSON.stringify({x,z,tx,tz,yaw,pitch,dt,...r}));
   }
 console.log("River and tarn camera sweeps, 30/60 FPS, four bearings and three angles:",{worst,threshold,angle});
+// Mill: a real wall may shorten the boom, never alter selected yaw,
+// pitch, camera height or lens, nor move it sideways.
+const {millOrbit}=await import("../mill.js");
+for(const yaw of [-Math.PI,-1.1,0,.8,Math.PI/2])for(const pitch of [-.38,-.16,0,.07,.45,.73]){
+ const ctx={millOrbit,boat:{},activity:{},pos:new Vector3(34.75,0,87.8),camera:{},degree:Math.PI/180,pitch,
+  sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,yaw,boom:4.48,
+  V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},T,inChapel:()=>false,
+  sheltered:()=>false,brook,clearing,channel:()=>126,acousticSources:null,world:{now:()=>1},
+  audio:{surroundings(){},VillageSoundscape(){}},bubbles:[]};
+ runInNewContext(view+"\nthis.step=view;",ctx);
+ for(const [x,y,z] of [[34.75,.5,90.6],[35.55,.5,91.85],[37,1.5,92.2],[37,2.7,94.9],[35.5,2.7,92.6]]){
+   ctx.pos=new Vector3(x,y,z);
+   for(let i=0;i<15;i++)ctx.step(1/60);
+   assert(Math.abs(ctx.camera.rotation.x-(pitch-1.6*Math.PI/180))<1e-9);
+   assert.equal(ctx.camera.rotation.y,yaw);
+   assert(Math.abs(ctx.camera.fov-62*Math.PI/180)<1e-9);
+   const dx=ctx.camera.position.x-x,dz=ctx.camera.position.z-z;
+   assert(Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw))<1e-8,"camera shifted sideways");
+ }
+}
+console.log("Mill entrance, lower floor, stairs and loft preserve user pitch/yaw, lens and centered orbit across 30 views");

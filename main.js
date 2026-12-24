@@ -1783,7 +1783,7 @@ function walk(dt) {
   }
   f.root.rotation.y = facing;
 }
-let followHeight,followRange,boomProbe,followPivotY,wetFollow=false,lastPivotX,lastPivotZ,followShoulder=0;
+let followHeight,followRange,boomProbe,followPivotY,wetFollow=false,lastPivotX,lastPivotZ;
 function view(dt) {
   if(boat.mine && held()?.sku!=="rod" && performance.now()>lookUntil &&
       !Array.from(fingers.values()).some(a=>!a.walk && a.moved) &&
@@ -1795,10 +1795,10 @@ function view(dt) {
   // Keep the sailing orbit fixed through both bridges. Scenery fades
   // independently. The -9 degree input limit clears even the rising river.
   const orbit=!sleeping&&!boat.mine&&!mounted?millOrbit(pos,yaw,pitch):null;
-  camera.fov=(62+(orbit?.inside?24:12)*(orbit?.blend||0))*degree;
-  const tilt=orbit?.tilt??pitch;
+  camera.fov=62*degree;
+  const tilt=pitch;
   const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:orbit?.range??4.48;
-  const height=sleeping?.89:mounted?2.17:(orbit?.ground?1.31:1.46)+.40*(activity.water?.swim||0);
+  const height=sleeping?.89:mounted?2.17:1.46+.40*(activity.water?.swim||0);
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
   followHeight=(followHeight??height)*(1-cameraBlend)+height*cameraBlend;
@@ -1849,35 +1849,6 @@ function view(dt) {
   // Only terrain limits the boom. Buildings resolve visibility in the renderer.
   camera.maxZ=170+Math.min(165,Math.max(0,pos.y-46)*1.7);
   camera.position=pivot.add(back.scale(boom));
-  // A compact over-the-shoulder sightline inside the mill exposes the
-  // machinery instead of placing the character directly over it. Blend
-  // out on stairs/exit and contain the offset within the actual aisle.
-  const c=camera.position,sideX=Math.cos(yaw),sideZ=-Math.sin(yaw),
-    shoulderActive=orbit?.inside&&pos.x<36.23;
-  function shoulderLimit(sign){
-    const dx=sideX*sign,dz=sideZ*sign;
-    const maxX=pos.x<36.23&&c.z>89.98&&c.z<94.7?36.21:MILL.right-.27;
-    let offset=.62;
-    if(dx>.001)offset=Math.min(offset,(maxX-c.x)/dx);
-    else if(dx<-.001)offset=Math.min(offset,(MILL.left+.27-c.x)/dx);
-    if(dz>.001)offset=Math.min(offset,(MILL.north-.27-c.z)/dz);
-    else if(dz<-.001)offset=Math.min(offset,(MILL.south+.27-c.z)/dz);
-    return Math.max(0,offset);
-  }
-  let shoulderGoal=0;
-  if(shoulderActive){
-    const plus=shoulderLimit(1),minus=shoulderLimit(-1);
-    const preferred=followShoulder<-.05?-1:1;
-    const sign=(preferred>0?plus:minus)>.39?preferred:plus>=minus?1:-1;
-    shoulderGoal=sign*Math.min(.56,sign>0?plus:minus);
-  }
-  followShoulder+=(shoulderGoal-followShoulder)*(1-Math.exp(-dt*10));
-  if(Math.abs(followShoulder)<.001&&!shoulderGoal)followShoulder=0;
-  if(followShoulder){
-    const sign=Math.sign(followShoulder);
-    const offset=shoulderActive?sign*Math.min(Math.abs(followShoulder),shoulderLimit(sign)):followShoulder;
-    c.x+=sideX*offset;c.z+=sideZ*offset;
-  }
   camera.position.y+=terrainLift*boom/Math.max(.001,followRange);
   // Water is not a solid obstacle for the boom. Keep the eye above the
   // surface continuously, even when the player is merely wading or on shore.
@@ -1889,8 +1860,8 @@ function view(dt) {
     if(w)cameraLift=Math.max(0,w.level+.26-camera.position.y)*ease(w.depth/.38);
     camera.position.y+=cameraLift;
   }
-  const aimTilt=terrainLift+cameraLift>0?Math.atan2(camera.position.y-pivot.y,Math.max(.001,Math.cos(tilt)*boom)):tilt;
-  camera.rotation=V(aimTilt-(1.6*degree*boom)/4.48,yaw,0);
+  const aimTilt=!orbit&&terrainLift+cameraLift>0?Math.atan2(camera.position.y-pivot.y,Math.max(.001,Math.cos(tilt)*boom)):tilt;
+  camera.rotation=V(aimTilt-1.6*degree,yaw,0);
   const impact=f.bind?.time>=(f.checkBlade?.time??0)?f.bind:f.checkBlade;
   if(impact&&impact.result!=="hit"&&impact.force>.62){
     const t=(world.now()-impact.time)/156;

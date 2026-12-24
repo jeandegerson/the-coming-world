@@ -79,4 +79,14 @@ for(const y of [.50,2.70]){
  assert(o.range<=.75,"camera stays on aisle side of stair enclosure");
 }
 assert(R.targets.filter(o=>o.action.mill==="hopper").length>=6);
-console.log("24:12 mechanically matched drive, clutch easing, shaft phase, bounded spatial cue rates and aisle-side camera passed");
+// Even entering, leaving, or climbing with extreme legal pitch values
+// must preserve the selected pitch; only the collision range is permitted.
+for(const y of [.50,1.4,2.70])for(const yaw of [-Math.PI,-1.1,0,.8,Math.PI/2]){
+ for(const pitch of [-.38,-.16,0,.07,.45,.73]){
+  const orbit=millOrbit(V(35.5,y,92.8),yaw,pitch);
+  assert.equal(orbit.tilt,pitch);assert(orbit.range>=.45&&orbit.range<=4.48);
+ }
+}
+assert.equal(millOrbit(V(34.75,.1,88.5),0,.3),null);
+assert.equal(millOrbit(V(34.75,.5,90.5),0,.07).range,4.48);
+console.log("24:12 mechanical drive, clutch easing, bounded spatial sound, unchanged pitch and doorway camera range passed");
