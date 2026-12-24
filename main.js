@@ -863,9 +863,9 @@ function pick(x,y){
     const a=o.topLog||o.metadata;
     if(activity.swimming&&!a.waterDrop)continue;
     if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
-    const samples=a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:[0];
+    const samples=a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
     for(const t of samples){
-      const p=o.position.add(a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
+      const p=o.position.add(a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):a.wild&&a.sku==="wheat"?V(0,t,0):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
       const pt=project(p),d=Math.hypot(pt.x-x,pt.y-y);
       if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
       best=d;tapped={id:a.id,yaw,pitch};
@@ -898,7 +898,7 @@ function updateFocus(time){
     }
     const o=drops.get(tapped.id);
     if(o?.isEnabled()&&(!activity.swimming||o.metadata.waterDrop)&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
-       Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=3.59&&
+       Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=(o.metadata.wild?3.2:3.59)&&
        Math.abs(o.position.y-pos.y)<1.95&&!obstructed(pos.add(V(0,1.25,0)),o.position,o.metadata))
       return focusAction(panAction(o));
     tapped=null;
@@ -991,6 +991,25 @@ function updateFocus(time){
   for (let o of targets) if (!o.action.door && !o.action.sku && Math.abs(o.position.x-pos.x)<=4.1 && Math.abs(o.position.z-pos.z)<=4.1 && o.mesh.isEnabled()) test(o.position, o.action);
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
 
+  // Ripe wheat stands within a decorative field. Unlike floor items, a
+  // standing crop should expose its contextual action when approached and
+  // looked towards. Prefer ordinary precise targets; otherwise choose the
+  // nearest visible ripe sheaf, including below the centre of the screen.
+  if(!action&&!seat){
+    for(const o of drops.values()){
+      const a=o.metadata;
+      if(!o.isEnabled()||a?.sku!=="wheat"||!a.wild)continue;
+      const dx=a.x-pos.x,dz=a.z-pos.z,d=Math.hypot(dx,dz);
+      if(d<.05||d>3.2||dx*forwardX+dz*forwardZ<d*.55||
+         Math.abs(o.position.y-pos.y)>1.5)continue;
+      const tip=o.position.add(V(0,.60,0)),screen=project(tip);
+      if(screen.z<=0||screen.z>=1||screen.y<0||screen.y>innerHeight*.94||
+         Math.abs(screen.x-x)>Math.min(innerWidth*.42,innerHeight*.24))continue;
+      const score=Math.abs(screen.x-x)+Math.abs(screen.y-y)*.2+d*innerHeight*.05;
+      if(score>=best||obstructed(pos.add(V(0,1.25,0)),tip,a))continue;
+      best=score;action=a;
+    }
+  }
   if(!action&&!seat&&pitch>.14&&held()?.sku==="log"&&Camp.site(pos,yaw,free))action={build:true};
   focusAction(action);
 }

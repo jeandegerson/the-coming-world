@@ -48,6 +48,32 @@ assert(pair[1].root.position.y>pair[0].root.position.y);
 ctx.stackLogs(pair.slice(0,1));assert.equal(pair[0].root.metadata.pile,1);
 assert.equal(aim(),null);
 console.log("Camera focus, reach, obstruction, log piles and pickup passed");
+// Real updateFocus: ripe wheat is a standing crop, not a tap-only drop.
+ctx.drops.clear();
+ctx.smith.root.position=V(10,0,10);
+const wheat=(x,z,id,wild=true)=>({position:V(x,.31,z),rotation:V(),metadata:{sku:"wheat",wild,id,x,z,floor:true},isEnabled:()=>true});
+const crop=wheat(.1,2,"wild:wheat/1/0/0"),other=wheat(1.3,2.7,"wild:wheat/1/0/1");
+ctx.drops.set(crop.metadata.id,crop);ctx.drops.set(other.metadata.id,other);
+ctx.height=1.6;
+assert.equal(aim().id,crop.metadata.id);
+ctx.yaw=Math.PI;assert.equal(aim(),null);ctx.yaw=0;
+ctx.obstructed=()=>true;assert.equal(aim(),null);ctx.obstructed=()=>false;
+ctx.pos.z=-2;assert.equal(aim(),null);ctx.pos.z=0;
+// Both orientations expose the action without precision tapping.
+ctx.innerWidth=390;ctx.innerHeight=844;
+ctx.project=p=>({x:195+100*p.x,y:422+150*(ctx.height-p.y),z:.9});
+assert.equal(aim().id,crop.metadata.id);
+ctx.pick(205,Math.round(422+150*(ctx.height-(crop.position.y+.55))));
+assert.equal(aim().id,crop.metadata.id);
+ctx.drops.delete(crop.metadata.id);assert.equal(aim().id,other.metadata.id);
+ctx.drops.clear();assert.equal(aim(),null);
+const bundled=wheat(.1,2,"bag-drop",false);ctx.drops.set(bundled.metadata.id,bundled);
+assert.equal(aim(),null); // ordinary floor drops still require a tap
+ctx.drops.clear();ctx.innerWidth=844;ctx.innerHeight=390;
+ctx.project=p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9});
+ctx.height=.1;
+console.log("Wheat: visible standing crop focus in portrait and landscape, tap, depletion, reach and occlusion passed");
+
 ctx.drops.clear();
 ctx.smith.root.position=V(10,0,10);
 ctx.world.now=()=>900000;

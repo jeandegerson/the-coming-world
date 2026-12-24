@@ -64,14 +64,17 @@ export function specimen(root,k,wild,id=""){
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
   if(k==="wheat"){
-    const straw=dye(160,118,53),ear=dye(214,169,79);
+    const straw=dye(160,118,53),ear=wild?dye(230,188,88):dye(214,169,79);
     for(let j=0;j<7;j++){
-      const a=j*2.399,x=.044*Math.cos(a),z=.044*Math.sin(a),h=.33+.025*(j%4);
-      const stem=Block("Wheat stem",V(x,0,z),V(.012,h,.012),straw,false,root);stem.rotation.z=.15*Math.cos(a);
-      Oval("Wheat ear",root,V(x,h/2+.046,z),V(.047,.13,.042),ear).rotation.z=.10*Math.cos(a);
+      const a=j*2.399,x=(wild?.105:.044)*Math.cos(a),z=(wild?.105:.044)*Math.sin(a),
+        h=wild?.87+.032*(j%4):.33+.025*(j%4),center=wild?h/2-.31:0;
+      const stem=Block("Wheat stem",V(x,center,z),V(wild?.016:.012,h,wild?.016:.012),straw,false,root);stem.rotation.z=.10*Math.cos(a);
+      Oval("Wheat ear",root,V(x,center+h/2+.046,z),V(wild?.076:.047,wild?.17:.13,wild?.067:.042),ear).rotation.z=.10*Math.cos(a);
     }
-    Block("Sheaf tie",V(0,-.035,0),V(.115,.035,.115),wood,false,root);
+    // Standing ripe clusters are taller than the background crop; the
+    // hand-held and dropped models remain their compact bundled sheaves.
     if(wild)root.rotation.y=seed*.27;
+    else Block("Sheaf tie",V(0,-.035,0),V(.115,.035,.115),wood,false,root);
   }else if(k==="flour"){
     const sack=dye(206,188,150),meal=dye(238,218,181);
     Form(root,"Flour pouch",sack,[-.11,.105,.08],[-.015,.135,.11],[.12,.094,.08],[.15,.053,.05]);
