@@ -5,9 +5,10 @@ import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
+const {MILL,millUpper,inMill}=await import("../mill.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={inMill:()=>false,millUpper:()=>false,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={MILL,inMill,millUpper,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,shearJob:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTalk:()=>true,canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],
@@ -73,6 +74,31 @@ ctx.drops.clear();ctx.innerWidth=844;ctx.innerHeight=390;
 ctx.project=p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9});
 ctx.height=.1;
 console.log("Wheat: visible standing crop focus in portrait and landscape, tap, depletion, reach and occlusion passed");
+const station=(mill,point)=>({action:{mill},position:V(...point),mesh:{isEnabled:()=>true}});
+ctx.targets=[station("hopper",[34,4.12,93.03]),station("lever",MILL.lever),station("sack",MILL.sack)];
+const aimStation=(x,y,z,target,offset=.0)=>{
+ ctx.pos=V(x,y,z);ctx.yaw=Math.atan2(target[0]-x,target[2]-z)+offset;
+ ctx.project=p=>({x:ctx.innerWidth/2+100*((p.x-x)*Math.cos(ctx.yaw)-(p.z-z)*Math.sin(ctx.yaw)),y:ctx.innerHeight*.68-70*(p.y-y-1.15),z:.8});
+ return aim();
+};
+ctx.smith.root.position=V(0,0,2);
+for(const [w,h] of [[390,760],[844,390]]){
+ ctx.innerWidth=w;ctx.innerHeight=h;
+ for(const p of [[35.5,2.7,92.6],[34,2.7,94.2],[34,2.7,91.0]]){
+  assert.equal(aimStation(...p,MILL.hopper,.28)?.mill,"hopper");
+ }
+ assert.equal(aimStation(35.55,.50,91.85,MILL.lever)?.mill,"lever");
+ assert.equal(aimStation(35.55,.50,93.65,MILL.sack)?.mill,"sack");
+ assert.equal(aimStation(35.5,.50,92.6,MILL.hopper)?.mill==="hopper",false);
+ assert.equal(aimStation(35.5,2.70,92.6,MILL.lever)?.mill==="lever",false);
+ assert.equal(aimStation(36.8,2.70,92.6,MILL.hopper),null);
+ assert.equal(aimStation(35.5,2.70,92.6,MILL.hopper,Math.PI),null);
+ ctx.obstructed=()=>true;assert.equal(aimStation(35.5,2.70,92.6,MILL.hopper),null);ctx.obstructed=()=>false;
+}
+ctx.targets=[];ctx.pos=V();ctx.yaw=0;ctx.held=()=>null;ctx.innerWidth=844;ctx.innerHeight=390;
+ctx.project=p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9});
+console.log("Whole mill station focus from three loft approaches and both orientations; correct reach, facing, obstruction and floor passed");
+
 
 ctx.drops.clear();
 ctx.smith.root.position=V(10,0,10);

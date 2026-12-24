@@ -202,15 +202,15 @@ export function buildMill(K){
  disk(runner,"Spindle collar",V(0,.18,0),.13,.16,iron);
  // Hopper walls taper down to the eye of the runner; the open grain
  // surface is its own joint and changes height with authoritative contents.
- const hopper=V(...m.hopper);
+ const hopper=V(...m.hopper),hopperAction={mill:"hopper"};
  for(const s of [-1,1]){
    const h=b("Hopper board",hopper.x+s*.35,hopper.y-.12,hopper.z,.09,.70,.88,timber);
-   h.rotation.z=-s*.35;
+   h.rotation.z=-s*.35;h.action=hopperAction;
    const q=b("Hopper board",hopper.x,hopper.y-.12,hopper.z+s*.36,.88,.70,.09,timber);
-   q.rotation.x=s*.35;
+   q.rotation.x=s*.35;q.action=hopperAction;
  }
- const lip=b("Hopper rim",hopper.x,hopper.y+.24,hopper.z+.43,.98,.12,.10,wood);lip.action={mill:"hopper"};
- b("Hopper throat",hopper.x,upper+.98,hopper.z,.27,.35,.27,timber);
+ const lip=b("Hopper rim",hopper.x,hopper.y+.24,hopper.z+.43,.98,.12,.10,wood);lip.action=hopperAction;
+ b("Hopper throat",hopper.x,upper+.98,hopper.z,.27,.35,.27,timber).action=hopperAction;
  for(const s of [-1,1])b("Hopper support",hopper.x+s*.65,upper+.81,z,.11,1.62,.11,timber,false);
  const grainFill=Joint(null,"Grain in hopper",V(hopper.x,hopper.y-.39,hopper.z));
  disk(grainFill,"Wheat surface",V(),.40,.055,wheat);

@@ -916,8 +916,20 @@ function updateFocus(time){
   function test(p, a) {
     if(!a || a.fisher && a.person==null)return;
     if(a.mill){
-      const upper=millUpper(pos.x,pos.y,pos.z);
-      if((a.mill==="hopper")!==upper||Math.hypot(p.x-pos.x,p.z-pos.z)>2.35)return;
+      // Match the actual station centre and the server's floor/reach gates.
+      // Focus the whole workstation, not a tiny rim at one viewing angle.
+      const q=MILL[a.mill],upper=millUpper(pos.x,pos.y,pos.z);
+      if(!q||(a.mill==="hopper")!==upper)return;
+      if(a.mill!=="oven"&&(!inMill(pos.x,pos.z)||pos.x<32.12||pos.x>37.68||pos.z<89.6||pos.z>95.6))return;
+      const dx=q[0]-pos.x,dz=q[2]-pos.z,d=Math.hypot(dx,dz);
+      if(d>2.35||d<.05||dx*forwardX+dz*forwardZ<d*.30||
+         Math.abs(p.y-pos.y)>1.95)return;
+      const screen=project(p);
+      if(screen.z<=0||screen.z>=1||screen.y<0||screen.y>innerHeight*.96||
+         Math.abs(screen.x-x)>Math.min(innerWidth*.48,innerHeight*.34))return;
+      const score=Math.hypot(screen.x-x,(screen.y-y)*.65)+d*innerHeight*.012;
+      if(score>=best||obstructed(pos.add(V(0,1.25,0)),p,a))return;
+      best=score;action=a;return;
     }
     if(a.fire!=null){
       if(B.Vector3.Distance(pos,p)>2.6)return;
@@ -988,7 +1000,21 @@ function updateFocus(time){
     if(!h.worker.asleep&&!h.worker.common)person(r);
   }
   test(boat.root.position.add(V(0,.34,0)),{board:true});
-  for (let o of targets) if (!o.action.door && !o.action.sku && Math.abs(o.position.x-pos.x)<=4.1 && Math.abs(o.position.z-pos.z)<=4.1 && o.mesh.isEnabled()) test(o.position, o.action);
+  const stations=new Set();
+  for (let o of targets) if (!o.action.door && !o.action.sku && Math.abs(o.position.x-pos.x)<=4.1 && Math.abs(o.position.z-pos.z)<=4.1 && o.mesh.isEnabled()) {
+    test(o.position,o.action);
+    if(o.action.mill&&!stations.has(o.action.mill)){
+      stations.add(o.action.mill);
+      const q=MILL[o.action.mill];
+      if(q){
+        // The visible front and body remain targetable, even with the
+        // camera close to the character in the cramped room.
+        const dx=pos.x-q[0],dz=pos.z-q[2],d=Math.hypot(dx,dz)||1;
+        const front=o.action.mill==="hopper"?.38:.18;
+        for(const h of [-.24,0,.22])test(V(q[0]+front*dx/d,q[1]+h,q[2]+front*dz/d),o.action);
+      }
+    }
+  }
   for(const d of T.doors)if(d.id)test(V(d.x,d.y+1,d.z),{door:d.id});
 
   // Ripe wheat stands within a decorative field. Unlike floor items, a
