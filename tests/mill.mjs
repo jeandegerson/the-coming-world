@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {R,T,L} from "../tools/scene.mjs";
-import {MILL,MILL_DEFAULT,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame} from "../mill.js";
+import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millOrbit,millSnapshot,millNodes,millFrame} from "../mill.js";
 import {trips} from "../routes.js";
 const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
 const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
@@ -47,3 +47,36 @@ for(let now=1800000000000;now<1800000000000+10000000;now+=5000){
 }
 assert(upstairs&&downstairs,"Miller visits both storeys");
 console.log("Mill production projection, wheel clutch, contextual stations and miller routes passed");
+// Matched tooth pitch and exactly linked angular rates. A stopped spindle
+// does not move while the waterwheel, pit gear and lantern keep turning.
+assert.equal(MILL_DRIVE.teeth/MILL_DRIVE.staves,2);
+assert(Math.abs(MILL_DRIVE.pitRadius/MILL_DRIVE.teeth-MILL_DRIVE.pinionRadius/MILL_DRIVE.staves)<1e-10);
+assert.equal(MILL_DRIVE.stoneRate,MILL_DRIVE.wheelRate*2);
+const g=millAngles(1024,0,1024),h=millAngles(2024,0,2024);
+assert(Math.abs((h.pinion-g.pinion)-2*(h.wheel-g.wheel))<1e-9);
+assert(Math.abs((h.stone-g.stone)-(h.pinion-g.pinion))<1e-9);
+const idle={owner:"p",wheat:4,flour:2,angle:.9,tick:time,running:false,expires:time+900000};
+millFrame(idle,rules,time+41000,V(35.2,.5,92.3));
+const initial=node.runner.rotation.y,pin=node.pinion.rotation.y;
+millFrame(idle,rules,time+42000,V(35.2,.5,92.3));
+assert.equal(node.runner.rotation.y,initial);assert.notEqual(node.pinion.rotation.y,pin);
+assert.equal(node.shaft.rotation.x,node.wheel.rotation.x);
+assert.equal(node.spindle.rotation.y,node.runner.rotation.y);
+for(let j=0;j<20;j++)millFrame({...idle,running:true,tick:time+42000},rules,time+42000+j*30,V(35.2,.5,92.3));
+assert(node.lever.rotation.z<-.35);
+assert(node.clutch.position.y<2.21);
+assert(node.trickle.isEnabled());
+const cues=[],audio={cue:(name,level,scene,pan)=>cues.push({name,level,pan})};
+for(let j=0;j<100;j++)millFrame({...idle,running:true,tick:time+42000},rules,time+43000+j*33,V(35.4,.5,92.3),null,audio,.2);
+assert(cues.some(c=>c.name==="wood")&&cues.some(c=>c.name==="pulley")&&cues.some(c=>c.name==="bootSkid"));
+assert(cues.every(c=>c.level>0&&Math.abs(c.pan)<=.85));
+assert(cues.length<20,"bounded spatial cue rate");
+cues.length=0;
+for(let j=0;j<100;j++)millFrame(idle,rules,time+49000+j*33,V(100,0,130),null,audio);
+assert.equal(cues.length,0);
+for(const y of [.50,2.70]){
+ const p=V(35.5,y,92.8),o=millOrbit(p,-Math.PI/2,.07);
+ assert(o.range<=.75,"camera stays on aisle side of stair enclosure");
+}
+assert(R.targets.filter(o=>o.action.mill==="hopper").length>=6);
+console.log("24:12 mechanically matched drive, clutch easing, shaft phase, bounded spatial cue rates and aisle-side camera passed");

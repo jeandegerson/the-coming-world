@@ -20,3 +20,10 @@ Additive private, RLS-enabled tables store the batch, owner returns and bakery j
 ## Validation
 
 Economy tests execute the migration chain in PostgreSQL-compatible PGlite, including ownership contention, race-safe harvest and loading, conversion, partial pause/resume, collection, return escrow, trade and baking. Geometry tests exercise door, both floors, staircase, interaction targets and miller route. Browser tests exercise the real contextual controls, quantity selection and floor saves at phone viewport size. Physical iPhone/iPad thermal and frame-rate measurements remain to be done. Existing sound clips are reused spatially; no newly recorded machinery sound was available.
+
+
+## Workshop refinement (1.78)
+
+The ground floor now has a continuous hub and axle passing through an actual stone aperture, a 24-tooth pit wheel on the axle and a 12-stave lantern wallower. Matching tooth pitch and a 2:1 rate make the waterwheel, gear and running stone mechanically coherent. A sliding clutch collar and linked lever ease into their positions. The stone floor has small working windows; a low, dim work lamp provides warm local light. Oak framing supports the loft and gears, with an open guard rail; the chute feeds a sack with a fixed mouth and changing belly and fill. The hopper is tapered and remains targetable on all sides. The indoor camera stays clear of the staircase and shifts to a shoulder when the room is cramped.
+
+Existing cue material is now positioned at the wheel, wood gears and millstones, with separate cadence, stereo position, and reduced loudness across walls/floors. No new synthesis profile or network writes are required. Player batch rules and geometry coordinates are unchanged.

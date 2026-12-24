@@ -338,7 +338,7 @@ export const audio = {
     active.set(id,line);
     line.done=()=>{if(active.get(id)===line)active.delete(id);};
   },
-  cue(name,level=1,scene=Module.villageAudio){
+  cue(name,level=1,scene=Module.villageAudio,pan=null){
     if(!scene || scene.context.state!=="running" || level<=0)return;
     const profile=cues[actions[name]||name];
     if(!profile)return;
@@ -348,6 +348,11 @@ export const audio = {
     last.set(name,t);
     if(!["leaves","embers","drip","oar"].includes(name))level*=1.85;
     const pitch=.92+.16*Math.random();
+    // Existing cue material may be positioned, rather than always played
+    // in the centre. Only cues with an explicit source use stereo panning.
+    const spatial=Number.isFinite(pan)&&ctx.createStereoPanner?ctx.createStereoPanner():null;
+    if(spatial){spatial.pan.value=Math.max(-1,Math.min(1,pan));spatial.connect(scene.master)}
+    let pending=profile.length;
     for(const [hz,peak,len,delay=0,q=1,end] of profile){
       const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),at=t+delay;
       src.buffer=scene.noise;
@@ -358,7 +363,8 @@ export const audio = {
       g.gain.setValueAtTime(.00001,at);
       g.gain.linearRampToValueAtTime(peak*level,at+(len>1 ? .45 : Math.min(.07,len*.14)));
       g.gain.exponentialRampToValueAtTime(.00001,at+len);
-      src.connect(f).connect(g).connect(scene.master);
+      src.connect(f).connect(g).connect(spatial||scene.master);
+      if(spatial)src.onended=()=>{src.disconnect();f.disconnect();g.disconnect();if(--pending===0)spatial.disconnect()};
       src.start(at,Math.random()*(2.95-len),len+.01);
     }
   },

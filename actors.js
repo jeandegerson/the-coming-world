@@ -246,14 +246,23 @@ export function millGesture(f,job,now){
  const w=smooth(t/.22)*smooth((1-t)/.22);
  const pour=job.op==="mill_load"||job.op==="bake_bread";
  if(pour){
-   const angle=.72+1.18*Math.sin(Math.PI*t);
-   reachPalm(f,V(.16,.44+.16*w,.40),false,w);
-   reachPalm(f,V(-.15,.44+.11*w,.43),true,w);
-   if(f.prop)f.prop.rotationQuaternion=Q.FromEulerVector(V(angle,0,.28*w));
-   f.head.rotation.x=.19*w;
+   // Raise the sheaf/sack with both hands, tilt forward after the lift,
+   // hold it there for a beat, then bring the arms back down.
+   const lifted=smooth(t/.30)*smooth((1-t)/.25),tip=smooth((t-.22)/.26)*smooth((.86-t)/.22);
+   const shake=tip*.032*Math.sin(t*42);
+   reachPalm(f,V(.17,.40+.23*lifted,.36+.13*tip),false,w);
+   reachPalm(f,V(-.14,.42+.19*lifted,.39+.12*tip+shake),true,w);
+   if(f.prop)f.prop.rotationQuaternion=Q.FromEulerVector(V(.58+1.24*tip,0,.16*w+shake));
+   f.body.rotation.x+=.15*tip;f.head.rotation.x=.22*tip;
+ }else if(job.op==="mill_start"||job.op==="mill_stop"){
+   const pull=smooth((t-.23)/.44),direction=job.op==="mill_start"?1:-1;
+   reachPalm(f,V(.23+direction*.08*pull,.39-direction*.16*pull,.49-.07*pull),false,w);
+   f.body.rotation.x+=.10*w;f.head.rotation.x=.07*w;
  }else{
-   reachPalm(f,V(.26,.23,.47+.07*w),false,w);
-   f.body.rotation.x+=.13*w;f.head.rotation.x=.10*w;
+   const bend=smooth(t/.27)*smooth((1-t)/.20);
+   reachPalm(f,V(.24,.18+.10*(1-bend),.43+.08*bend),false,w);
+   reachPalm(f,V(-.17,.21,.38+.09*bend),true,w*.8);
+   f.body.rotation.x+=.23*bend;f.head.rotation.x=.18*bend;
  }
  f.release=0;f.stroking=true;f.millArms=true;
 }
