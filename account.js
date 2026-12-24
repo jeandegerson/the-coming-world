@@ -120,7 +120,7 @@ async function enter(){
 db.auth.onAuthStateChange((event,data)=>{
  session=data;if(window.tcwSession&&data)window.tcwSession.accessToken=data.access_token;
  if(event==="PASSWORD_RECOVERY"){recovering=true;setTimeout(()=>showAuth("reset"),0);}
- if(event==="SIGNED_OUT"&&window.tcwSession){window.gameIssue?.("Signed out. Return to the menu.");}
+ if(event==="SIGNED_OUT"){if(window.tcwSession)window.gameIssue?.("Signed out. Return to the menu.");else {profile=null;setTimeout(home,0);}}
 });
 (async()=>{try{
  const {data,error}=await db.auth.getSession();if(error)throw error;
