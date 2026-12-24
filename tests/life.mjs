@@ -209,7 +209,9 @@ for(const d of T.doors.filter(d=>d.reverse)){
   }
 }
 for(const stack of R.solids.filter(b=>b.name==="Chimney")){
-  assert(R.solids.some(b=>b.name==="Fireback" && Math.hypot(stack.p.x-b.p.x,stack.p.z-b.p.z)<.3));
+  assert(R.solids.some(b=>b.name==="Fireback" && Math.hypot(stack.p.x-b.p.x,stack.p.z-b.p.z)<.3)
+      || R.solids.some(b=>b.name==="Oven flue" && Math.abs(stack.p.x-b.p.x)<=stack.h.x+b.h.x+.01
+         && Math.abs(stack.p.z-b.p.z)<.05 && Math.abs(stack.p.y-b.p.y)<=stack.h.y+b.h.y));
 }
 assert(T.fires.length>5);
 for(const [i,f] of T.fires.entries()){

@@ -244,8 +244,17 @@ export function millGesture(f,job,now){
  if(!job||!Number.isFinite(job.start)||!Number.isFinite(job.duration))return;
  const t=(now-job.start)/job.duration;if(t<0||t>1)return;
  const w=smooth(t/.22)*smooth((1-t)/.22);
- const pour=job.op==="mill_load"||job.op==="bake_bread";
- if(pour){
+ const pour=job.op==="mill_load";
+ if(job.op==="mix_dough"){
+   const knead=.5-.5*Math.cos(t*Math.PI*10),press=w*knead;
+   reachPalm(f,V(.14,.17+.07*(1-knead),.44+.07*press),false,w);
+   reachPalm(f,V(-.14,.17+.07*(1-knead),.44+.07*press),true,w);
+   f.body.rotation.x+=.22*w+.10*press;f.head.rotation.x=.27*w;
+ }else if(job.op==="bake_bread"){
+   reachPalm(f,V(.12,.25,.36+.25*w),false,w);
+   reachPalm(f,V(-.12,.25,.36+.25*w),true,w);
+   f.body.rotation.x+=.20*w;f.head.rotation.x=.14*w;
+ }else if(pour){
    // Raise the sheaf/sack with both hands, tilt forward after the lift,
    // hold it there for a beat, then bring the arms back down.
    const lifted=smooth(t/.30)*smooth((1-t)/.25),tip=smooth((t-.22)/.26)*smooth((.86-t)/.22);
@@ -569,7 +578,7 @@ function rotate(v, q) {
 }
 // A broken item effect on one player must not stop anyone's render loop.
 export function hold(f, item, start, now, local) {
-  const action = item ? item.id + "/" + start : "";
+  const action = item ? item.id + "/" + item.sku + "/" + start : "";
   if (f.failedAction && f.failedAction === action) return;
   f.failedAction = null;
   try {
@@ -590,7 +599,7 @@ function animateItem(f, item, start, now, local) {
   const frac = item ? portion(item, start, now) : 0;
   if (!frac) item = null;
   const dt = Math.min(0.067, T.Time.deltaTime || 0.016);
-  const changed = f.held !== item?.id;
+  const changed = f.held !== item?.id || f.heldSku !== item?.sku;
   if (changed || f.servingStart !== start) {
     if (local) audio.stopMouthSound();
     f.sound = null;
@@ -601,6 +610,7 @@ function animateItem(f, item, start, now, local) {
     f.unfold=0;
     f.prop?.dispose();
     f.held = item?.id;
+    f.heldSku = item?.sku;
     f.prop = item ? prop(item, f.rightElbow, V(), frac) : null;
   }
   f.head.rotation.x = 0;

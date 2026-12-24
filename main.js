@@ -1,4 +1,4 @@
-import {MILL,millUpper,inMill,millFrame} from "./mill.js";
+import {MILL,millUpper,inMill,inBakery,millFrame} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
@@ -920,7 +920,8 @@ function updateFocus(time){
       // Focus the whole workstation, not a tiny rim at one viewing angle.
       const q=MILL[a.mill],upper=millUpper(pos.x,pos.y,pos.z);
       if(!q||(a.mill==="hopper")!==upper)return;
-      if(a.mill!=="oven"&&(!inMill(pos.x,pos.z)||pos.x<32.12||pos.x>37.68||pos.z<89.6||pos.z>95.6))return;
+      if(["oven","dough"].includes(a.mill)){if(pos.y>1.8||!inBakery(pos.x,pos.z))return;}
+      else if(!inMill(pos.x,pos.z)||pos.x<32.12||pos.x>37.68||pos.z<89.6||pos.z>95.6)return;
       const dx=q[0]-pos.x,dz=q[2]-pos.z,d=Math.hypot(dx,dz);
       if(d>2.35||d<.05||dx*forwardX+dz*forwardZ<d*.30||
          Math.abs(p.y-pos.y)>1.95)return;
@@ -1361,10 +1362,10 @@ function speakDialogue(e,text){
 }
 // Orient toward the real workshop station; do not touch the camera.
 activity.millAction=async(op,count)=>{
- const point=op==="mill_load"||op==="mill_return"?MILL.hopper:op==="mill_collect"?MILL.sack:op==="bake_bread"?MILL.oven:MILL.lever;
+ const point=op==="mill_load"||op==="mill_return"?MILL.hopper:op==="mill_collect"?MILL.sack:op==="bake_bread"?MILL.oven:op==="mix_dough"?MILL.dough:MILL.lever;
  if(boat.mine||mounted||seat||sleeping||activity.swimming||activity.down||activity.millWorking)return false;
  if(Math.hypot(point[0]-pos.x,point[2]-pos.z)>2.35)return note("Move closer to the "+(op==="mill_load"?"hopper":"workshop"));
- const origin=pos.clone(),start=world.now(),duration=op==="mill_load"?1150:op==="bake_bread"?1150:650;
+ const origin=pos.clone(),start=world.now(),duration=op==="mill_load"?1150:op==="bake_bread"?1550:op==="mix_dough"?2800:650;
  activity.millWorking={op,start,duration};
  facing=Math.atan2(point[0]-pos.x,point[2]-pos.z);
  try{

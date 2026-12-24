@@ -1010,6 +1010,7 @@ console.log("Shearing: both smiths, exact tool, 13 independent routes, shared re
 await db.exec("reset role");
 const objectCount=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
 await db.exec(readFileSync(new URL("../db/milling.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../db/bakery.sql",import.meta.url),"utf8"));
 assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,objectCount);
 assert.equal((await db.query("select count(*)::int n from tcw.gathering where sku='wheat' and enabled")).rows[0].n,48);
 await db.exec("delete from tcw.places;update tcw.horses set rider=null;update tcw.players set stamp=0,loft=false,hand=null,started=null,gold=50");
@@ -1060,6 +1061,13 @@ const flour=first.bag.find(o=>o.sku==="flour");first=await play(0,"trade","2:sel
 assert.equal(count(first,"flour"),1);assert.equal(first.bag.find(o=>o.sku==="gold").count,53);
 await play(0,"hold",first.bag.find(o=>o.sku==="flour").id,13,31);
 const priorBread=count(first,"bread");
+await stand(0,14.4,30.38,false);
+await assert.rejects(play(0,"bake_bread","1",14.4,30.38),/Hold dough first/);
+await stand(0,14,32.62,false);
+first=await play(0,"mix_dough","1",14,32.62);
+assert.equal(count(first,"flour"),0);assert.equal(count(first,"dough"),1);
+assert.equal(first.bag.find(o=>o.id===first.hand).sku,"dough");
+await assert.rejects(play(0,"mix_dough","1",14,32.62),/Hold flour first/);
 await stand(0,14.4,30.38,false);
 await play(0,"bake_bread","1",14.4,30.38);
 await assert.rejects(play(0,"bake_bread","1",14.4,30.38),/already baking/);

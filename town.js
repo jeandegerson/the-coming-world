@@ -395,6 +395,72 @@ function fireplace(x,y,z,side,top,lit=true){
   if(lit)logFire(fx,y+.207,fz,side,.84);
   else for(const v of [0,.12])part("Seasoned log",0,v,.256,.65,.107,.1,timber);
 }
+// A village bakehouse, not a tavern: a vaulted masonry oven, floured
+// kneading board with a water crock, and separate sales counter.
+function BakeryKitchen(x,z){
+  const brick=Surface("Oven fired brick",[137,81,52],0),
+    soot=Surface("Blackened oven mouth",[45,28,20],2),
+    crust=Surface("Baked crust",[164,108,53],2),
+    meal=Surface("Dusty flour",[223,206,174],2),
+    dough=Surface("Fresh dough",[218,190,149],2),
+    clay=Surface("Unglazed earthenware",[133,82,49],2),
+    water=Surface("Crock water",[76,105,111],2),coal=Surface("Glowing embers",[170,64,19],-1);
+  coal.Glow=.52;
+  const [ox,oy,oz]=MILL.oven,[tx,ty,tz]=MILL.dough;
+  const b=(n,X,Y,Z,w,h,d,m,solid=false)=>Piece(n,X,Y,Z,w,h,d,m,solid);
+  b("Oven masonry base",15.67,.39,oz,1.24,.78,1.92,stone,true);
+  b("Oven baking hearth",15.62,.79,oz,1.37,.12,1.98,paving,true);
+  Oval("Vaulted baking chamber",null,V(15.68,1.17,oz),V(1.15,.77,1.79),brick);
+  b("Oven face left",15.10,1.075,oz-.70,.14,.51,.43,brick,true);
+  b("Oven face right",15.10,1.075,oz+.70,.14,.51,.43,brick,true);
+  const ring=(a,r)=>[1.075+r*Math.sin(a),oz+r*Math.cos(a)];
+  for(let j=0;j<9;j++){
+    const a=j*Math.PI/9,beta=(j+1)*Math.PI/9;
+    const pts=[ring(a,.46),ring(beta,.46),ring(beta,.63),ring(a,.63)];
+    custom("Oven arch block",pts.map(([Y,Z])=>V(14.99,Y,Z)),[0,1,2,0,2,3],j%3?brick:stone);
+  }
+  b("Oven dark opening",15.035,.985,oz,.028,.30,.92,soot);
+  const arch=Array.from({length:11},(_,j)=>{const [Y,Z]=ring(j*Math.PI/10,.46);return V(15.035,Y,Z)});
+  custom("Sooted baking vault",[V(15.035,1.075,oz),...arch],Array.from({length:10},(_,i)=>[0,i+1,i+2]).flat(),soot);
+  const hearth=b("Oven loading ledge",14.94,.84,oz,.34,.08,1.04,paving);
+  hearth.action={mill:"oven"};
+  const mouth=b("Baking oven",15.015,1.14,oz,.025,.39,.75,soot);
+  mouth.action=hearth.action;
+  for(let j=0;j<5;j++)Oval("Oven embers",null,V(15.025,.865,oz-.35+j*.17),V(.14,.04,.13),coal);
+  Oval("Mill work lamp",null,V(15.03,.88,oz),V(.10,.025,.11),coal);
+  b("Oven smoke hood",15.65,1.60,oz,.84,.39,.68,brick);
+  b("Oven flue",16.08,1.91,oz,.49,.38,.58,brick,true);
+  b("Chimney",16.59,3.34,oz,.57,4.56,.66,stone,true);
+  b("Coping",16.59,5.68,oz,.78,.13,.82,paving);
+  b("Chimney mouth",16.59,5.755,oz,.46,.025,.49,iron);
+  const board=Table(15.34,tz,1.15,1.17,.82);
+  board.action={mill:"dough"};
+  const knead=b("Kneading board",14.96,.854,tz,.40,.052,.73,paving);
+  knead.action=board.action;
+  Oval("Flour scattered on board",null,V(14.95,.888,tz),V(.30,.016,.50),meal);
+  const lump=Oval("Unbaked dough",null,V(14.94,.925,tz+.12),V(.26,.11,.28),dough);lump.action=board.action;
+  const bowl=Form(null,"Mixing bowl",clay,R(0,.15,.15),R(.035,.185,.185),R(.16,.235,.235));
+  bowl.position=V(15.20,.825,tz-.29);bowl.action=board.action;
+  Oval("Flour in bowl",null,V(15.20,.94,tz-.29),V(.39,.045,.39),meal);
+  const crock=Form(null,"Water crock",clay,R(0,.14,.14),R(.10,.22,.22),R(.38,.19,.19),R(.40,.15,.15));
+  crock.position=V(15.66,.82,tz+.25);crock.action=board.action;
+  Oval("Water in crock",null,V(15.66,1.205,tz+.25),V(.27,.025,.27),water);
+  for(let j=0;j<3;j++){
+    const X=15.95-j*.43,Z=33.43,h=.49+.06*(j%2);
+    const sack=Form(null,"Flour sack",linen,R(0,.22,.19),R(h*.38,.26,.23),R(h*.85,.19,.17),R(h,.10,.10));
+    sack.position=V(X,.03,Z);Oval("Sack tie",null,V(X,h+.03,Z),V(.20,.07,.20),leather);
+  }
+  b("Baker peel handle",16.06,1.10,31.62,.06,1.44,.06,timber).rotation.z=.10;
+  b("Baker peel blade",15.98,.36,31.62,.10,.39,.40,timber).rotation.z=.10;
+  Table(12.86,33.10,1.79,.62,.79);
+  for(let j=0;j<5;j++){
+    const X=12.21+j*.31;
+    SaleObject(Oval("Fresh loaf",null,V(X,.88,33.10),V(.27,.17,.35),crust),"bread","Bread",2,j);
+    b("Loaf score",X,.961,33.10,.12,.014,.035,meal).rotation.y=.4;
+  }
+  Taper(13.55,.79,33.12,.24);
+  AddMerchant("Baker",V(12.5,0,32.25),0,linen);
+}
 function Room(x, z, side, kind) {
   let books = kind == 0,
     bakery = kind == 7;
@@ -423,6 +489,10 @@ function Room(x, z, side, kind) {
     );
   for (let j = 0; j < 3; j++)
     Piece("Joist", x, 2.15, z - .75 + j * 1.5, 4.5, 0.15, 0.16, timber);
+  if(bakery){
+    BakeryKitchen(x,z);
+    return;
+  }
   const weave=kind===null?[sage,leather,madder,linen,spruce,grain][homes.length%6]:madder;
   Piece("Rug", x, 0.012, z - 0.46, 1.97, 0.018, 1.28, weave);
   if(kind===null && homes.length%3!==1)
@@ -1779,14 +1849,8 @@ function House(x, z, side, variant) {
       );
     }
   }
-  if(!(variant===0 && side===1))
+  if(!(variant===0 && side===1)&&!(variant===7&&x>12))
     fireplace(x-side*1.83,0,z-(shop?0:.62),side,height+1.99,shop);
-  if(variant===7&&x>12){
-    const [ox,oy,oz]=MILL.oven;
-    const peel=Piece("Baker's oven peel",ox,oy,oz,.42,.065,.30,timber);
-    peel.action={mill:"oven"};
-    Piece("Peel handle",ox-.45,oy,oz,.76,.048,.052,timber);
-  }
   for (let s = -1; s <= 1; s += 2) {
     Beam(
       "Upright",

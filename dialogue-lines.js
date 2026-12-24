@@ -3,7 +3,7 @@
 export const lines={
 0:["Come in. You must be soaked.","There is always room for another traveller.","People used to tell more stories in this room.","The rain sounds different when you have a roof over your head.","Some guests stay for longer than they intended.","Have you come from far away?"],
 1:["Would you like to see a map?","There are places beyond the edges of my maps.","Every map is already a little out of date.","Someone once asked me to draw a map of a place he had seen in a dream.","A written word can outlive the hand that wrote it."],
-2:["Fresh bread, if you’re hungry.","There is something comforting about making the same bread over and over.","The flour is getting damp again.","The monks sometimes come here for bread.","I would offer you a seat, but there is still work to do."],
+2:["Fresh bread, if you’re hungry.","Mix flour with water on the kneading table, then bake your dough in the oven.","There is something comforting about making the same bread over and over.","The flour is getting damp again.","The monks sometimes come here for bread.","I would offer you a seat, but there is still work to do."],
 3:["The pears have been good.","I thought the rain was about to stop.","Some of the apples are a little bruised, but they are sweet.","Are you staying in the village?"],
 4:["Cheese needs a little salt and a great deal of patience.","The cellar is cool, even when the air is close.","A piece of cheese and a heel of bread make a good supper."],
 6:["The damp gets into my thread.","Good to see another face.","You remind me of someone who used to live here.","I can tell who has been into the woods by the state of their hems."],

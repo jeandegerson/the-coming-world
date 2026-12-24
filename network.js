@@ -151,8 +151,8 @@ export async function connect(current, callbacks) {
       if (!Object.hasOwn(finds,p.item?.sku) && !["flint","cookedMeat","cookedFish","egg","mint","sage","stew","liqueur","pie","meat","sword","axe","map", "log", "rod", "fish", "gold", "ale", "bread", "apples", "cheese"].includes(p.item?.sku))
         p.item = null;
       const work=p.millWork;
-      p.millWork=work&&["mill_load","mill_start","mill_stop","mill_collect","mill_return","bake_bread"].includes(work.op)&&
-        Number.isFinite(work.start)&&work.start<=p.t+100&&work.start>=p.t-2000&&[650,1150].includes(work.duration)?work:null;
+      p.millWork=work&&["mill_load","mill_start","mill_stop","mill_collect","mill_return","mix_dough","bake_bread"].includes(work.op)&&
+        Number.isFinite(work.start)&&work.start<=p.t+100&&work.start>=p.t-3200&&[650,1150,1550,2800].includes(work.duration)?work:null;
       p.fishYaw=p.item?.sku==="rod"&&p.aboard&&Number.isFinite(p.fishYaw)?Math.atan2(Math.sin(p.fishYaw),Math.cos(p.fishYaw)):null;
       p.fishBite=p.cast&&p.item?.sku==="rod"&&Number.isFinite(p.fishBite)&&p.fishBite<=p.t+500&&p.fishBite>=p.t-11000?p.fishBite:null;
       const fr=p.fishResult;
@@ -350,7 +350,7 @@ async function rpc(op, target = "", retried=false, checkpointTarget=effortTarget
   if(data.nourished>=.5)events.nourished?.(data.nourishment);
   if (op !== "read" && op !== "save") {
     lastSend = 0;
-    if ((op==="contact"&&data.accepted)||["mill_load","mill_start","mill_stop","mill_collect","mill_return","bake_bread","shear_begin","shear_finish","shear_cancel","build","ignite","fuel","douse","clearcamp","restorecamp","cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
+    if ((op==="contact"&&data.accepted)||["mill_load","mill_start","mill_stop","mill_collect","mill_return","mix_dough","bake_bread","shear_begin","shear_finish","shear_cancel","build","ignite","fuel","douse","clearcamp","restorecamp","cook","scavenge","cross","summon","open","close","board","leave","sitboat","standboat","sleep","wake","mount","lead","release","dismount","drop","trade","store","take","chop", "buy", "pickup"].includes(op)) send("changed", {});
   }
 }
 // Keep one unsent checkpoint and one pending refresh. Always capture the
@@ -396,7 +396,7 @@ export function publish(t) {
     moving =
       !lastPose ||
       Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.002 ||
-      !!p.master || !!lastPose.master || p.millWork!==lastPose.millWork || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.chopPace!==lastPose.chopPace || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.yaw !== lastPose.yaw ||
+      !!p.master || !!lastPose.master || p.millWork!==lastPose.millWork || p.engaged!==lastPose.engaged || p.wear!==lastPose.wear || p.support!==lastPose.support || p.jump!==lastPose.jump || p.downAt!==lastPose.downAt || p.blade!==lastPose.blade || p.chopping!==lastPose.chopping || p.chopPace!==lastPose.chopPace || p.reading!==lastPose.reading || p.started!==lastPose.started || p.item?.id!==lastPose.item?.id || p.item?.sku!==lastPose.item?.sku || p.yaw !== lastPose.yaw ||
       p.fishYaw!==lastPose.fishYaw || p.fishBite!==lastPose.fishBite || p.fishResult!==lastPose.fishResult || p.water!==lastPose.water || p.aboard!==lastPose.aboard || p.sleeping!==lastPose.sleeping || p.seat !== lastPose.seat || p.cast !== lastPose.cast || p.mount !== lastPose.mount || p.leading !== lastPose.leading || p.loft !== lastPose.loft;
   if (
     t - lastSend >

@@ -141,6 +141,7 @@ export function populate(trips) {
     f.root.renderRange=104;
     h.owner={name,job,item,keepsake};
     let routes=(h.paths||trips[i]).map(path);
+    if(i===2)routes[2]=path([[12.5,32.25],[13.7,32.25],[14.15,32.62],[14.15,31.25],[14.45,30.38]]);
     if(i===8){
       const stairs=[MILL.work,[37,90.35,MILL.ground],[37,94.35,MILL.upper],[37,94.90,MILL.upper],[35.5,94.90,MILL.upper],[35.45,92.7,MILL.upper]];
       stairs[0]=[...MILL.work,MILL.ground];
@@ -201,6 +202,20 @@ function visit(w,n,budget,speed,round){
   const add=(seconds,action,distance,dir=0)=>{
     stages.push({route:round,from:used,to:used+=seconds,action,distance,dir});
   };
+  if(i===2&&round===w.routes[2]){
+    const mix=round.segments[1].at+round.segments[1].size,oven=round.length;
+    while(used<budget){
+      const knead=15+pick(21),bake=10+pick(15),walk=oven/speed;
+      add(Math.min(budget-used,12+pick(24)),"Serving bread",0);
+      if(budget-used<walk*2+knead+bake+4){if(used<budget)add(budget-used,"Serving bread",0);break;}
+      add(mix/speed,"Making rounds",0,1);
+      add(knead,"Kneading dough",mix);
+      add((oven-mix)/speed,"Making rounds",mix,1);
+      add(bake,"Tending oven",oven);
+      add(walk,"Making rounds",oven,-1);
+    }
+    return {n,stages};
+  }
   if(i===21){
     const walk=round.length/speed;
     while(used<budget){
@@ -425,10 +440,12 @@ export function routines(dt,now,viewer) {
         root.position.z-=.75*w.sit;
         angle=0;
       }
+      if(i===2&&!moving&&round===local)angle=action==="Serving bread"?0:Math.PI/2;
       if(i===21&&!moving)angle=distance?0:Math.PI;
       if(i===8&&!moving&&w.onSite)angle=-Math.PI/2;
       w.action=action;
-      w.quiet=!moving && (i===21?action==="In silence":action!=="At work" && action!=="At prayer");
+      if(i===2&&["Kneading dough","Tending oven"].includes(action))w.carrying=false;
+      w.quiet=!moving && (i===2&&round===local?false:i===21?action==="In silence":action!=="At work" && action!=="At prayer");
     }
     if(w.kit.isEnabled()!==w.carrying)w.kit.setEnabled(w.carrying);
     if(w.bread?.isEnabled())w.bread.setEnabled(false);
@@ -478,7 +495,14 @@ export function routines(dt,now,viewer) {
       f.body.rotation.x=(tending?.25:.07)+(tending?.17:.05)*beat;
       f.rightArm.rotation=rot(tending?-24+19*beat:-38+9*beat,0,12);
       f.leftArm.rotation=rot(w.action==="At prayer"?-48:-15-7*beat,0,-11);
-      if(w.job==="Smith"||w.job==="Coppicer"||w.job==="Woodcutter"){
+      if(i===2&&w.onSite&&["Kneading dough","Tending oven"].includes(w.action)){
+        const press=.5-.5*Math.cos(clock*(w.action==="Kneading dough"?4.2:1.9));
+        f.body.rotation.x=.22+.14*press;f.head.rotation.x=.31;
+        f.rightArm.rotation=rot(-38-16*press,0,8);
+        f.leftArm.rotation=rot(-38-16*press,0,-8);
+        f.rightElbow.rotation.x=-.48+.24*press;
+        f.leftElbow.rotation.x=-.48+.24*press;
+      }else if(w.job==="Smith"||w.job==="Coppicer"||w.job==="Woodcutter"){
         f.rightArm.rotation=rot(-76+48*beat,0,11);
         f.leftArm.rotation=rot(-38+18*beat,0,-13);
       }else if(w.action==="At prayer" || w.job==="Scribe"){

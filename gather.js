@@ -5,7 +5,7 @@ export const finds={
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
   chestnut:["Chestnut","🌰",true],mushroom:["Mushroom","🍄"],chamomile:["Chamomile","🌼"],
   flower:["Wildflowers","💐"],branch:["Fallen branch","🌿"],log:["Log","🪵"],
-  shears:["Shears",""],wool:["Wool",""],wheat:["Wheat",""],flour:["Flour",""],
+  shears:["Shears",""],wool:["Wool",""],wheat:["Wheat",""],flour:["Flour",""],dough:["Dough",""],
   stone:["Stone","🪨"],feather:["Feather","🪶"]
 };
 const dye=(...rgb)=>Surface("Gathered",rgb,2);
@@ -80,6 +80,10 @@ export function specimen(root,k,wild,id=""){
     Form(root,"Flour pouch",sack,[-.11,.105,.08],[-.015,.135,.11],[.12,.094,.08],[.15,.053,.05]);
     Oval("Flour",root,V(0,.14,0),V(.103,.04,.095),meal);
     Block("Pouch tie",V(0,.156,0),V(.115,.024,.105),wood,false,root);
+  }else if(k==="dough"){
+    const fresh=dye(218,190,149),dust=dye(235,218,186);
+    oval(0,-.025,0,.29,.18,.23,fresh);
+    oval(.044,.035,.017,.15,.085,.15,dust);
   }else if(k==="wool"){
     const fleece=dye(194,181,151),shade=dye(166,153,129);
     Oval("Raw fleece",root,V(),V(.30,.15,.25),fleece);

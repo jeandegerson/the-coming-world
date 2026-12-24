@@ -86,7 +86,7 @@ function targetSubject(a) {
     const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
     return name||specialName(a.person)||shops[a.person]||"Person";
   }
-  if(a.mill)return ({hopper:"Hopper",lever:"Mill",sack:"Flour sack",oven:"Oven"})[a.mill];
+  if(a.mill)return ({hopper:"Hopper",lever:"Mill",sack:"Flour sack",oven:"Oven",dough:"Kneading table"})[a.mill];
   if(a.horse)return a.horse;
   if(a.tree)return a.treeLabel||"Tree";
   if(a.animal!=null)return ({hen:"Hen",cat:"Cat",dog:"Dog",cow:"Cow",sheep:"Sheep",goat:"Goat"})[a.kind]||a.kind?.replace(/^./,c=>c.toUpperCase())||"Animal";
@@ -141,7 +141,7 @@ async function act(op, id) {
   $("actions").textContent = "Updating…";
   try {
     const old=world.state;
-    const ok=await (op.startsWith("mill_")||op==="bake_bread"?activity.millAction(op,id):request(op,id));
+    const ok=await (op.startsWith("mill_")||["mix_dough","bake_bread"].includes(op)?activity.millAction(op,id):request(op,id));
     const s=world.state;
     if(ok && (op==="read" ? !!s.chest :
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
@@ -152,6 +152,7 @@ async function act(op, id) {
     if(ok&&op==="mill_stop")note("The stones stop");
     if(ok&&op==="mill_collect")note("Flour added to your bag");
     if(ok&&op==="mill_return")note("Wheat returned to your bag");
+    if(ok&&op==="mix_dough")note("Flour and water kneaded into dough");
     if(ok&&op==="bake_bread")note("Bread is baking");
     if(ok&&op==="cook")note("Cooking · 10 seconds");
     if(ok&&op==="restorecamp")note("Stone ring repaired");
@@ -229,7 +230,7 @@ export function draw() {
   }
   if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
   const millRules=a?.mill?(s.millRules||MILL_DEFAULT):null,mill=a?.mill?millSnapshot(s.mill,world.now(),millRules):null;
-  const key = JSON.stringify([mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -314,7 +315,8 @@ export function draw() {
     }else if(a.mill==="sack"){
       if(owned&&mill.flour>0)button(bar,"Collect flour",()=>amount("mill_collect","flour",mill.flour));
       else if(!free)part(bar,"small","","Reserved");
-    }else if(a.mill==="oven"&&i?.sku==="flour"&&!s.baking)button(bar,"Bake bread",()=>act("bake_bread","1"));
+    }else if(a.mill==="dough"&&i?.sku==="flour")button(bar,"Mix dough",()=>act("mix_dough","1"));
+    else if(a.mill==="oven"&&i?.sku==="dough"&&!s.baking)button(bar,"Bake bread",()=>act("bake_bread","1"));
   }
   else if(a?.ring)button(bar,"Ring bell",()=>activity.ring());
   else if(a?.tree){

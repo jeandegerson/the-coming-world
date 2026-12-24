@@ -28,6 +28,12 @@ walkTo(m.doorX,90.6);walkTo(m.doorX,87.9);assert(Math.abs(ctx.pos.y)<.002);
 assert.equal(T.indoorHeight(35.3,92.6,2.2),m.upper);
 assert.equal(T.indoorHeight(35.3,92.6,0),m.ground);
 console.log("Actual movement collision through mill door, stairs, both working floors and exit passed");
+T.doors.find(d=>d.id==="bakery").open=1;ctx.pos=V(10.7,0,30.33);
+walkTo(12.5,30.33);walkTo(12.5,32.25);walkTo(13.7,32.25);
+walkTo(14.15,32.62);walkTo(14.15,31.25);walkTo(14.45,30.38);
+walkTo(13.0,30.33);walkTo(10.7,30.33);
+assert(R.targets.filter(o=>o.action.mill==="dough").length>=3);
+console.log("Bakery entrance, sales counter, preparation table and oven approach clear");
 const node=millNodes();
 const time=1000000,rules=MILL_DEFAULT,state={owner:"p",wheat:20,flour:0,progress:0,tick:time,expires:time+rules.abandon,running:true,angle:0};
 assert.deepEqual(millSnapshot(state,time+20000,rules),{owner:"p",wheat:16,flour:2,running:true,progress:0});
@@ -41,11 +47,14 @@ assert(R.targets.some(o=>o.action.mill==="hopper"));assert(R.targets.some(o=>o.a
 L.populate(trips);
 const miller=L.folk.find(w=>w.i===8);assert(miller.routes[2].segments.some(s=>s.endY===MILL.upper));
 let upstairs=false,downstairs=false;
+const baker=L.folk.find(w=>w.i===2),bakerActions=new Set();
 for(let now=1800000000000;now<1800000000000+10000000;now+=5000){
  L.routines(.033,now,V(35,0,93));const p=miller.f.root.position;
+ if(["Kneading dough","Tending oven"].includes(baker.action)){bakerActions.add(baker.action);assert(baker.f.root.position.x>13.9&&baker.f.root.position.x<14.6&&baker.f.root.position.z>30&&baker.f.root.position.z<33);}
  upstairs||=millUpper(p.x,p.y,p.z);downstairs||=inMill(p.x,p.z)&&p.y===m.ground;
 }
 assert(upstairs&&downstairs,"Miller visits both storeys");
+assert.equal(bakerActions.size,2,"Baker works at both stations");
 console.log("Mill production projection, wheel clutch, contextual stations and miller routes passed");
 // Matched tooth pitch and exactly linked angular rates. A stopped spindle
 // does not move while the waterwheel, pit gear and lantern keep turning.
