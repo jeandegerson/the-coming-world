@@ -397,7 +397,7 @@ export function buildCountry({
     const y = H(x, z),
       a = w / 2,
       b = d / 2;
-    const finishBuilding=open?null:building([x,z,a,b]);
+    const finishBuilding=building([x,z,a,b,null,y],{label:open?"Open country shelter":"Country cottage"});
     if(!open){
       const px=x+a-.23;
       box("Peg shelf",px,y+1.87,z,.26,.071,1.61,timber);

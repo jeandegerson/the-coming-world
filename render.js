@@ -419,8 +419,9 @@ export function lightPixels(){
 // The returned callback closes the range before the next building is built.
 export function building(...rects){
   const start=pending.length;
+  const options=Array.isArray(rects.at(-1))?{}:rects.pop()||{};
   // Mark architectural pieces for complete rather than partial transparency.
-  const owner={rects,parts:new Set(),bottom:Infinity,top:-Infinity,base:Infinity};
+  const owner={rects,rooms:options.rooms||null,label:options.label||null,parts:new Set(),bottom:Infinity,top:-Infinity,base:Infinity};
   return ()=>{
     for(let i=start;i<pending.length;i++)pending[i].owner??=owner;
     buildings.add(owner);
@@ -435,19 +436,28 @@ let cutLevel=-1;
 function occupiedBuilding(pos){
   let selected=null,best=Infinity;
   for(const owner of buildings){
-    if(!owner.parts.size)continue;
-    for(const rect of owner.rects){
+    if(!owner.parts.size||pos.y>=owner.top-.035)continue;
+    // The outer footprint is a fallback for door thresholds between the
+    // explicit rooms. Smaller individual rooms and corridors win inside.
+    for(const rect of owner.rooms?[...owner.rects,...owner.rooms]:owner.rects){
       const [x,z,w,d,upper,base]=rect,dx=Math.abs(pos.x-x),dz=Math.abs(pos.z-z);
-      if(dx>w-.09||dz>d-.09||Number.isFinite(base)&&pos.y<base-.30)continue;
-      // Prefer the smaller occupied room where building footprints overlap.
+      const ground=Number.isFinite(base)?base:owner.base;
+      if(dx>w-.045||dz>d-.045||Number.isFinite(ground)&&pos.y<ground-.30)continue;
       const score=w*d+dx/w+dz/d;
       if(score<best){selected={owner,rect,upper:Number.isFinite(upper)?upper:null};best=score;}
     }
   }
   return selected;
 }
-const roofPiece=/roof|shingle|ceiling|ridge|eaves|rafter|truss|gable infill|pitched gable|^gable$|vault rib|wall rib|range slate|slate spire|steeple cross|^chimney$|^flue$|flue mouth|^coping$/i;
-const wallPiece=/wall|facade|façade|front|rear|return|^back$|^side$|pier|jamb|lintel|plaster|window|mullion|muntin|shutter|quoin|cladding|wattle|^sill$|^sash$|^light$|glazing|^recess$|door|brace|upright|timber plate|tie beam|west range|or(chard)? portal|^gable end$|^gable bay$|buttress|^aisle$|^tie$|^string course$/i;
+// Diagnostic snapshot is only constructed when explicitly requested by tests.
+export function cutawayDiagnostics(pos){
+  const active=occupiedBuilding(pos);
+  return {active:active?{label:active.owner.label,rect:active.rect}:null,
+    buildings:[...buildings].map(o=>({label:o.label,rects:o.rects,rooms:o.rooms,
+      parts:[...o.parts].map(p=>({name:p.name,...partWorld(p),fade:p.fade}))}))};
+}
+const roofPiece=/roof|shingle|ceiling|ridge|eaves|rafter|truss|gable infill|stepped gable|pitched gable|range crossbeam|^gable$|vault rib|wall rib|range slate|arcade cornice|slate spire|steeple cross|^chimney$|^flue$|flue mouth|^coping$/i;
+const wallPiece=/wall|facade|façade|front|rear|return|enclosure|cloister (pillar|arch stone)|carved capital|pier plinth|arcade (post|cornice)|queen post|forge post|^post$|^prop$|^rail$|wall plate|^back$|^side$|pier|jamb|lintel|plaster|window|lancet|leaded light|lit glass|dark glass|lantern glass|glazed lamp|mullion|muntin|shutter|quoin|cladding|wattle|^sill$|^sash$|^light$|glazing|^recess$|door|brace|upright|timber plate|tie beam|west range|or(chard)? portal|frontage bracket|^bracket$|^stone repair$|^moss joint$|^gable end$|^gable bay$|buttress|^aisle$|^tie$|^string course$/i;
 const furniture=/hanging|shelf|cupboard|dresser|bench|table|seat|bed|chest|sack|rack|chair|altar|book|crock|stone frame|gear|hopper|chute|anvil|sieve/i;
 function partWorld(part){
   const {mid,h,parent}=part;
@@ -459,20 +469,51 @@ function partWorld(part){
 const primaryStair=/^(oak stair|stone step|loft step|winding stair|handrail|worn handrail|oak rail post|stair (string|guard( rail)?|post|rail|brace|curb)|mill stair (post|stringer|handrail))$/i;
 const stairPiece=/^(oak stair|stone step|loft step|winding stair|handrail|worn handrail|oak rail post|stair (string|guard( rail)?|post|rail|brace|curb)|gallery (end )?rail|baluster|mill stair (post|stringer|handrail)|mill loft (bottom rail|guardrail|baluster))$/i;
 const wallDecor=/^(woven wall hanging|wall hanging|hanging|woven lozenge|border)$/i;
-function onCameraFacade(part,p,owner,eye,pos){
+function cameraFaces(active,eye,pos){
+  const {owner,rect:occupied}=active;
+  const faces=[],seen=new Set();
+  const add=(rect,axis,side)=>{
+    const [x,z,w,d]=rect,coordinate=axis===0?x+side*w:z+side*d;
+    const along=axis===0?z:x,span=axis===0?d:w;
+    const a=axis===0?eye.x:eye.z,b=axis===0?pos.x:pos.z;
+    // A plane must face the actual camera and lie before the occupant.
+    if(side*(a-coordinate)<-.12||side*(b-coordinate)>.045||Math.abs(a-b)<.002)return;
+    const u=(coordinate-a)/(b-a);
+    if(rect!==occupied){
+      if(u<-.04||u>1.04)return;
+      const cross=axis===0?eye.z+(pos.z-eye.z)*u:eye.x+(pos.x-eye.x)*u;
+      if(Math.abs(cross-along)>span+.35)return;
+    }
+    const key=[axis,coordinate,along,span].join('/');
+    if(!seen.has(key)){faces.push({axis,coordinate,along,span});seen.add(key);}
+  };
+  // Exterior walls and internal partitions in front of the player, not just
+  // the exterior wall of the whole wing. An active room's near side clears
+  // along its complete length; adjacent rooms only count if crossed.
+  for(const rect of new Set([occupied,...owner.rects,...(owner.rooms||[])]))
+    for(const axis of [0,1])for(const side of [-1,1])add(rect,axis,side);
+  return faces;
+}
+function onCameraFacade(part,p,faces,pos){
   if(p.y+p.hh<pos.y+.12||stairPiece.test(part.name))return false;
+  // A door leaf, its board seams, iron straps and latch are one object.
+  // Keep the entire moving door's trim with the facade at its hinge.
+  if(part.parent?.name==="Oak door"){
+    const hinge=part.parent.position;
+    return faces.some(({axis,coordinate,along,span})=>Math.abs((axis===0?hinge.x:hinge.z)-coordinate)<.66&&Math.abs((axis===0?hinge.z:hinge.x)-along)<span+1.6);
+  }
   const decor=wallDecor.test(part.name);
   if(!decor&&furniture.test(part.name))return false;
   const structural=wallPiece.test(part.name)||decor||
     part.solid&&p.hh>.38&&Math.min(p.w,p.d)<.36&&Math.max(p.w,p.d)>.40;
   if(!structural)return false;
-  for(const [x,z,w,d] of owner.rects){
-    // Remove the occupied room's camera-side facade, not its navigable
-    // stairs, floor, rails, furniture, or the opposite wall.
-    const atX=side=>Math.abs(p.x-(x+side*w))<.62&&Math.abs(p.z-z)<=d+p.d+.22;
-    const atZ=side=>Math.abs(p.z-(z+side*d))<.62&&Math.abs(p.x-x)<=w+p.w+.22;
-    if(eye.x>x+w-.12&&atX(1)||eye.x<x-w+.12&&atX(-1)||
-       eye.z>z+d-.12&&atZ(1)||eye.z<z-d+.12&&atZ(-1))return true;
+  for(const {axis,coordinate,along,span} of faces){
+    const normal=axis===0?p.x:p.z,other=axis===0?p.z:p.x;
+    const depth=axis===0?p.w:p.d,length=axis===0?p.d:p.w;
+    // Long wall segments must be parallel to the selected boundary, not a
+    // perpendicular partition whose centre happens to be near it.
+    if(depth>Math.max(.40,length*2.7))continue;
+    if(Math.abs(normal-coordinate)<.66&&Math.abs(other-along)<=span+length+.22)return true;
   }
   return false;
 }
@@ -480,7 +521,7 @@ function indoorCutaway(pos,eye,tick){
   cutLevel=-1;
   const active=occupiedBuilding(pos);
   if(!active)return;
-  const {owner,rect,upper}=active;
+  const {owner,rect,upper}=active,faces=cameraFaces(active,eye,pos);
   const below=upper!==null&&pos.y<upper-.12;
   if(below){
     const [x,z,w,d]=rect;
@@ -494,7 +535,7 @@ function indoorCutaway(pos,eye,tick){
       /loft floor|loft plank|upper landing|upper boards|wool runner|joist|floor beam/i.test(part.name)&&high>=upper-.28);
     const roof=roofPiece.test(part.name)||
       p.y>pos.y+2.05&&p.hh<.22&&p.w>1.25&&p.d>1.25&&!furniture.test(part.name);
-    if(!upperSlab&&!roof&&!onCameraFacade(part,p,owner,eye,pos))continue;
+    if(!upperSlab&&!roof&&!onCameraFacade(part,p,faces,pos))continue;
     part.seen=tick;part.goal=1;fading.add(part);
   }
   return active;
@@ -560,7 +601,7 @@ function registerScenery(mesh,parts){
       const owner=part.owner,p=partWorld(part);
       owner.parts.add(part);buildings.add(owner);
       owner.bottom=Math.min(owner.bottom,p.y-p.hh);owner.top=Math.max(owner.top,p.y+p.hh);
-      if(/^(floorboards?|cottage floor|chapter floor|nave pavement|range flagstones|mill floor|hall floor)$/i.test(part.name))
+      if(/^(floorboards?|cottage floor|chapter floor|nave pavement|range flagstones|mill floor|hall floor|cloister pavement|church passage floor|bedding)$/i.test(part.name))
         owner.base=Math.min(owner.base,p.y+p.hh);
     }
     const p=part.parent?.position||part.mid;

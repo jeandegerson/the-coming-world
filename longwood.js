@@ -153,8 +153,10 @@ function bench(x,y,z,w=1.7){
  kit.RegisterSeat(Block("Split bench",V(x,y+.45,z),V(w,.1,.43),kit.timber,true),V(x,y,z),180,.5);
 }
 function shelter(x,y,z,w,d,s){
+ const finish=building([x,z,w/2,d/2,null,y],{label:"Longwood shelter"});
  for(const i of [-1,1])for(const j of [-1,1])Block("Prop",V(x+i*w*.45,y+1.08,z+j*d*.44),V(.14,2.5+s*i*.52,.14),bark,true);
  Block("Shed roof",V(x,y+2.33,z),V(w+.48,.19,d+.6),thatch).rotation.z=s*.52/w;
+ finish();
 }
 function pile(x,y,z,n){
  for(let j=0;j<n;j++)for(let i=0;i<n-j;i++){
@@ -166,7 +168,9 @@ function pile(x,y,z,n){
 function cottage(i){
  const {x,z,w,d,dx,dz,bx,bz,bedSide:s,id}=residents[i],y=ground(-x,z);
  const [,,,,,rise,type]=houses[i],h=2.48+(i%4)*.16;
- const finish=building([x,z,w/2,d/2]);
+ const store=i===0||i===8||i===4,side=i===8?-1:1;
+ const rects=[[x,z,w/2,d/2,null,y]];if(store)rects.push([x+side*(w/2+1.24),z+.31,1.25,d*.37,null,y]);
+ const finish=building(...rects,{label:"Longwood cottage"});
  const wall=[lime,kit.stone,bark][type],cover=[thatch,kit.roof,kit.roof,thatch,kit.roof,thatch,kit.roof,kit.roof,thatch,thatch,kit.roof,bark][i];
  const B=(name,a,b,c,l,m,n,mat,solid=false)=>Block(name,V(x+a,y+b,z+c),V(l,m,n),mat,solid);
  const span=w/2,back=d/2,o=dx-x;

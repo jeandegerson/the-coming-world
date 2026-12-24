@@ -1,4 +1,4 @@
-import { V, rot, Surface, Block, Joint, Oval, Form, bake } from "./render.js";
+import { V, rot, Surface, Block, Joint, Oval, Form, bake, building } from "./render.js";
 import * as T from "./town.js";
 
 export const horses = [], activity = { near: false };
@@ -17,6 +17,7 @@ function selectable(root, action) {
 }
 
 export function stable() {
+  const finish=building([14.1,15.4,2.8,5.4,null,0],{label:"Stable"});
   const straw = Surface("Oat straw", [163,129,73], 2);
   Block("Bedding", V(14,.013,15.4), V(5.6,.026,10.8), straw);
   Block("Rear wall", V(16.9,1.65,15.4), V(.19,3.3,11), T.timber,true);
@@ -38,6 +39,7 @@ export function stable() {
     Block("Eaves",V(14+side*3.2,3.28,15.4),V(.18,.22,11.8),T.timber);
   }
   Block("Ridge",V(14,4.67,15.4),V(.24,.18,11.8),T.timber);
+  finish();
   const ink=Surface("Mane",[37,27,25],-1);
   for (const [name,color,cloth,z] of [
     ["Sorrel",[147,77,44],T.sage,11.8],

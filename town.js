@@ -763,6 +763,7 @@ function StreetDetails() {
 }
 
 function Monastery() {
+  const finishPassage=building([-6.1,82.4,1.3,1.25,null,0],{label:"Church passage"});
   Piece(
     "Church passage floor",
     -6.1,
@@ -798,40 +799,30 @@ function Monastery() {
       true,
     );
 
+  finishPassage();
   for (let x of [-7.85, -21.0]) {
+    const finish=building([x,82.5,1.35,9.35,null,0],{label:x>-10?"East cloister":"West cloister"});
     Piece("Cloister pavement", x, -0.07, 82.5, 2.7, 0.14, 18.7, paving, true);
     Piece("Slate walk roof", x, 3.1, 82.5, 2.85, 0.23, 18.75, roof, true);
+    const arcade=x>-10?-9.18:-19.67;
+    for(let i=0;i<=6;i++){
+      const z=75+2.5*i;CloisterPier(arcade,z);
+      if(i<6)CloisterArch(arcade,z+1.25,true,2.5);
+    }
+    finish();
   }
   for (let z of [74.48, 90.52]) {
-    Piece(
-      "Cloister pavement",
-      -14.42,
-      -0.073,
-      z,
-      10.45,
-      0.144,
-      2.7,
-      paving,
-      true,
-    );
-    Piece("Slate walk roof", -14.42, 3.1, z, 10.48, 0.23, 2.78, roof, true);
-  }
-  for (let i = 0; i <= 6; i++) {
-    let z = 75 + 2.5 * i;
-    for (let x of [-9.18, -19.67]) {
-      CloisterPier(x, z);
-      if (i < 6) CloisterArch(x, z + 1.25, true, 2.5);
+    const south=z<80,arcade=south?75:90;
+    const finish=building([-14.42,south?74.385:90.33,5.245,south?1.485:1.20,null,0],{label:south?"South cloister":"North cloister",rooms:[[-14.42,south?73.95:90.765,5.245,south?1.05:.765,null,0]]});
+    Piece("Cloister pavement",-14.42,-0.073,z,10.45,0.144,2.7,paving,true);
+    Piece("Slate walk roof",-14.42,3.1,z,10.48,0.23,2.78,roof,true);
+    for(let i=1;i<4;i++)CloisterPier(-19.67+2.6225*i,arcade);
+    for(let i=0;i<4;i++)CloisterArch(-19.67+2.6225*(i+.5),arcade,false,2.6225);
+    if(south){
+      Piece("South enclosure",-13.65,1.78,72.9,17.35,3.56,.46,stone,true);
+      Piece("South enclosure coping",-13.65,3.59,72.9,17.35,.28,.64,stone);
     }
-  }
-  for (let i = 1; i < 4; i++) {
-    let x = -19.67 + 2.6225 * i;
-    CloisterPier(x, 75);
-    CloisterPier(x, 90);
-  }
-  for (let i = 0; i < 4; i++) {
-    let x = -19.67 + 2.6225 * (i + 0.5);
-    CloisterArch(x, 75, false, 2.6225);
-    CloisterArch(x, 90, false, 2.6225);
+    finish();
   }
 
   Piece("Garden soil", -14.4, -0.082, 82.5, 9.7, 0.065, 13.1, earth, true);
@@ -874,28 +865,6 @@ function Monastery() {
     Surface("Still water", [61, 82, 91, 255], 2),
   );
   WestWing();
-  Piece(
-    "Chapter house wall",
-    -14.44,
-    2.03,
-    97.8,
-    15.75,
-    4.06,
-    0.47,
-    stone,
-    true,
-  );
-  for (let i = 0; i < 5; i++)
-    Piece(
-      "Chapter house window",
-      -20.1 + i * 2.75,
-      2.13,
-      97.535,
-      0.71,
-      1.5,
-      0.09,
-      i % 2 == 0 ? amber : iron,
-    );
 
   BuildMonasticRooms();
   let habit = Surface("Black monastic wool", [29, 28, 32], 2);
@@ -929,34 +898,38 @@ function Monastery() {
   prayingFigures.push(prayer);
 }
 function BuildMonasticRooms() {
-  Piece("South enclosure", -13.65, 1.78, 72.9, 17.35, 3.56, 0.46, stone, true);
-  Piece("South enclosure coping", -13.65, 3.59, 72.9, 17.35, 0.28, 0.64, stone);
-  Piece(
-    "North enclosure return",
-    -5.32,
-    1.8,
-    91.4,
-    0.43,
-    3.6,
-    2.9,
-    stone,
-    true,
-  );
-  Piece(
-    "South enclosure return",
-    -5.31,
-    1.8,
-    73.36,
-    0.46,
-    3.6,
-    1.15,
-    stone,
-    true,
-  );
-  for (let z of [74.35, 91.9])
-    Piece("West enclosure return", -22.14, 1.8, z, 0.4, 3.6, 2.53, stone, true);
+  for(const [name,x,z,w,d] of [
+    ["North enclosure return",-5.32,91.4,.43,2.9],["South enclosure return",-5.31,73.36,.46,1.15],
+    ...[74.35,91.9].map(z=>["West enclosure return",-22.14,z,.4,2.53])
+  ]){
+    const finish=building([x,z,w/2,d/2,null,0],{label:"Monastic boundary"});
+    Piece(name,x,1.8,z,w,3.6,d,stone,true);finish();
+  }
   // Separate chapter-room front with a central doorway from the north walk.
-  const finishBuilding=building([-14.43,94.62,7.55,3.09]);
+  const finishBuilding=building([-14.43,94.62,7.55,3.09,null,0],{label:"Chapter house"});
+  Piece(
+    "Chapter house wall",
+    -14.44,
+    2.03,
+    97.8,
+    15.75,
+    4.06,
+    0.47,
+    stone,
+    true,
+  );
+  for (let i = 0; i < 5; i++)
+    Piece(
+      "Chapter house window",
+      -20.1 + i * 2.75,
+      2.13,
+      97.535,
+      0.71,
+      1.5,
+      0.09,
+      i % 2 == 0 ? amber : iron,
+    );
+
   for (let x of [-19, -9.85])
     Piece("Chapter room front", x, 1.46, 91.53, 7.5, 2.92, 0.22, stone, true);
   Piece(
@@ -3393,7 +3366,11 @@ function Castle() {
 }
 
 function WestWing() {
-  const finishBuilding=building([-28.275,82.9,6.125,9.9]);
+  const roomRect=(left,right,front,back)=>[(left+right)/2,(front+back)/2,(right-left)/2,(back-front)/2,null,0];
+  const rooms=[roomRect(-30,-27.815,73,92.8),roomRect(-27.815,-22.15,73,79.7),
+    roomRect(-27.815,-22.15,79.7,85.1),roomRect(-27.815,-22.15,85.1,92.8)];
+  for(const [front,back] of [[73,77],[77,81],[81,85],[85,89],[89,92.8]])rooms.push(roomRect(-34.4,-30,front,back));
+  const finishBuilding=building([-28.275,82.9,6.125,9.9,null,0],{label:"West range",rooms});
   const wood = Surface("Walnut", [88, 53, 33], 1),
     wool = Surface("Blanket", [81, 83, 83], 2);
   const wall = (x, z, w, d) =>
@@ -3465,7 +3442,7 @@ function WestWing() {
         stone,
       );
   for (let z = 74; z < 93; z += 2)
-    Piece("Crossbeam", -28.3, 3.19, z, 12.4, 0.27, 0.22, timber);
+    Piece("Range crossbeam", -28.3, 3.19, z, 12.4, 0.27, 0.22, timber);
   for (const z of [75, 79, 83, 87, 91]) {
     Piece("Pallet", -32.74, 0.22, z - 1.16, 2.32, 0.44, 0.93, wood, true);
     Piece("Straw tick", -32.74, 0.5, z - 1.16, 2.25, 0.16, 0.9, linen);
