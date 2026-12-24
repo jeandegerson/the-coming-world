@@ -1380,23 +1380,64 @@ export function lightTree(key){
   return brighten(mesh,tree.start*4,tree.end*4);
 }
 
-// Multiply RGB equally, preserving the authored texture, glow and opacity.
+// Cutaway clones deliberately share Babylon Geometry with their opaque
+// originals. Track highlights on that shared geometry, not mesh instances.
+// Otherwise the opaque door and its ghost take turns saving each other's
+// already-brightened colours, making every new selection a little whiter.
+const activeHighlights=new WeakMap();
 export function brighten(mesh,start=0,end){
   if(mesh.isDisposed())return;
-  const colors=mesh.getVerticesData("color");
+  const geometry=mesh.geometry||mesh,colors=geometry.getVerticesData("color");
   if(!colors)return;
-  end??=colors.length;
-  const before=colors.slice(start,end);
-  for(let i=start;i<end;i+=4){
-    colors[i]*=1.06;
-    colors[i+1]*=1.06;
-    colors[i+2]*=1.06;
+  start=Math.max(0,Math.floor(start/4)*4);
+  end=Math.min(colors.length,Math.floor((end??colors.length)/4)*4);
+  if(start>=end)return;
+  let ranges=activeHighlights.get(geometry);
+  if(!ranges)activeHighlights.set(geometry,ranges=new Set());
+  // Two meshes may request the exact same highlight (e.g. a newly
+  // created ghost). Only the final release should restore its colours.
+  let range=[...ranges].find(r=>r.start===start&&r.end===end);
+  if(range)range.refs++;
+  else{
+    const before=colors.slice(start,end);
+    // A vertex already covered by another range must use its original
+    // pigment, not its temporarily brightened colour. This also protects
+    // partial tree ranges in shared scenery buffers.
+    for(const r of ranges){
+      const lo=Math.max(start,r.start),hi=Math.min(end,r.end);
+      for(let i=lo;i<hi;i++)before[i-start]=r.before[i-r.start];
+    }
+    range={start,end,before,refs:1};ranges.add(range);
+    for(let i=start;i<end;i+=4){
+      const j=i-start;
+      colors[i]=before[j]*1.06;
+      colors[i+1]=before[j+1]*1.06;
+      colors[i+2]=before[j+2]*1.06;
+      // Alpha carries the authored glow; never modify it.
+    }
+    geometry.setVerticesData("color",colors,true,4);
   }
-  mesh.setVerticesData("color",colors,true,4);
+  let released=false;
   return ()=>{
-    if(mesh.isDisposed())return;
-    for(let j=0;j<before.length;j++)colors[start+j]=before[j];
-    mesh.setVerticesData("color",colors,true,4);
+    if(released)return;
+    released=true;
+    if(--range.refs>0)return;
+    ranges.delete(range);
+    if(!ranges.size)activeHighlights.delete(geometry);
+    // A shared geometry may remain live after one of its mesh instances
+    // is disposed, so restore the geometry itself rather than that mesh.
+    if(geometry.isDisposed?.())return;
+    const data=geometry.getVerticesData("color");
+    if(!data)return;
+    let changed=false;
+    const remaining=[...ranges];
+    for(let i=range.start;i<range.end&&i<data.length;i+=4){
+      if(remaining.some(r=>i>=r.start&&i<r.end))continue;
+      const j=i-range.start;
+      data[i]=range.before[j];data[i+1]=range.before[j+1];data[i+2]=range.before[j+2];
+      changed=true;
+    }
+    if(changed)geometry.setVerticesData("color",data,true,4);
   };
 }
 

@@ -904,7 +904,15 @@ function highlightTarget(a){
   const rack=a.fire!=null&&!a.food?T.fires[a.fire].rack:null;
   if(rack)rack.setEnabled(true);
   const meshes=root===a?targets.filter(o=>o.action===a).map(o=>o.mesh):root.getChildMeshes();
-  const restore=meshes.map(m=>brighten(m));
+  // A faded door can have both an opaque mesh and a transparent clone
+  // under the same hinge. The clone uses the very same colour buffer.
+  const seen=new Set(),restore=[];
+  for(const m of meshes){
+    const geometry=m.geometry||m;
+    if(m.isDisposed()||seen.has(geometry))continue;
+    seen.add(geometry);
+    restore.push(brighten(m));
+  }
   clearLight=()=>{
     if(rack&&!pans.has(a.fire))rack.setEnabled(false);
     for(const reset of restore)reset?.();

@@ -1,13 +1,15 @@
 import {R,T,L} from "../tools/scene.mjs";
 import {trips} from "../routes.js";
 import {prop,portion,traveler,hold} from "../actors.js";
+import {ovenSlot,ovenStage} from "../mill.js";
+import {resourceDistance,distantResource} from "../gather.js";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import assert from "node:assert/strict";
 L.populate(trips);
 const src=readFileSync("main.js","utf8"),drops=new Map(),fire=T.fires[0];
 let clock=100;
-const V=R.V,ctx={V,T,B:BABYLON,drops,prop,portion,pos:fire.p.clone(),world:{now:()=>clock},homes:L.homes,targets:R.targets,lightTree:R.lightTree,brighten:R.brighten};
+const V=R.V,ctx={V,T,B:BABYLON,drops,prop,portion,pos:fire.p.clone(),world:{now:()=>clock,state:{}},ovenSlot,ovenStage,resourceDistance,distantResource,makeResourceBatches:()=>({sync(){}}),housingSingleton:sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku),lockableChest:sku=>["smallChest","largeChest"].includes(sku),Camp:{camps:new Map()},homes:L.homes,targets:R.targets,lightTree:R.lightTree,brighten:R.brighten};
 runInNewContext(src.slice(src.indexOf("function stackLogs"),src.indexOf("const grid ="))+src.slice(src.indexOf("let litTarget"),src.indexOf("let tapped")),ctx);
 const f=traveler("01020304");
 T.Time.deltaTime=.033;
