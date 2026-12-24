@@ -1200,6 +1200,43 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  await assert.rejects(rpc("select public.tcw_session_play($1) state",[token]),/session ended/);
  await db.exec("reset role");
  await db.exec(readFileSync(new URL("../db/account-cutover.sql",import.meta.url),"utf8"));
+ // Additive vegetable garden migration in a populated, authenticated world.
+ await db.exec("reset role");
+ const beforeObjects=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+ await db.exec(readFileSync(new URL("../db/vegetable-gardens.sql",import.meta.url),"utf8"));
+ assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,beforeObjects);
+ assert.equal((await db.query("select count(*)::int n from tcw.crop_plots")).rows[0].n,27);
+ const relocate=async n=>db.exec("reset role;update tcw.players set x=-7.7,z=-19.6,loft=false,hand=null,started=null,stamp=0 where account='00000000-0000-4000-8000-000000000"+n+"'");
+ await relocate(102);await user(102);
+ let crops=await rpc("select public.tcw_session_play($1) state",[other]);
+ const farming=(session,op,id,rev,x=-7.7,z=-19.6)=>rpc("select public.tcw_session_play($1,$2,$3,$4,$5,0,$6) state",[session,op,String(id),x,z,rev]);
+ assert(crops.crops.find(c=>c.id===1).ready<=crops.now);
+ const rev0=crops.rev;
+ crops=await farming(other,"crop_harvest",1,crops.rev);
+ assert.equal(crops.bag.filter(i=>i.sku==="turnip").length,2);
+ assert.equal(crops.bag.filter(i=>i.sku==="turnipSeed").length,2);
+ await assert.rejects(farming(other,"crop_harvest",1,rev0),/Refresh inventory/);
+ await assert.rejects(farming(other,"crop_harvest",1,crops.rev),/not ripe/);
+ crops=await farming(other,"crop_sow",1,crops.rev);
+ assert.equal(crops.bag.filter(i=>i.sku==="turnipSeed").length,1);
+ assert(crops.crops.find(c=>c.id===1).ready>crops.now);
+ await assert.rejects(farming(other,"crop_sow",1,crops.rev),/already planted/);
+ await assert.rejects(farming(other,"crop_harvest",1,crops.rev),/not ripe/);
+ // A second authenticated inhabitant may gather ripe communal produce, but
+ // cannot harvest it prematurely or successfully collect the same bed twice.
+ await relocate(101);await user(101);await rpc("select public.tcw_enter($1,$2::jsonb) state",[token,jwk]);
+ let secondCrop=await rpc("select public.tcw_session_play($1) state",[token]);
+ await assert.rejects(farming(token,"crop_harvest",1,secondCrop.rev),/not ripe/);
+ await db.exec("reset role;update tcw.crop_plots set planted=planted-720000,ready=ready-720000 where id=1");
+ await user(101);secondCrop=await farming(token,"crop_harvest",1,secondCrop.rev);
+ assert(secondCrop.bag.filter(i=>i.sku==="turnip").length>=2);
+ await user(102);crops=await rpc("select public.tcw_session_play($1) state",[other]);
+ assert.equal(crops.crops.find(c=>c.id===1).planted,null);
+ await assert.rejects(farming(other,"crop_harvest",1,crops.rev),/not ripe/);
+ await assert.rejects(farming(other,"crop_sow",27,crops.rev),/beside the garden/);
+ await assert.rejects(db.query("select * from tcw.crop_plots"));
+ console.log("Communal vegetables: preserved world, 27 shared beds, seed conservation, ripeness, competition, distance and private authority passed");
+ await db.exec("reset role");
  await db.exec("set role anon");await assert.rejects(rpc("select public.tcw_character() state"));
  await assert.rejects(db.query("select public.tcw_play()"));
  console.log("Accounts: verified users, unique names, validated appearance, secure guest claim, preserved IDs and inventory, new spawn gold, single lease, cross-device transfer, private identity and retired guest endpoint passed");

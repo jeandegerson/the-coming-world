@@ -1,3 +1,4 @@
+import {CROP_KINDS,cropStage,cropLabel} from "./crops.js";
 import {millSnapshot,MILL_DEFAULT,ovenSlot} from "./mill.js";
 import {specialName} from "./dialogue-lines.js";
 import {portraits} from "./portraits.js";
@@ -86,6 +87,7 @@ function targetSubject(a) {
     const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
     return name||specialName(a.person)||shops[a.person]||"Person";
   }
+  if(a.crop!=null)return cropLabel(a.kind)+" bed";
   if(a.organ)return a.organ==="play"?"Organ":"Bellows";
   if(a.mill)return ({hopper:"Hopper",lever:"Mill",sack:"Flour sack",oven:"Oven",dough:"Kneading table"})[a.mill];
   if(a.horse)return a.horse;
@@ -143,12 +145,14 @@ async function act(op, id) {
   $("actions").textContent = "Updating…";
   try {
     const old=world.state;
-    const ok=await (op.startsWith("mill_")||["mix_dough","bake_bread"].includes(op)?activity.millAction(op,id):request(op,id));
+    const ok=await (op.startsWith("crop_")?activity.cropAction(op,id):op.startsWith("mill_")||["mix_dough","bake_bread"].includes(op)?activity.millAction(op,id):request(op,id));
     const s=world.state;
     if(ok && (op==="read" ? !!s.chest :
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
+    if(ok&&op==="crop_sow")note("Seed sown");
+    if(ok&&op==="crop_harvest")note("Vegetables and seed added to your bag");
     if(ok&&op==="mill_load")note("Wheat poured into the hopper");
     if(ok&&op==="mill_start")note("The stones begin to turn");
     if(ok&&op==="mill_stop")note("The stones stop");
@@ -232,8 +236,9 @@ export function draw() {
   }
   if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
   const millRules=a?.mill?(s.millRules||MILL_DEFAULT):null,mill=a?.mill?millSnapshot(s.mill,world.now(),millRules):null;
+  const crop=a?.crop!=null?s.crops?.find(c=>c.id===a.crop):null,cropStatus=crop?cropStage(crop,world.now()):null,cropSeeds=crop?s.bag.filter(i=>i.sku===CROP_KINDS[crop.kind]?.seed).length:0;
   const ovenItems=(s.floor||[]).filter(ovenSlot),ovenKey=ovenItems.map(o=>[o.id,o.ready<=world.now()]);
-  const key = JSON.stringify([ovenKey,mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const key = JSON.stringify([cropStatus,cropSeeds,ovenKey,mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id,i?.sku, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -302,7 +307,18 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.mill&&!s.started&&!currentSeat()){
+  if(crop&&!s.started&&!currentSeat()){
+    const def=CROP_KINDS[crop.kind];
+    if(cropStatus===0){
+      if(cropSeeds&&(!i||i.sku===def.seed))button(bar,"Sow "+def.name.toLowerCase(),()=>act("crop_sow",crop.id));
+      else if(cropSeeds)part(bar,"small","","Stow your item");
+      else part(bar,"small","","Seed needed");
+    }else if(cropStatus===3){
+      if(!i)button(bar,"Harvest "+def.name.toLowerCase(),()=>act("crop_harvest",crop.id));
+      else part(bar,"small","","Free your hands");
+    }else part(bar,"small","","Growing");
+  }
+  else if(a?.mill&&!s.started&&!currentSeat()){
     const owned=mill.owner===s.id,free=!mill.owner||owned;
     const amount=(op,sku,max)=>transfer(op,{id:sku,sku,count:max,mill:true});
     if(a.mill==="hopper"){
@@ -416,7 +432,7 @@ export function draw() {
   }
   else if(a?.sku && a.floor)
     button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>transfer("pickup",a));
-  else if (a && !home && a.camp==null && !a.mill)
+  else if (a && !home && a.camp==null && !a.mill && a.crop==null)
     button(bar, "Sit down", () => {
       choice = null;
       sit(a);

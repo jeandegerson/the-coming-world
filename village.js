@@ -84,6 +84,118 @@ export function frontage(x,z,s,h,v,K){
  }
 }
 
+// The old seven burials remain where they were. Extend the consecrated
+// ground from the church's eastern aisle, leaving the eastern wood's
+// established trees, riverbank, bench and paths in place.
+const oldGraves=Array.from({length:7},(_,i)=>[7.4+1.41*(i%3),86+1.74*Math.floor(i/3)+.31*cos(i)]);
+const addedGraves=[
+ [8.88,89.84,"earth"],[10.32,89.91,"cross"],[11.82,89.92,"stone"],
+ [7.48,93.08,"stone"],[8.97,93.2,"earth"],[10.47,93.11,"cross"],[12,93.22,"slab"],
+ [7.54,95.34,"cross"],[9.02,95.45,"stone"],[10.54,95.37,"slab"],[12.04,95.48,"earth"],
+];
+export const churchyardPaths=[
+ [[13.20,80.25],[14.50,81.10],[14.50,83.05],[13.65,84.70],[13.65,97.80]],
+ [[4.05,91.80],[13.65,91.80]]
+];
+// Used only for grass emission; ground, resource locations and tree
+// generation are unchanged. The meadow's random stream is preserved.
+export function churchyardClearing(x,z){
+ if(x<3||x>16||z<79||z>99)return false;
+ for(const [gx,gz] of [...oldGraves,...addedGraves])
+  if(abs(x-gx)<.45&&abs(z-gz)<.79)return true;
+ for(const route of churchyardPaths)for(let i=1;i<route.length;i++){
+  const [a,b]=route[i-1],[c,d]=route[i];
+  const dx=c-a,dz=d-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+  if(hypot(x-a-t*dx,z-b-t*dz)<.73)return true;
+ }
+ return false;
+}
+
+function churchyard(K){
+ const {stone,timber,terrain:H,sage,spruce,sheet}=K;
+ const b=piece;
+ const weathered=Surface("Weathered grave stone",[104,100,83],2),turf=Surface("Settled earth",[89,87,62],2),
+ gravel=Surface("Churchyard gravel",[139,124,96],2),dark=Surface("Incised stone",[72,67,54],-1);
+ gravel.WorldScale=.24;
+ // Ribbon conforms to the real terrain and includes broad, level gateways.
+ for(let j=0;j<churchyardPaths.length;j++){
+  const walk=churchyardPaths[j],rows=[];
+  for(let i=0;i<walk.length;i++){
+   const [x,z]=walk[i],[a,c]=walk[Math.max(0,i-1)],[u,v]=walk[Math.min(walk.length-1,i+1)];
+   const l=hypot(u-a,v-c)||1;
+   const width=.63+(i%2)*.045;
+   rows.push([-1,0,1].map(k=>{
+    const X=x+k*width*(v-c)/l,Z=z-k*width*(u-a)/l;
+    return V(X,H(X,Z)+.015+(j===1?.003:0),Z);
+   }));
+  }
+  sheet("Churchyard footpath",gravel,rows,rows[0][1]);
+ }
+ for(let i=0;i<oldGraves.length;i++){
+  const [x,z]=oldGraves[i];
+  b("Unmarked grave",x,.027,z,.78,.085,1.39,stone).rotation.y=.045*i;
+  b("Headstone",x,.23,z+.56,.42,.51+.18*sin(i),.15,ash,true).rotation.z=.082*cos(i);
+ }
+ const cross=(x,y,z,h,t,material)=>{
+  b("Grave cross upright",x,y+h/2,z,t,h,t,material,true);
+  b("Grave cross arms",x,y+h*.72,z,h*.55,t,t,material);
+ };
+ for(let i=0;i<addedGraves.length;i++){
+  const [x,z,kind]=addedGraves[i],y=H(x,z),head=z+.57;
+  if(kind==="slab"){
+   b("Medieval grave slab",x,y+.045,z,.75,.13,1.36,weathered);
+   b("Slab incised cross long",x,y+.117,z,.035,.008,.64,dark);
+   b("Slab incised cross arms",x,y+.119,z+.21,.28,.008,.035,dark);
+  }else{
+   Oval("Settled grave mound",null,V(x,y+.028,z),V(.78,.19,1.43),turf);
+   if(kind==="cross"){
+    b("Cross footing",x,y+.062,head,.32,.125,.24,weathered);
+    cross(x,y+.117,head,.61+.045*sin(i),.082,i%2?timber:weathered);
+   }else if(kind==="stone"){
+    const h=.44+.12*(1+sin(i*.94));
+    b("Worn grave marker",x,y+h*.46,head,.40,h*.92,.12,weathered,true);
+    b("Weathered crown",x,y+h*.87,head,.30,.13,.13,ash).rotation.z=.11*cos(i);
+    b("Marker incised vertical",x,y+h*.49,head-.064,.019,.20,.012,dark);
+    b("Marker incised crossarm",x,y+h*.56,head-.065,.13,.019,.012,dark);
+   }else{
+    // Older earth burials need not all have durable memorials.
+    b("Small grave footstone",x,y+.12,head,.24,.26,.18,ash,true);
+   }
+  }
+  // Sparse grass/lichen at the edges, with no enclosing uniform floral beds.
+  if(i%3===1)for(let k=0;k<3;k++)
+   Oval("Grave lichen",null,V(x+(.29+.03*sin(k))*cos(k*2),y+.045,z-.42+k*.11),V(.17,.08,.14),k%2?moss:sage);
+ }
+ // Low masonry follows the terrain. The church's existing east wall is
+ // the west boundary up to the chancel; three actual openings lead away.
+ const walls=[
+  [[5.02,84.70],[12.70,84.70]],[[14.60,84.70],[15.02,84.70]],
+  [[15.02,84.70],[15.02,97.25]],
+  [[5.02,97.25],[12.70,97.25]],[[14.60,97.25],[15.02,97.25]],
+  [[5.02,90.22],[5.02,90.85]],[[5.02,92.75],[5.02,97.25]]
+ ];
+ for(let j=0;j<walls.length;j++){
+  const [[x,z],[u,v]]=walls[j],dx=u-x,dz=v-z,len=hypot(dx,dz),station=t=>[x+dx*t,z+dz*t],across=abs(dx)>abs(dz);
+  const n=Math.max(1,Math.ceil(len/.72)),d=len/n;
+  for(let k=0;k<n;k++){
+   const [X,Z]=station((k+.5)/n),y=H(X,Z),height=.57+.045*sin(j*3+k*1.83);
+   b("Churchyard wall",X,y+height*.5,Z,across?d+.012:.43,height,across?.43:d+.012,stone,true);
+   b("Wall coping",X,y+height+.045,Z,across?d+.012:.53,.115,across?.53:d+.012,k%3?ash:weathered).rotation.y=.035*sin(k+j);
+   if(k%5===1&&len>2)b("Wall lichen",X+(across?0:.22),y+.31,Z+(across?.22:0),across?.15:.023,.096,across?.023:.18,moss);
+  }
+ }
+ const posts=[[12.70,84.70],[14.60,84.70],[12.70,97.25],[14.60,97.25],[5.02,90.85],[5.02,92.75]];
+ for(const [x,z] of posts){
+  const y=H(x,z);
+  b("Churchyard gate pier",x,y+.40,z,.43,.80,.43,stone,true);
+  b("Gate pier cap",x,y+.83,z,.54,.13,.54,ash);
+ }
+ // A single unadorned communal cross, rather than modern monuments or
+ // anachronistic inscriptions, stands at the far end of the old burial yard.
+ b("Churchyard cross plinth",10.55,H(10.55,96.63)+.105,96.63,.66,.21,.56,weathered,true);
+ cross(10.55,H(10.55,96.63)+.21,96.63,1.02,.135,ash);
+}
+
 export function commons(K){
  const {timber,stone,linen,iron,madder,sage,grain,leather,spruce,paving,roof,earth,sheet,terrain:H,RegisterSeat,RiverCenter,riverWidth,waterLevel}=K;
  const b=piece;
@@ -163,11 +275,7 @@ export function commons(K){
   ownBuildingPart(b("Bundle",x,2.38,80.02,.13,.45+.12*cos(i),.142,i%2?sage:moss),"West range").rotation.z=.14*sin(i);
  }
  ownBuildingPart(b("Hanging rod",-25,2.69,80.02,2.6,.06,.07,timber),"West range");
- for(let i=0;i<7;i++){
-  const x=7.4+1.41*(i%3),z=86+1.74*Math.floor(i/3)+.31*cos(i);
-  b("Unmarked grave",x,.027,z,.78,.085,1.39,stone).rotation.y=.045*i;
-  b("Headstone",x,.23,z+.56,.42,.51+.18*sin(i),.15,ash,true).rotation.z=.082*cos(i);
- }
+ churchyard(K);
  // Terrace edges are short strips conforming to the ground, not level slabs.
  function strip(n,m,centres,r,dy=.045){
   const rows=centres.map(([x,z],i)=>{

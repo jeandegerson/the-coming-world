@@ -1,5 +1,8 @@
 import {V,Block,custom,Oval,Form,Surface,groundFindBatch} from "./render.js";
+import {cropModel,CROP_KINDS} from "./crops.js";
 export const finds={
+  turnip:["Turnip","",true],cabbage:["Cabbage","",true],leek:["Leek","",true],
+  turnipSeed:["Turnip seed",""],cabbageSeed:["Cabbage seed",""],leekSeed:["Leek seed",""],
   acorn:["Acorn","🌰"],hazelnut:["Hazelnut","🌰"],
   apples:["Apple","🍎",true],pear:["Pear","🍐",true],blackberry:["Blackberries","🫐",true],
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
@@ -126,7 +129,15 @@ export function specimen(root,k,wild,id=""){
 
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
-  if(k==="wheat"){
+  if(CROP_KINDS[k]){
+    cropModel(root,k,3,true,seed);root.scaling.setAll(.72);
+    if(k==="turnip")root.position.y+=.035;
+  }else if(k.endsWith("Seed")&&CROP_KINDS[k.slice(0,-4)]){
+    const cloth=dye(179,157,118),stitch=dye(98,70,43);
+    Form(root,"Linen seed pouch",cloth,[-.10,.085,.056],[-.04,.115,.078],[.09,.06,.049],[.12,.045,.037]);
+    Block("Seed pouch tie",V(0,.117,0),V(.105,.025,.085),stitch,false,root);
+    Oval("Seed label",root,V(0,-.018,.068),V(.077,.069,.015),k==="turnipSeed"?purple:k==="cabbageSeed"?leaf:gold);
+  }else if(k==="wheat"){
     // Rooted sheaves use the exact same sculpted silhouettes as the field.
     // Their taller ripe heads and fuller bundle distinguish gatherable grain.
     const batch=wheatBatch();

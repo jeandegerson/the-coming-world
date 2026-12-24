@@ -1,3 +1,4 @@
+import {CROP_PLOTS,CROP_KINDS,cropStage,buildCropFields,syncCrops} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
 import {buildOrgan} from "./organ-model.js";
 import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organAnimation} from "./organ-play.js";
@@ -1059,6 +1060,21 @@ function updateFocus(time){
       best=score;action=a;
     }
   }
+  // Beds expose their own physical actions even when empty. Select the
+  // closest visible plot toward the player, not a tiny individual leaf.
+  if(!action&&!seat&&world.online&&world.state.crops?.length&&Math.hypot(pos.x+6,pos.z+23.85)<22){
+    for(const plot of CROP_PLOTS){
+      const row=world.state.crops.find(c=>c.id===plot.id);if(!row)continue;
+      const dx=plot.x-pos.x,dz=plot.z-pos.z,d=Math.hypot(dx,dz);
+      if(d>2.34||d<.08||dx*forwardX+dz*forwardZ<d*.40)continue;
+      const y0=T.floorHeight(plot.x,plot.z),stage=cropStage(row,world.now());
+      const p=V(plot.x,y0+(stage===3?.31:.10),plot.z),screen=project(p);
+      if(screen.z<=0||screen.z>=1||screen.y>innerHeight*.97||screen.y<0||Math.abs(screen.x-x)>Math.min(innerWidth*.44,innerHeight*.27))continue;
+      const score=Math.abs(screen.x-x)+Math.abs(screen.y-y)*.2+d*innerHeight*.06;
+      if(score>=best||obstructed(pos.add(V(0,1.25,0)),p,{}))continue;
+      best=score;action={crop:plot.id,kind:plot.kind,stage};
+    }
+  }
   if(!action&&!seat&&pitch>.14&&held()?.sku==="log"&&Camp.site(pos,yaw,free))action={build:true};
   focusAction(action);
 }
@@ -1396,6 +1412,18 @@ activity.millAction=async(op,count)=>{
    if(!await request("save"))return false;
    return await request(op,String(count??1));
  }finally{activity.millWorking=null;}
+};
+activity.cropAction=async(op,id)=>{
+ const plot=CROP_PLOTS.find(p=>p.id===Number(id));
+ if(!plot||mounted||seat||sleeping||boat.mine||activity.swimming||activity.down||activity.cropWorking)return false;
+ if(Math.hypot(plot.x-pos.x,plot.z-pos.z)>2.35)return note("Move beside the bed");
+ const start=pos.clone();activity.cropWorking=true;
+ facing=Math.atan2(plot.x-pos.x,plot.z-pos.z);activity.gathered=performance.now();
+ try{
+  await new Promise(resolve=>setTimeout(resolve,720));
+  if(Math.hypot(pos.x-start.x,pos.z-start.z)>.32||mounted||seat||sleeping||boat.mine||activity.down)return false;
+  return await request(op,String(id));
+ }finally{activity.cropWorking=false;}
 };
 activity.atShop=id=>{
  const worker=homes[id]?.worker;
@@ -2035,6 +2063,7 @@ function frame() {
       o.fall=null;
     }
   }
+  syncCrops(world.state,now,pos,T.floorHeight);
   for(const o of drops.values())if(o.appear&&now>=o.appear){refreshDrops(world.state);break}
   T.burnLogs(performance.now());
   const sacristan=homes[23]?.worker;
@@ -2159,6 +2188,7 @@ function frame() {
 }
 async function run() {
   T.town();
+  buildCropFields(T.floorHeight);
   buildOrgan();
   berryPlants(T.floorHeight);
   stable();

@@ -1,7 +1,7 @@
 import {appearance as characterLook,COLORS,SKINS,HAIR} from "./identity.js";
 import {MILL,buildMill,millHeight,inMill,BAKER,bakeryCount,bakerPhase} from "./mill.js";
 import {terrainTint} from "./landscape.js";
-import {frontage,commons,landings} from "./village.js";
+import {frontage,commons,landings,churchyardClearing} from "./village.js";
 import {buildWood} from "./longwood.js";
 import {H,ground,brook,width as brookWidth,water as brookWater} from "./woodmap.js";
 import {walkHeight,westTrack,channel as alpineChannel,streamWidth as alpineWidth,streamSurface as alpineWater} from "./alp.js";
@@ -3597,12 +3597,14 @@ function Meadows() {
           b = z + r() * 0.42,
           h = 0.13 + r() * 0.27,
           k = v.length;
-        v.push(
-          V(a, y, b),
-          V(a + 0.048, y, b + 0.036),
-          V(a + 0.23 * r() - 0.064, y + h, b + 0.11 * r()),
-        );
-        t.push(k, k + 1, k + 2);
+        const tipX=a+0.23*r()-0.064,tipZ=b+0.11*r();
+        // Consume the same seeded random samples so existing tree anchors
+        // and remaining grass positions stay exactly unchanged. Five or six blades
+        // per tuft instead of seven pay for the new churchyard geometry
+        // while retaining the same meadow distribution and silhouette.
+        if(churchyardClearing(a,b)||j===6||(j===5&&i%2===0))continue;
+        v.push(V(a,y,b),V(a+.048,y,b+.036),V(tipX,y+h,tipZ));
+        t.push(k,k+1,k+2);
       }
     }
     if (t.length) {
