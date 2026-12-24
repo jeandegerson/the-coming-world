@@ -6,7 +6,7 @@ const elements={actions:el(),items:el(),bag:el(),message:el(),timer:el()};
 const world={state:{bag:[],floor:[],stock:[]},now:()=>1000};
 let looked=0,chopped=null,talked=null,sheared=null;
 let now=1000;world.now=()=>now;
-const ctx={MILL_DEFAULT:{capacity:20,ratio:2},millSnapshot:s=>s||{owner:null,wheat:0,flour:0,running:false},world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{shear(id){sheared=id},talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{wheat:["Wheat",""],flour:["Flour",""],dough:["Dough",""],shears:["Shears",""],wool:["Wool",""]},portion:()=>1,
+const ctx={ovenSlot:i=>i?.hearth===-1||i?.hearth===-2,MILL_DEFAULT:{capacity:20,ratio:2},millSnapshot:s=>s||{owner:null,wheat:0,flour:0,running:false},world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{shear(id){sheared=id},talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{wheat:["Wheat",""],flour:["Flour",""],dough:["Dough",""],shears:["Shears",""],wool:["Wool",""]},portion:()=>1,
  document:{getElementById:k=>elements[k],createElement:el}};
 const source=readFileSync("ui.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 runInNewContext(source+"\ncurrentSeat=()=>null; stand=()=>{};",ctx);
@@ -81,3 +81,9 @@ hand("flour");select({mill:"oven"});assert.deepEqual(rows(),[["Flour:","Stow","D
 select({mill:"dough"});assert.deepEqual(rows(),[["Kneading table:","Mix dough"],["Flour:","Stow","Drop"]]);
 hand("dough");select({mill:"oven"});assert.deepEqual(rows(),[["Oven:","Bake bread"],["Dough:","Stow","Drop"]]);
 console.log("Mill stations, ownership, wheat/flour non-edible actions and baking passed");
+
+const loaf={id:"loaf",sku:"bread",hearth:-1,ready:2000,remaining:40000,floor:true};
+now=1000;world.state.floor=[loaf];hand(null);select({mill:"oven"});assert.deepEqual(rows(),[["Oven:","timer"]]);
+now=2001;select({mill:"oven"});assert.deepEqual(rows(),[["Oven:","Pick up bread"]]);
+select({...loaf,ovenBread:true});assert.deepEqual(rows(),[["Oven:","Pick up bread"]]);
+world.state.floor=[];select({mill:"oven"});assert.deepEqual(rows(),[]);

@@ -1,4 +1,4 @@
-import {MILL,millUpper,inMill,inBakery,millFrame} from "./mill.js";
+import {MILL,millUpper,inMill,inBakery,millFrame,ovenSlot,ovenStage} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
@@ -384,6 +384,7 @@ const resourceBatches=makeResourceBatches((x,z)=>T.indoorHeight(x,z,0));
 const pans=new Map();
 function panAction(o){
   const i=o.metadata;
+  if(ovenSlot(i))return {...i,ovenBread:true};
   return i.hearth==null?i:{fire:i.hearth,id:i.id,food:i.sku,seconds:Math.max(0,Math.ceil((i.ready-world.now())/1000))};
 }
 function refreshDrops(s){
@@ -419,16 +420,22 @@ function refreshDrops(s){
     // the exposed bank slopes up from the water rather than using valleyY.
     const y=wet?Math.max(wet.bed,wet.level):T.indoorHeight(i.x,i.z,i.loft?2.2:0);
     const hearth=i.hearth==null?null:i.hearth>=1000?Camp.camps.get(i.hearth):T.fires[i.hearth];
-    const cooking=!!hearth&&i.ready>world.now();
+    const oven=ovenSlot(i),now=world.now(),stage=oven?ovenStage(i,now,s.millRules?.bakeMs):null;
+    const cooking=(!!hearth||oven)&&i.ready>now;
+    if(oven&&stage===0)nextRoast=Math.min(nextRoast,i.ready-(s.millRules?.bakeMs||15000)/2);
     if(cooking)nextRoast=Math.min(nextRoast,i.ready);
-    if(o&&(o.metadata.x!==i.x||o.metadata.z!==i.z||!!o.metadata.loft!==!!i.loft||o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.metadata.ready!==i.ready)){
+    if(o&&(o.metadata.x!==i.x||o.metadata.z!==i.z||!!o.metadata.loft!==!!i.loft||o.metadata.hearth!==i.hearth||o.cooking!==cooking||o.ovenStage!==stage||o.metadata.ready!==i.ready)){
       o.dispose();drops.delete(i.id);o=null;
     }
     if(!o){
-      const appearance=cooking?{sku:i.sku==="cookedFish"?"fish":"meat",remaining:1}:i;
-      const where=hearth?hearth.p.add(V(0,.15,0)):V(i.x,y+(i.sku==="branch"?.038:i.sku==="stone"?.066:i.height??(i.sku==="gold"?.025:.087)),i.z);
+      const appearance=oven&&cooking?{sku:"dough",remaining:1}:cooking?{sku:i.sku==="cookedFish"?"fish":"meat",remaining:1}:i;
+      const where=oven?V(i.x,stage===2?.942:stage===1?.955:.925,i.z):hearth?hearth.p.add(V(0,.15,0)):V(i.x,y+(i.sku==="branch"?.038:i.sku==="stone"?.066:i.height??(i.sku==="gold"?.025:.087)),i.z);
       o=prop(appearance,null,where,portion(appearance,null,world.now()));
-      o.cooking=cooking;
+      o.cooking=cooking;o.ovenStage=stage;
+      if(oven){
+        o.rotation.y=Math.PI/2;
+        o.scaling.setAll(stage===0?.65:stage===1?.83:1.6);
+      }
       if(hearth){
         o.rotation.y=hearth.log.rotation.y-.22;
         if(i.sku==="cookedFish"){o.rotation.y+=Math.PI/2;o.rotation.z=Math.PI/2}
@@ -862,6 +869,7 @@ function pick(x,y){
     if(!o.isEnabled())continue;
     const a=o.topLog||o.metadata;
     if(activity.swimming&&!a.waterDrop)continue;
+    if(ovenSlot(a)&&(!inBakery(pos.x,pos.z)||pos.y>1.8||Math.hypot(pos.x-MILL.oven[0],pos.z-MILL.oven[2])>2.35))continue;
     if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
     const samples=a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
     for(const t of samples){
@@ -897,7 +905,7 @@ function updateFocus(time){
           !obstructed(pos.add(V(0,1.25,0)),tapped.point,a))return focusAction(a);
     }
     const o=drops.get(tapped.id);
-    if(o?.isEnabled()&&(!activity.swimming||o.metadata.waterDrop)&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
+    if(o?.isEnabled()&&(!ovenSlot(o.metadata)||(inBakery(pos.x,pos.z)&&pos.y<=1.8&&Math.hypot(pos.x-MILL.oven[0],pos.z-MILL.oven[2])<=2.35))&&(!activity.swimming||o.metadata.waterDrop)&&Math.hypot(yaw-tapped.yaw,pitch-tapped.pitch)<.14&&
        Math.hypot(o.metadata.x-pos.x,o.metadata.z-pos.z)<=(o.metadata.wild?3.2:3.59)&&
        Math.abs(o.position.y-pos.y)<1.95&&!obstructed(pos.add(V(0,1.25,0)),o.position,o.metadata))
       return focusAction(panAction(o));

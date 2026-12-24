@@ -5,10 +5,10 @@ import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 globalThis.BABYLON=B;
 const {turn,backstep,retreatYaw,smooth}=await import("../actors.js");
-const {MILL,millUpper,inMill}=await import("../mill.js");
+const {MILL,millUpper,inMill,inBakery,ovenSlot}=await import("../mill.js");
 const src=readFileSync("main.js","utf8");
 const V=(...v)=>new B.Vector3(...v);
-const ctx={MILL,inMill,millUpper,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
+const ctx={MILL,inMill,millUpper,inBakery,ovenSlot,attackPace,footSpeed,waterSpeed,movementEffort,swingEffort,physical:()=>1,spendEffort:()=>{},pans:new Map(),panAction:o=>o.metadata,duelUpdate:0,duelWear:0,smooth,turn,backstep,retreatYaw,performance,V,B,T:{indoorHeight:()=>0,waterContact:()=>null,waterLevel:()=>-.54,fires:[],doors:[]},pos:V(),yaw:0,pitch:0,f:{},seat:null,world:{state:{},preview:true},
   innerWidth:844,innerHeight:390,reading:false,document:{},$:()=>({hidden:true}),
   passage:false,stair:null,cutting:null,shearJob:null,mounted:false,sleeping:false,boat:{root:{position:V()}},
   activity:{canTalk:()=>true,canTrade:()=>true,atShop:()=>true},animals:[],homes:[],drops:new Map(),targets:[],

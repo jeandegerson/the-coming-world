@@ -4,6 +4,7 @@ import {runInNewContext} from "node:vm";
 import {R,T} from "../tools/scene.mjs";
 import {prop,portion} from "../actors.js";
 import {resourceDistance,distantResource} from "../gather.js";
+import {MILL,inBakery,ovenSlot,ovenStage} from "../mill.js";
 const V=R.V,src=readFileSync("main.js","utf8"),drops=new Map();
 const z=55.6778,cx=T.RiverCenter(z);
 const rod={id:"dropped-rod",sku:"rod",x:31.8786,z,remaining:40000,dropped:10};
@@ -13,7 +14,7 @@ const floor=[rod,{...rod,id:"wet-rod",x:cx},{...rod,id:"wet-gold",sku:"gold",x:c
  {...rod,id:"bridge-rod",x:T.RiverCenter(36.6),z:36.6},
  {...rod,id:"lake-rod",x:113,z:149}];
 const wild=[{...rod,id:"wild-stone",sku:"stone",x:cx}];
-const context={T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
+const context={MILL,inBakery,ovenSlot,ovenStage,T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
  world:{now:()=>2000,state:{},preview:true},Camp:{camps:new Map()},makeResourceBatches:()=>({sync(){}}),
  activity:{},stair:false,sleeping:false,passage:false,mounted:false,boat:{},cutting:false,shearJob:null,yaw:0,pitch:0,
  project:p=>({x:p.x*100,y:p.z*100,z:.5}),obstructed:()=>false,focusAction:a=>context.selected=a,
@@ -56,3 +57,15 @@ assert.equal(new Set([...drops.values()].filter(o=>o.metadata.sku==="stone").map
 context.refreshDrops({floor:[pile[0],stones[0],loft],wild:[]});
 assert.equal(drops.get("coin-00").metadata.pile,1);assert.equal(drops.get("coin-00").position.x,42);
 console.log("Capped visible gold and stone piles preserve full counts; shrink after pickup, separate lofts");
+
+// A bake is a real persistent floor object, rendered at oven-deck height.
+context.activity.swimming=false;context.pos=V(13.7,0,30.38);
+let now=1000;context.world.now=()=>now;
+const loaves=[{id:"a",sku:"bread",hearth:-1,ready:16000,remaining:40000,x:15.22,z:30.17},{id:"b",sku:"bread",hearth:-2,ready:16000,remaining:40000,x:15.22,z:30.59}];
+context.refreshDrops({floor:loaves});R.bake();
+assert.equal(drops.get("a").ovenStage,0);assert.equal(drops.get("a").name,"dough");assert(drops.get("a").position.y>.85);
+context.pick(1522,3017);assert.equal(context.selected.id,"a");assert(context.selected.ovenBread);
+now=9000;context.refreshDrops({floor:loaves});assert.equal(drops.get("a").ovenStage,1);
+now=16000;context.refreshDrops({floor:loaves});assert.equal(drops.get("a").ovenStage,2);assert.equal(drops.get("a").name,"bread");
+context.refreshDrops({floor:[loaves[1]]});assert(!drops.has("a"));assert(drops.has("b"));
+console.log("Visible oven dough, risen dough, finished bread and individual pickup snapshots passed");

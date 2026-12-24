@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {R,T,L} from "../tools/scene.mjs";
-import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame} from "../mill.js";
+import {MILL,MILL_DEFAULT,MILL_DRIVE,millAngles,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame,ovenStage,ovenSlot} from "../mill.js";
 import {trips} from "../routes.js";
 const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
 const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
@@ -85,3 +85,6 @@ for(let j=0;j<100;j++)millFrame(idle,rules,time+49000+j*33,V(100,0,130),null,aud
 assert.equal(cues.length,0);
 assert(R.targets.filter(o=>o.action.mill==="hopper").length>=6);
 console.log("24:12 mechanical drive, clutch easing and bounded spatial sound passed");
+
+assert(ovenSlot({hearth:-1})&&ovenSlot({hearth:-2})&&!ovenSlot({hearth:1}));
+const loaf={ready:15000};assert.equal(ovenStage(loaf,0),0);assert.equal(ovenStage(loaf,7500),1);assert.equal(ovenStage(loaf,15000),2);

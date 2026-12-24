@@ -410,26 +410,32 @@ function BakeryKitchen(x,z){
   const b=(n,X,Y,Z,w,h,d,m,solid=false)=>Piece(n,X,Y,Z,w,h,d,m,solid);
   b("Oven masonry base",15.67,.39,oz,1.24,.78,1.92,stone,true);
   b("Oven baking hearth",15.62,.79,oz,1.37,.12,1.98,paving,true);
-  Oval("Vaulted baking chamber",null,V(15.68,1.17,oz),V(1.15,.77,1.79),brick);
-  b("Oven face left",15.10,1.075,oz-.70,.14,.51,.43,brick,true);
-  b("Oven face right",15.10,1.075,oz+.70,.14,.51,.43,brick,true);
-  const ring=(a,r)=>[1.075+r*Math.sin(a),oz+r*Math.cos(a)];
-  for(let j=0;j<9;j++){
-    const a=j*Math.PI/9,beta=(j+1)*Math.PI/9;
-    const pts=[ring(a,.46),ring(beta,.46),ring(beta,.63),ring(a,.63)];
-    custom("Oven arch block",pts.map(([Y,Z])=>V(14.99,Y,Z)),[0,1,2,0,2,3],j%3?brick:stone);
+  // A real hollow chamber with a recessed back, not a dark panel
+  // painted over a solid dome. The bread rests on the stone deck.
+  const front=14.99,back=16.20, spring=1.13, radius=.65, outer=.79;
+  const ring=(x,a,r)=>V(x,spring+r*Math.sin(a),oz+r*Math.cos(a));
+  const inner=Surface("Warm oven lining",[128,79,47],2);
+  inner.Glow=.19;
+  for(const sign of [-1,1]){
+    b("Oven side masonry",15.61,.99,oz+sign*.72,1.22,.29,.23,brick,true);
+    const q=b("Oven jamb",15.04,.99,oz+sign*.72,.19,.29,.25,brick);
+    q.action={mill:"oven"};
   }
-  b("Oven dark opening",15.035,.985,oz,.028,.30,.92,soot);
-  const arch=Array.from({length:11},(_,j)=>{const [Y,Z]=ring(j*Math.PI/10,.46);return V(15.035,Y,Z)});
-  custom("Sooted baking vault",[V(15.035,1.075,oz),...arch],Array.from({length:10},(_,i)=>[0,i+1,i+2]).flat(),soot);
-  const hearth=b("Oven loading ledge",14.94,.84,oz,.34,.08,1.04,paving);
+  for(let j=0;j<12;j++){
+    const a=j*Math.PI/12,beta=(j+1)*Math.PI/12;
+    const f=ring(front,a,radius),g=ring(front,beta,radius),h=ring(front,beta,outer),i=ring(front,a,outer);
+    custom("Oven arch block",[f,g,h,i],[0,1,2,0,2,3],j%3?brick:stone);
+    custom("Oven vault exterior",[i,h,ring(back,beta,outer),ring(back,a,outer)],[0,1,2,0,2,3],brick);
+    custom("Oven vault interior",[f,ring(back,a,radius),ring(back,beta,radius),g],[0,1,2,0,2,3],inner);
+    custom("Oven rear arch",[V(back,spring,oz),ring(back,a,radius),ring(back,beta,radius)],[0,1,2],soot);
+  }
+  b("Oven back wall",16.18,.99,oz,.13,.29,1.30,inner);
+  const hearth=b("Oven loading ledge",14.94,.84,oz,.34,.08,1.35,paving);
   hearth.action={mill:"oven"};
-  const mouth=b("Baking oven",15.015,1.14,oz,.025,.39,.75,soot);
-  mouth.action=hearth.action;
-  for(let j=0;j<5;j++)Oval("Oven embers",null,V(15.025,.865,oz-.35+j*.17),V(.14,.04,.13),coal);
-  Oval("Mill work lamp",null,V(15.03,.88,oz),V(.10,.025,.11),coal);
-  b("Oven smoke hood",15.65,1.60,oz,.84,.39,.68,brick);
-  b("Oven flue",16.08,1.91,oz,.49,.38,.58,brick,true);
+  for(let j=0;j<7;j++)Oval("Oven embers",null,V(15.96,.87,oz-.42+j*.14),V(.18,.055,.14),coal);
+  Oval("Mill work lamp",null,V(15.84,.91,oz),V(.10,.025,.11),coal);
+  b("Oven smoke hood",15.83,1.95,oz,.68,.31,.68,brick);
+  b("Oven flue",16.08,2.12,oz,.49,.38,.58,brick,true);
   b("Chimney",16.59,3.34,oz,.57,4.56,.66,stone,true);
   b("Coping",16.59,5.68,oz,.78,.13,.82,paving);
   b("Chimney mouth",16.59,5.755,oz,.46,.025,.49,iron);
