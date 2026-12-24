@@ -420,7 +420,7 @@ export function lightPixels(){
 export function building(...rects){
   const start=pending.length;
   // Mark architectural pieces for complete rather than partial transparency.
-  const owner={rects,parts:new Set()};
+  const owner={rects,parts:new Set(),bottom:Infinity,top:-Infinity,base:Infinity};
   return ()=>{
     for(let i=start;i<pending.length;i++)pending[i].owner??=owner;
     buildings.add(owner);
@@ -429,6 +429,8 @@ export function building(...rects){
 
 const streets=new Map(), fading=new Set(), dirty=new Set(),buildings=new Set();
 const cutRect=new B.Vector4(0,0,0,0);
+const foreignRects=Array.from({length:3},()=>new B.Vector4(0,0,0,0));
+const foreignLevels=V(1e6,1e6,1e6);
 let cutLevel=-1;
 function occupiedBuilding(pos){
   let selected=null,best=Infinity;
@@ -454,33 +456,23 @@ function partWorld(part){
   const c=Math.cos(parent.rotation.y),s=Math.sin(parent.rotation.y);
   return {x:parent.position.x+c*mid.x+s*mid.z,y:mid.y+parent.position.y,z:parent.position.z+c*mid.z-s*mid.x,w:Math.abs(c)*h.x+Math.abs(s)*h.z,d:Math.abs(c)*h.z+Math.abs(s)*h.x,hh:h.y};
 }
-const stairPiece=/^(oak stair|stair string|gallery rail|baluster|mill stair (post|stringer|handrail)|mill loft (bottom rail|guardrail|baluster))$/i;
+const primaryStair=/^(oak stair|stone step|loft step|winding stair|handrail|worn handrail|oak rail post|stair (string|guard( rail)?|post|rail|brace|curb)|mill stair (post|stringer|handrail))$/i;
+const stairPiece=/^(oak stair|stone step|loft step|winding stair|handrail|worn handrail|oak rail post|stair (string|guard( rail)?|post|rail|brace|curb)|gallery (end )?rail|baluster|mill stair (post|stringer|handrail)|mill loft (bottom rail|guardrail|baluster))$/i;
 const wallDecor=/^(woven wall hanging|wall hanging|hanging|woven lozenge|border)$/i;
 function onCameraFacade(part,p,owner,eye,pos){
-  if(p.y+p.hh<pos.y+.12)return false;
-  const stair=stairPiece.test(part.name),decor=wallDecor.test(part.name);
-  if(!stair&&!decor&&furniture.test(part.name))return false;
-  const structural=wallPiece.test(part.name)||decor||stair||
+  if(p.y+p.hh<pos.y+.12||stairPiece.test(part.name))return false;
+  const decor=wallDecor.test(part.name);
+  if(!decor&&furniture.test(part.name))return false;
+  const structural=wallPiece.test(part.name)||decor||
     part.solid&&p.hh>.38&&Math.min(p.w,p.d)<.36&&Math.max(p.w,p.d)>.40;
   if(!structural)return false;
   for(const [x,z,w,d] of owner.rects){
-    // The camera-facing outer shell is one cutaway, even when individual
-    // windows or piers do not obscure the character itself. Preserve
-    // opposite walls and furniture, and keep it tied to the occupied owner.
+    // Remove the occupied room's camera-side facade, not its navigable
+    // stairs, floor, rails, furniture, or the opposite wall.
     const atX=side=>Math.abs(p.x-(x+side*w))<.62&&Math.abs(p.z-z)<=d+p.d+.22;
     const atZ=side=>Math.abs(p.z-(z+side*d))<.62&&Math.abs(p.x-x)<=w+p.w+.22;
     if(eye.x>x+w-.12&&atX(1)||eye.x<x-w+.12&&atX(-1)||
        eye.z>z+d-.12&&atZ(1)||eye.z<z-d+.12&&atZ(-1))return true;
-    // A staircase or its rail on the near side of the active room is
-    // also part of the architectural cutaway. It can block the view of
-    // equipment and the lower half of the room without covering 60% of
-    // the character. Never cut steps below the player or on the far side.
-    if(stair&&(Math.abs(eye.x-x)>w-.12||Math.abs(eye.z-z)>d-.12)){
-      const dx=eye.x-pos.x,dz=eye.z-pos.z,len=Math.hypot(dx,dz)||1;
-      const f=((p.x-pos.x)*dx+(p.z-pos.z)*dz)/len;
-      const across=Math.abs((p.x-pos.x)*dz-(p.z-pos.z)*dx)/len;
-      if(f>.22&&f<len+.15&&across<Math.hypot(w,d)+.2&&p.y+p.hh>pos.y+.18)return true;
-    }
   }
   return false;
 }
@@ -497,7 +489,7 @@ function indoorCutaway(pos,eye,tick){
   }
   for(const part of owner.parts){
     const p=partWorld(part),low=p.y-p.hh,high=p.y+p.hh;
-    if(high<pos.y+.12)continue;
+    if(high<pos.y+.12||primaryStair.test(part.name)||!below&&stairPiece.test(part.name))continue;
     const upperSlab=below&&(low>=upper-.255||
       /loft floor|loft plank|upper landing|upper boards|wool runner|joist|floor beam/i.test(part.name)&&high>=upper-.28);
     const roof=roofPiece.test(part.name)||
@@ -505,12 +497,72 @@ function indoorCutaway(pos,eye,tick){
     if(!upperSlab&&!roof&&!onCameraFacade(part,p,owner,eye,pos))continue;
     part.seen=tick;part.goal=1;fading.add(part);
   }
+  return active;
+}
+// Select the complete obstructing building group, rather than revealing
+// isolated walls. This is modelled on RuneScape's selective roof removal:
+// the occupied tile and the finite camera-to-player corridor select groups.
+// A volume hit is needed, so a building behind the player or below a high
+// camera never disappears. Actual ground surfaces remain rendered.
+function corridorHit(eye,target,rect,base,top){
+  const [x,z,w,d]=rect;
+  const ox=eye.x,oy=eye.y,oz=eye.z,dx=target.x-ox,dy=target.y-oy,dz=target.z-oz;
+  let lo=0,hi=.98;
+  function slab(o,v,a,b){
+    if(Math.abs(v)<1e-8)return o>=a&&o<=b;
+    let t0=(a-o)/v,t1=(b-o)/v;if(t0>t1)[t0,t1]=[t1,t0];
+    lo=Math.max(lo,t0);hi=Math.min(hi,t1);return lo<=hi;
+  }
+  const shrink=.065;
+  if(!slab(ox,dx,x-w+shrink,x+w-shrink)||!slab(oz,dz,z-d+shrink,z+d-shrink)||
+     !slab(oy,dy,base+.065,top-.035))return false;
+  const cameraInside=Math.abs(ox-x)<w&&Math.abs(oz-z)<d&&oy>base+.035&&oy<top;
+  return cameraInside||hi-lo>.045&&Math.hypot(dx,dz)*(hi-lo)>.18;
+}
+function foreignCutaways(pos,eye,height,tick,active){
+  foreignLevels.set(1e6,1e6,1e6);
+  const target=V(pos.x,pos.y+height,pos.z),range=Math.hypot(eye.x-pos.x,eye.z-pos.z)||1;
+  let slots=0;
+  for(const owner of buildings){
+    if(owner===active||!owner.parts.size||!Number.isFinite(owner.top))continue;
+    let base=Number.isFinite(owner.base)?owner.base:owner.bottom+.10;
+    const hit=[];
+    for(const rect of owner.rects){
+      const [x,z,w,d,upper,level]=rect;
+      const ground=Number.isFinite(level)?level:base;
+      if(Math.abs(x-pos.x)>w+range+.5||Math.abs(z-pos.z)>d+range+.5)continue;
+      if(corridorHit(eye,target,rect,ground,owner.top))hit.push([rect,ground]);
+    }
+    if(!hit.length)continue;
+    owner.revealedPass=tick;
+    for(const part of owner.parts){
+      const p=partWorld(part),high=p.y+p.hh;
+      if(high<=base+.085)continue; // stable ground plane, including the foundation
+      part.seen=tick;part.goal=1;fading.add(part);
+    }
+    // Animated gears, props and other inhabitants in the intervening
+    // footprint should not appear to float in the corridor either.
+    for(const [rect,ground] of hit){
+      if(slots>=foreignRects.length)break;
+      const [x,z,w,d]=rect;foreignRects[slots].set(x-w-.24,z-d-.24,x+w+.24,z+d+.24);
+      if(slots===0)foreignLevels.x=ground+.085;
+      else if(slots===1)foreignLevels.y=ground+.085;
+      else foreignLevels.z=ground+.085;
+      slots++;
+    }
+  }
 }
 function registerScenery(mesh,parts){
   const batch={mesh,count:0},cells=new Set();
   for(const part of parts){
     (part.tree||part).batch=batch;
-    if(part.owner){part.owner.parts.add(part);buildings.add(part.owner);}
+    if(part.owner){
+      const owner=part.owner,p=partWorld(part);
+      owner.parts.add(part);buildings.add(owner);
+      owner.bottom=Math.min(owner.bottom,p.y-p.hh);owner.top=Math.max(owner.top,p.y+p.hh);
+      if(/^(floorboards?|cottage floor|chapter floor|nave pavement|range flagstones|mill floor|hall floor)$/i.test(part.name))
+        owner.base=Math.min(owner.base,p.y+p.hh);
+    }
     const p=part.parent?.position||part.mid;
     const pad=part.parent?2:0;
     for(let i=Math.floor((p.x-part.h.x-pad)/8);i<=Math.floor((p.x+part.h.x+pad)/8);i++)
@@ -601,7 +653,8 @@ function reveal(pos,eye,height,dt){
   changing=false;
   // Indoor cutaway is floor-aware; outdoors the separate majority-only
   // sightline logic below still handles trees, walls and other obstructions.
-  indoorCutaway(pos,eye,tick);
+  const active=indoorCutaway(pos,eye,tick);
+  foreignCutaways(pos,eye,height,tick,active?.owner);
   for(let i=0;i<15;i++){
     const side=(i%3-1)*span;
     rays[i*3]=1/((-dx+side*dz/length)||1e-8);
@@ -613,7 +666,9 @@ function reveal(pos,eye,height,dt){
       const list=streets.get(i*4096+j);
       if(!list)continue;
       for(const part of list){
-        if(part.tick===tick || (part.tree && cuts[part.tree.id]))continue;
+        if(part.tick===tick || (part.tree && cuts[part.tree.id])||
+           part.owner?.revealedPass===tick||
+           active&&part.owner===active.owner&&stairPiece.test(part.name))continue;
         part.tick=tick;
         const {mid,h,parent}=part;
         let x=mid.x,y=mid.y,z=mid.z,w=h.x,d=h.z;
@@ -753,7 +808,7 @@ export function bake(tile=false) {
       g.normals.push(v.x, v.y, v.z);
       g.colors.push(...color, m.Glow || 0);
 
-      g.uvs2.push((m.WorldScale || 0)*(o.terrainSurface?-1:1), m.River ? -1 : m.layer);
+      g.uvs2.push((m.WorldScale || 0)*(o.terrainSurface?-1:1),m.River?-1:m.layer+(o.owner&&primaryStair.test(name)?8:0));
       g.uvs.push(
         data.uvs?.[(i / 3) * 2] || 0,
         data.uvs?.[(i / 3) * 2 + 1] || 0,
@@ -901,7 +956,7 @@ export function renderer(s) {
   scene = s;
   roofs.clear();forestCells.clear();
   lamps.length=0;lightMap=westMap=null;
-  streets.clear();fading.clear();dirty.clear();buildings.clear();cutLevel=-1;
+  streets.clear();fading.clear();dirty.clear();buildings.clear();cutLevel=-1;foreignLevels.set(1e6,1e6,1e6);
   changing=false;
   const makeMaterial=(blend,scenery=false)=>new B.ShaderMaterial(
     "Town dusk",
@@ -911,7 +966,7 @@ export function renderer(s) {
       attributes: ["position", "normal", "uv", "uv2", "color",...(scenery?["uv3"]:[])],
       defines: scenery?(blend?["#define SCENERY","#define VEIL"]:["#define SCENERY"]):[],
       needAlphaBlending:!!blend,
-      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight","campB","campC","campD","cutRect","cutLevel"],
+      uniforms: ["world", "worldViewProjection", "viewProjection", "eye", "walker", "clock","campLight","campB","campC","campD","cutRect","cutLevel","foreignA","foreignB","foreignC","foreignLevels"],
       samplers: ["grain","lightMap","westMap"],
     },
   );
@@ -953,6 +1008,10 @@ export function renderer(s) {
       .setVector3("walker", pos)
       .setVector4("cutRect",cutRect)
       .setFloat("cutLevel",cutLevel)
+      .setVector4("foreignA",foreignRects[0])
+      .setVector4("foreignB",foreignRects[1])
+      .setVector4("foreignC",foreignRects[2])
+      .setVector3("foreignLevels",foreignLevels)
       .setFloat("clock", time)
       .setVector4("campLight",campLight)
       .setVector4("campB",campLights[1])
@@ -968,7 +1027,7 @@ uniform mat4 world,worldViewProjection;
 attribute vec4 world0,world1,world2,world3;
 uniform mat4 viewProjection;
 #endif
-varying vec4 tint,coords;varying vec3 P,N;
+varying vec4 tint,coords;varying vec3 P,N;varying float keepStair;
 #ifdef SCENERY
 attribute vec2 uv3;
 #endif
@@ -979,7 +1038,7 @@ void main(){
 #else
  P=(world*vec4(position,1.)).xyz;N=mat3(world)*normal;gl_Position=worldViewProjection*vec4(position,1.);
 #endif
- coords=vec4(uv,uv2);tint=color;
+ coords=vec4(uv,uv2);keepStair=step(7.5,coords.w);coords.w-=8.*keepStair;tint=color;
 #ifdef SCENERY
 #ifdef VEIL
  if(uv3.x==0. || uv3.x<=-1.)gl_Position=vec4(2.,2.,2.,1.);
@@ -990,9 +1049,11 @@ void main(){
 #endif
 }`;
 const fragment = `precision highp float;
-varying vec4 tint,coords;varying vec3 P,N;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight,campB,campC,campD;uniform sampler2D grain;
+varying vec4 tint,coords;varying vec3 P,N;varying float keepStair;uniform vec3 eye,walker;uniform float clock;uniform vec4 campLight,campB,campC,campD;uniform sampler2D grain;
 uniform sampler2D lightMap,westMap;
 uniform vec4 cutRect;uniform float cutLevel;
+uniform vec4 foreignA,foreignB,foreignC;uniform vec3 foreignLevels;
+bool inForeign(vec4 r,float level){return P.y>=level && P.x>=r.x && P.z>=r.y && P.x<=r.z && P.z<=r.w;}
 float nave(vec3 p){return (1.-smoothstep(4.55,4.78,abs(p.x)))*smoothstep(72.25,73.4,p.z)*(1.-smoothstep(89.5,90.,p.z))*(1.-smoothstep(7.8,8.8,p.y));}
 float vegetationTone(){
  // Light grey scree and snow still use the continuous terrain projection,
@@ -1008,7 +1069,9 @@ void main(){
  // Keep NPCs, dropped objects, and animated machinery on the hidden
  // upper storey out of the ground-floor cutaway as well. This is a
  // local view filter only; collision and multiplayer state stay intact.
- if(cutLevel>0. && P.y>=cutLevel && P.x>=cutRect.x && P.z>=cutRect.y && P.x<=cutRect.z && P.z<=cutRect.w){
+ if((inForeign(foreignA,foreignLevels.x)||inForeign(foreignB,foreignLevels.y)||inForeign(foreignC,foreignLevels.z)) &&
+    (distance(P.xz,walker.xz)>.72||P.y>walker.y+2.75))discard;
+ if(keepStair<.5 && cutLevel>0. && P.y>=cutLevel && P.x>=cutRect.x && P.z>=cutRect.y && P.x<=cutRect.z && P.z<=cutRect.w){
   // The walker crosses the ceiling plane before their feet reach the
   // next floor on a stair. Never cut the local character's head and arms.
   bool localClimber=walker.y+2.05>=cutLevel && distance(P.xz,walker.xz)<.70 && P.y<walker.y+2.75;

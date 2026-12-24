@@ -223,19 +223,19 @@ camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
 assert(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&y<2.1&&z>89.7&&z<95.7)>.97,"actual east mill facade not revealed");
 const stairFade=()=>maximumFadeWhere((x,y,z)=>Math.abs(x-36.40)<.012&&y>1.0&&y<2.40&&z>90.4&&z<94.3);
-assert(stairFade()>.97,"near staircase should reveal the occupied room even if it hides only part of the player");
+assert.equal(stairFade(),0,"stairs must remain solid on the occupied floor");
 camera.position.set(millPlayer.x+4.48,3.4,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
-assert(stairFade()>.97,"combined stair treads hiding most of player should reveal");
+assert.equal(stairFade(),0,"an occupied stair is not part of the wall cutaway");
 camera.position.set(millPlayer.x+4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
-assert(stairFade()>.97,"near staircase remains part of the complete room cutaway");
+assert.equal(stairFade(),0,"stairs retain their appearance");
 assert.equal(maximumFadeWhere((x,y,z)=>x>31.9&&x<32.3&&y<2.1&&z>89.7&&z<95.7),0,"far mill facade faded");
 camera.position.set(millPlayer.x-4.48,1.96,millPlayer.z);
 for(let i=0;i<60;i++)shade(i,millPlayer,1.04,.033);
 assert.equal(maximumFadeWhere((x,y,z)=>x>37.55&&x<37.95&&y<2.1&&z>89.7&&z<95.7),0,"east wall did not restore");
 assert.equal(stairFade(),0,"stairs behind player did not restore");
-console.log("Assembled occluders and actual mill facades use the normal majority-only transparency");
+console.log("Complete mill facade cutaway preserves the occupied building staircase");
 
 // The indoor view removes the entire near facade and overhead storey,
 // not just the small area covered by the player's silhouette. The room's
@@ -251,6 +251,8 @@ const roof=roomPiece("Room roof",225,4.47,0,6.4,.2,6.4);
 const upstairs=roomPiece("Upstairs wardrobe",227,2.95,.5,.7,1.5,.85);
 const chimney=roomPiece("Chimney",227.8,3.4,.5,.55,3.6,.65);
 const furnishing=roomPiece("Room bench",227,.40,.5,.7,.8,1.2);
+const stair=roomPiece("Oak stair",226,.95,0,.35,1.7,1.2);
+assert(stair.getVerticesData("uv2")[1]>=8,"stairs must bypass upper-floor pixel clipping");
 const ground=roomPiece("Room ground floor",225,-.04,0,6,.08,6);
 const loft=roomPiece("Loft floor cutaway sample",225,2.14,0,6,.12,6);
 const sibling=R.building([234,0,2.5,2.5]);R.Block("Neighbour roof",v(234,3.1,0),v(5,.2,5),stone);sibling();R.bake();
@@ -258,7 +260,7 @@ const neighbor=scene.getMeshByName("Neighbour roof");
 camera.position.set(225,1.46,-4.48);
 for(let i=0;i<60;i++)shade(i,v(225,0,0),1.04,.033);
 for(const m of [farFront,front,roof,upstairs,loft,chimney])assert.equal(amount(m),1,m.name+" not revealed");
-for(const m of [back,furnishing,ground,neighbor])assert.equal(amount(m),0,m.name+" inappropriately revealed");
+for(const m of [back,furnishing,ground,neighbor,stair])assert.equal(amount(m),0,m.name+" inappropriately revealed");
 camera.position.set(225,3.66,-4.48);
 for(let i=0;i<60;i++)shade(i,v(225,2.2,0),1.04,.033);
 assert.equal(amount(roof),1);assert.equal(amount(loft),0);assert.equal(amount(upstairs),0);
@@ -266,3 +268,22 @@ camera.position.set(225,1.46,-8.8);
 for(let i=0;i<60;i++)shade(i,v(225,0,-4.3),1.04,.033);
 for(const m of [farFront,front,roof,upstairs,loft,chimney])assert.equal(amount(m),0,m.name+" did not restore outdoors");
 console.log("Complete occupied storey, remote facade wing, roof, furniture, neighboring building and outdoor restoration passed");
+// RuneScape-like group visibility for a player OUTSIDE the building while
+// the camera is INSIDE it. A narrow character-only ray would not reveal
+// the staircase, upper floor, furniture and far facade together.
+const outside=v(221.65,0,0);
+camera.position.set(226.13,1.46,0);
+for(let i=0;i<60;i++)shade(i,outside,1.04,.033);
+for(const m of [farFront,front,back,roof,upstairs,loft,chimney,furnishing,stair])
+  assert.equal(amount(m),1,m.name+" in intervening building remains visible");
+assert.equal(amount(ground),0,"do not remove the building's ground surface");
+assert.equal(amount(neighbor),0,"unrelated building must remain visible");
+camera.position.set(217.17,1.46,0);
+shade(61,outside,1.04,.033);
+for(const m of [farFront,front,back,roof,upstairs,loft,chimney,furnishing,stair])
+  assert.equal(amount(m),0,m.name+" behind the character must restore");
+// Camera high above the unrelated building must not hide it.
+camera.position.set(226.13,8.46,0);
+for(let i=0;i<30;i++)shade(i,v(221.65,7,0),1.04,.033);
+assert.equal(amount(roof),0);
+console.log("Complete intervening-building reveal, walkable ground, preserved neighboring buildings and immediate restoration passed");
