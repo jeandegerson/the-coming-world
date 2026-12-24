@@ -19,7 +19,7 @@ for(let i=0;i<48;i++)shade(i,v(),1.04,.033);
 const clones=hinge.getChildMeshes();
 assert(clones.some(m=>m.name==="Foreground scenery"&&m.geometry===source.geometry),"cutaway generates an actual shared-geometry door clone");
 function verifyNormal(msg){assert.deepEqual(Array.from(source.getVerticesData("color"),Math.fround),baseline,msg);}
-function verifyHighlighted(){const c=source.getVerticesData("color");for(let i=0;i<c.length;i++)assert(Math.abs(c[i]-baseline[i]*(i%4===3?1:1.06))<.000002,"highlight not bounded");}
+function verifyHighlighted(){const c=source.getVerticesData("color");for(let i=0;i<c.length;i++)assert(Math.abs(c[i]-baseline[i]*(i%4===3?1:1.30))<.000002,"highlight not bounded");}
 for(let i=0;i<260;i++){
  // Deliberately reproduce the previous call sequence: the opaque door
  // and its transparent cutaway clone both request the same highlight.
@@ -34,10 +34,10 @@ console.log("260 repeated actual door/cutaway highlights restore the exact autho
 const g=source.geometry,ghost=clones.find(m=>m.name==="Foreground scenery"&&m.geometry===g);
 for(const reverse of [false,true]){
  const a=R.brighten(source,0,16),b=R.brighten(ghost,8,24);
- const values=source.getVerticesData("color");for(let i=0;i<24;i++)assert(Math.abs(values[i]-baseline[i]*(i%4===3?1:1.06))<.000002);
+ const values=source.getVerticesData("color");for(let i=0;i<24;i++)assert(Math.abs(values[i]-baseline[i]*(i%4===3?1:1.30))<.000002);
  (reverse?b:a)();
  const remaining=source.getVerticesData("color");
- for(let i=0;i<24;i++){const on=reverse?i<16:i>=8;assert(Math.abs(remaining[i]-baseline[i]*(on&&i%4!==3?1.06:1))<.000002);}
+ for(let i=0;i<24;i++){const on=reverse?i<16:i>=8;assert(Math.abs(remaining[i]-baseline[i]*(on&&i%4!==3?1.30:1))<.000002);}
  (reverse?a:b)();verifyNormal("overlap restored");
  (reverse?a:b)();verifyNormal("release is idempotent");
 }

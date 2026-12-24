@@ -6,7 +6,7 @@ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROM
 const page=await browser.newPage({viewport:{width:932,height:430},deviceScaleFactor:1,isMobile:true,hasTouch:true});const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGEERROR',e.message)});
 await page.route('**/*',async r=>{const u=new URL(r.request().url());if(/\.(mp3|ogg|wav|m4a)$/i.test(u.pathname))return r.abort();
 if(u.hostname==='cdn.jsdelivr.net'){if(u.pathname.includes('babylon'))return r.fulfill({path:'node_modules/babylonjs/babylon.js',contentType:'application/javascript'});return r.fulfill({body:mock,contentType:'application/javascript'});}
-if(u.hostname==='localhost'){if(u.pathname==='/release.txt')return r.fulfill({body:'1'.repeat(40)});const fn=u.pathname==='/'?'index.html':u.pathname.slice(1);if(fn==='main.js')return r.fulfill({body:fs.readFileSync(fn,'utf8')+'\nwindow.cutawayProbe=(x,y,z,a,p)=>{pos=V(x,y,z);yaw=a;pitch=p;facing=a;f.root.position=pos;f.root.rotation.y=a;}; window.cutawaySettle=()=>{for(let i=0;i<40;i++)shade(performance.now()/1000,pos,1.04,.033);scene.render();}; window.doorBuffer=()=>{const d=T.doors.find(d=>d.id==="house-north-lane");const root=d.hinge,m=root.getChildMeshes().find(m=>m.name==="Plank door");return {m,root,ghost:root.getChildMeshes().some(q=>q.name==="Foreground scenery"&&q.geometry===m.geometry)};}; window.doorCycles=()=>{highlightTarget(null);const {m,root,ghost}=window.doorBuffer();const base=Array.from(m.getVerticesData("color"),Math.fround);let deviation=0,peak=0; for(let i=0;i<240;i++){highlightTarget({door:"house-north-lane"});const on=m.getVerticesData("color");for(let k=0;k<base.length;k++)if(k%4!==3&&base[k]>0)peak=Math.max(peak,on[k]/base[k]);highlightTarget(null);const off=m.getVerticesData("color");for(let k=0;k<base.length;k++)deviation=Math.max(deviation,Math.abs(Math.fround(off[k])-base[k]));}return {deviation,peak,ghost};};',contentType:'application/javascript'});if(fs.existsSync(fn)&&fs.statSync(fn).isFile())return r.fulfill({path:fn,contentType:fn.endsWith('.js')?'application/javascript':fn.endsWith('.css')?'text/css':fn.endsWith('.html')?'text/html':undefined});}
+if(u.hostname==='localhost'){if(u.pathname==='/release.txt')return r.fulfill({body:'1'.repeat(40)});const fn=u.pathname==='/'?'index.html':u.pathname.slice(1);if(fn==='main.js')return r.fulfill({body:fs.readFileSync(fn,'utf8')+'\nwindow.cutawayProbe=(x,y,z,a,p)=>{pos=V(x,y,z);yaw=a;pitch=p;facing=a;f.root.position=pos;f.root.rotation.y=a;}; window.cutawaySettle=()=>{for(let i=0;i<40;i++)shade(performance.now()/1000,pos,1.04,.033);scene.render();}; window.doorBuffer=()=>{const d=T.doors.find(d=>d.id==="house-north-lane");const root=d.hinge,m=root.getChildMeshes().find(m=>m.name==="Plank door");return {m,root,ghost:root.getChildMeshes().some(q=>q.name==="Foreground scenery"&&q.geometry===m.geometry)};}; window.npcCycles=()=>{highlightTarget(null);const meshes=smith.root.getChildMeshes().filter(m=>m.getVerticesData("color"));const base=meshes.map(m=>Array.from(m.getVerticesData("color"),Math.fround));let error=0,drift=0;for(let i=0;i<40;i++){highlightTarget({person:60});meshes.forEach((m,j)=>{const on=m.getVerticesData("color");for(let k=0;k<on.length;k++)error=Math.max(error,Math.abs(on[k]-base[j][k]*(k%4===3?1:1.30)));});highlightTarget(null);meshes.forEach((m,j)=>{const off=m.getVerticesData("color");for(let k=0;k<off.length;k++)drift=Math.max(drift,Math.abs(Math.fround(off[k])-base[j][k]));});}return {error,drift,meshes:meshes.length};}; window.doorCycles=()=>{highlightTarget(null);const {m,root,ghost}=window.doorBuffer();const base=Array.from(m.getVerticesData("color"),Math.fround);let deviation=0,peak=0; for(let i=0;i<240;i++){highlightTarget({door:"house-north-lane"});const on=m.getVerticesData("color");for(let k=0;k<base.length;k++)if(k%4!==3&&base[k]>0)peak=Math.max(peak,on[k]/base[k]);highlightTarget(null);const off=m.getVerticesData("color");for(let k=0;k<base.length;k++)deviation=Math.max(deviation,Math.abs(Math.fround(off[k])-base[k]));}return {deviation,peak,ghost};};',contentType:'application/javascript'});if(fs.existsSync(fn)&&fs.statSync(fn).isFile())return r.fulfill({path:fn,contentType:fn.endsWith('.js')?'application/javascript':fn.endsWith('.css')?'text/css':fn.endsWith('.html')?'text/html':undefined});}
 return r.abort();});
 await page.addInitScript(()=>{localStorage.session='yes';localStorage.character=JSON.stringify({id:'12345678-0000-4000-8000-000000000001',name:'Cutaway Tester',appearance:{body:0,face:0,skin:1,hair:1,hairColor:1,beard:0,outfit:0,color:0}})});
 await page.goto('http://localhost:8040/',{waitUntil:'domcontentloaded',timeout:60000});
@@ -21,7 +21,9 @@ await page.waitForTimeout(1800);
 await page.evaluate(()=>window.cutawaySettle());
 await page.waitForFunction(()=>window.doorBuffer().ghost,{timeout:30000});
 const landscape=await page.evaluate(()=>window.doorCycles());
-assert(landscape.ghost);assert.equal(landscape.deviation,0);assert(landscape.peak<=1.060001);
+const npc=await page.evaluate(()=>window.npcCycles());
+assert(npc.meshes>0);assert(npc.error<.000002);assert.equal(npc.drift,0);console.log('Actual blacksmith: 40 selections at +30%, exact restoration.');
+assert(landscape.ghost);assert.equal(landscape.deviation,0);assert(Math.abs(landscape.peak-1.30)<.000002);
 await page.evaluate(()=>window.cutawayProbe(-6.4,0,41,Math.PI/2,.32));
 await page.waitForTimeout(1100);
 await page.evaluate(()=>window.cutawaySettle());
@@ -31,11 +33,11 @@ await page.evaluate(()=>window.cutawayProbe(-6.4,0,41,-Math.PI/2,.32));
 await page.waitForTimeout(1300);
 await page.evaluate(()=>window.cutawaySettle());
 const portrait=await page.evaluate(()=>window.doorCycles());
-assert(portrait.ghost);assert.equal(portrait.deviation,0);assert(portrait.peak<=1.060001);
+assert(portrait.ghost);assert.equal(portrait.deviation,0);assert(Math.abs(portrait.peak-1.30)<.000002);
 await page.evaluate(()=>window.cutawayProbe(-6.4,0,41,Math.PI/2,.32));
 await page.waitForTimeout(1100);
 await page.evaluate(()=>window.cutawaySettle());
 await page.screenshot({path:'/tmp/door-highlight-portrait.png',timeout:120000});
-assert(!errors.length,errors.join('; '));console.log('Actual private house cutaway and 480 repeated production door selections, phone portrait/landscape: bounded 6% highlight, zero pigment drift.');
+assert(!errors.length,errors.join('; '));console.log('Actual private house cutaway and 480 repeated production door selections, phone portrait/landscape: bounded 30% highlight, zero pigment drift.');
 await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

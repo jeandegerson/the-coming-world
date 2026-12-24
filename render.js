@@ -1384,6 +1384,8 @@ export function lightTree(key){
 // originals. Track highlights on that shared geometry, not mesh instances.
 // Otherwise the opaque door and its ghost take turns saving each other's
 // already-brightened colours, making every new selection a little whiter.
+// Selection adds 30% of the original pigment, without changing its glow.
+const selectionBrightness=1.30;
 const activeHighlights=new WeakMap();
 export function brighten(mesh,start=0,end){
   if(mesh.isDisposed())return;
@@ -1410,9 +1412,9 @@ export function brighten(mesh,start=0,end){
     range={start,end,before,refs:1};ranges.add(range);
     for(let i=start;i<end;i+=4){
       const j=i-start;
-      colors[i]=before[j]*1.06;
-      colors[i+1]=before[j+1]*1.06;
-      colors[i+2]=before[j+2]*1.06;
+      colors[i]=before[j]*selectionBrightness;
+      colors[i+1]=before[j+1]*selectionBrightness;
+      colors[i+2]=before[j+2]*selectionBrightness;
       // Alpha carries the authored glow; never modify it.
     }
     geometry.setVerticesData("color",colors,true,4);

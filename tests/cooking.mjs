@@ -40,7 +40,7 @@ const mesh=actor.getChildMeshes()[0],colors=()=>Array.from(mesh.getVerticesData(
 const before=colors();
 ctx.highlightTarget({person:0});ctx.highlightTarget({person:0});
 assert(!mesh.renderOverlay);
-colors().forEach((v,i)=>assert(Math.abs(v-before[i]*(i%4===3?1:1.06))<1e-6));
+colors().forEach((v,i)=>assert(Math.abs(v-before[i]*(i%4===3?1:1.30))<1e-6));
 ctx.highlightTarget(null);assert.deepEqual(colors().map(Math.fround),before.map(Math.fround));
 const trunk=R.solids.find(b=>b.tree&&b.name==="Ash trunk");
 const restore=R.lightTree(R.treeKey(trunk.p));assert(restore);restore();
