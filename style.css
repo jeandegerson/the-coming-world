@@ -548,22 +548,30 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 #menu .account-panel header{order:-2}#accountForm,#verifyForm,#characterForm{order:0}#accountActions{order:2}#menu #warning{order:4} .player-name{position:fixed!important;z-index:3;pointer-events:none;transform:translate(-50%,-100%);font:13px Georgia,serif;color:#f6dfb8;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 4px #000;max-width:160px;overflow:hidden;text-overflow:ellipsis;}
 
 #menu canvas[data-town-menu]{opacity:.72;z-index:0}#menu .account-panel{position:relative;z-index:1}#menu.creating canvas[data-town-menu]{opacity:.25}#menu h1,#menu h2,#menu label,#menu #warning{text-shadow:0 1px 5px #090a0a} #characterForm .portrait-options{background:#171a1be8;padding:8px;border-radius:3px;}
-/* Norrlanda organ: the lower tier is deliberately not a piano keyboard. */
-#organPanel{position:fixed;z-index:25;left:50%;bottom:max(9px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(96vw,960px);box-sizing:border-box;border:1px solid #a38b62;background:rgba(35,26,18,.94);padding:9px 12px;color:#f3e5c5;box-shadow:0 5px 25px #0008;touch-action:none;user-select:none;-webkit-user-select:none;}
+/* Player surface: top-down view of the very same wooden levers as the 3D cabinet. */
+#organPanel{position:fixed;z-index:25;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(97vw,960px);box-sizing:border-box;color:#e9d5ad;touch-action:none;user-select:none;-webkit-user-select:none;padding:0 5px 3px;background:none;border:0;}
 #organPanel[hidden]{display:none!important}
-.organHead{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px}
+.organHead{display:flex;align-items:center;justify-content:space-between;padding:0 3px 4px}
 .organHead button{margin-left:auto!important}
 .organHead strong{font:600 clamp(14px,2vw,20px) Georgia,serif}
 #organPanel button{touch-action:none;user-select:none;-webkit-user-select:none;margin:0}
-.organManual{position:relative;height:clamp(92px,24vh,180px);background:linear-gradient(#46311f,#6a482a);border:3px solid #70523a;box-sizing:border-box;overflow:hidden}
-.organManual button{position:absolute;display:flex;align-items:flex-end;justify-content:center;padding:3px 0;font:600 clamp(9px,1.65vw,16px) Georgia,serif;border:1px solid #654729;border-radius:1px;left:calc(var(--column)*100%/14);width:calc(100%/14 - 1px);}
-.organManual .lowerKey{top:37%;height:63%;background:linear-gradient(90deg,#ad8557,#ceb181 53%,#a87a49);color:#2b1c12}
-.organManual .upperKey{z-index:2;top:0;height:48%;left:calc((var(--column) + .25)*100%/14);width:calc(100%/21);background:linear-gradient(90deg,#3d281a,#826443);color:#f3e4c8}
-.organPedals{display:flex;justify-content:center;gap:3px;padding:7px 10%;height:clamp(35px,12vh,76px);box-sizing:border-box}
-.organPedals button{flex:1;border-radius:40% 40% 10% 10%;color:#2b1c12;background:linear-gradient(#ac8353,#e0b882);padding:0;font:600 clamp(10px,1.8vw,16px) Georgia,serif}
-#organPanel button.pressed{background:#8b4131;color:#f4dfa9;transform:translateY(2px);box-shadow:inset 0 3px 4px #0007}
-.organControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px}
+.organManual,.organPedals{position:relative;box-sizing:border-box;background:var(--grain),var(--dark);border:solid var(--oak);border-width:9px 12px 6px;border-radius:0;box-shadow:inset 0 3px 7px #160e08,0 3px 5px #0007;}
+.organManual{height:clamp(96px,23vh,175px);overflow:hidden;padding:0}
+.organManual button,.organPedals button{position:absolute;display:block;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;overflow:visible;min-height:0;min-width:0;left:calc((var(--column) + (1 - var(--key-width))/2)*100%/14);width:calc(var(--key-width)*100%/14);}
+.organManual .lowerKey{top:26%;height:74%}
+.organManual .upperKey{z-index:2;top:0;height:61%}
+.woodLever{display:block;position:absolute;inset:0 0 3px;background:var(--grain),var(--key-wood);box-shadow:inset 1px 0 #ffffff24,inset -2px 0 #0005,0 3px 0 #362515,1px 3px 3px #0008;transform-origin:50% 0;transition:transform 55ms linear,filter 55ms linear}
+.woodKeyHead{position:absolute;inset:auto -3% 0;height:27%;border-radius:2px 2px 4px 4px;background:var(--grain),var(--oak);box-shadow:inset 0 2px #f1c58b28, inset -1px -3px #291b10a8,0 -1px #38241177;display:flex;align-items:center;justify-content:center}
+.woodNote{position:relative;font:600 clamp(9px,1.5vw,15px) Georgia,serif;color:#e0c597;text-shadow:0 1px 1px #382718;line-height:1}
+.organPedals{height:clamp(55px,16vh,98px);border-width:5px 12px 7px;margin-top:4px;overflow:hidden}
+.organPedals button{left:calc((var(--column) + (1 - var(--key-width))/2)*100%/8);width:calc(var(--key-width)*100%/8);top:0;height:100%}
+.organPedals .woodKeyHead{height:50%;display:block}
+.pedalRosette{position:absolute;left:50%;top:40%;width:min(48%,34px);height:80%;transform:translate(-50%,-50%);overflow:visible;fill:var(--oak);stroke:#4a3020;stroke-width:1.3;filter:drop-shadow(0 1px 1px #2f1e10)}
+.pedalRosette .rosetteCentre{fill:var(--gilt)}
+.organPedals .woodNote{position:absolute;left:5%;bottom:12%;font-size:clamp(9px,1.55vw,14px)}
+#organPanel button.pressed .woodLever{transform:translateY(3px) scaleY(.967);filter:brightness(.77);box-shadow:inset 1px 0 #ffffff12,inset -2px 0 #0007,0 1px 1px #261a11}
+.organControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;padding:4px 5px 0;text-shadow:0 1px 2px #17120d}
 .organHint{margin-left:auto}
-@media(max-width:650px) and (orientation:portrait){#organPanel{padding:6px 4px}.organControls{gap:4px}.organHint{font-size:10px}.organManual{height:120px}.organPedals{height:52px}}
-@media(max-height:470px) and (orientation:landscape){#organPanel{padding:4px 8px}.organManual{height:clamp(70px,25vh,114px)}.organPedals{height:42px;padding-top:4px;padding-bottom:4px}.organHead{padding-bottom:3px}.organHead button,.organControls button{padding:3px 8px;font-size:12px}}
+@media(max-width:650px) and (orientation:portrait){#organPanel{padding:0 2px 3px}.organManual,.organPedals{border-left-width:5px;border-right-width:5px}.organControls{gap:4px}.organHint{font-size:10px}.organManual{height:116px}.organPedals{height:68px}}
+@media(max-height:470px) and (orientation:landscape){#organPanel{padding:0 8px 2px}.organManual{height:clamp(79px,24vh,113px);border-top-width:6px}.organPedals{height:clamp(48px,15vh,70px)}.organHead{padding-bottom:3px}.organHead button,.organControls button{padding:3px 8px;font-size:12px}}
 body.organ-playing #hud{pointer-events:none;opacity:0}

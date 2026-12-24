@@ -18,7 +18,7 @@ await page.screenshot({path:'/tmp/norrlanda-church.png',timeout:120000});
 await page.getByRole('button',{name:'Play',exact:true}).tap();
 await page.locator('#organPanel:not([hidden])').waitFor({timeout:30000});
 assert.equal(await page.locator('#organPanel strong').count(),0);assert.equal(await page.locator('#organPanel select').count(),0);assert.equal(await page.getByRole('button',{name:'MIDI',exact:true}).count(),0);
-assert.equal(await page.locator('.organManual button').count(),22);assert.equal(await page.locator('.organPedals button').count(),8);
+assert.equal(await page.locator('.organManual button').count(),22);assert.equal(await page.locator('.organPedals button').count(),8);assert.equal(await page.locator('.pedalRosette').count(),8);assert.equal(await page.locator('.woodLever').count(),30);
 await page.waitForTimeout(1200);
 await page.screenshot({path:'/tmp/norrlanda-landscape.png',timeout:120000});
 await page.keyboard.down('KeyA'); await page.keyboard.down('KeyS'); await page.keyboard.down('KeyZ');

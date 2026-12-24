@@ -1,10 +1,11 @@
-import {ORGAN,ORGAN_KEYS,MANUAL,PEDALS,DEFAULT_KEYS,bit,hasNote,validOrganPacket,windStep,nearOrgan,atStation,midiKey} from './organ-spec.js';
+import {ORGAN,ORGAN_KEYS,MANUAL,PEDALS,DEFAULT_KEYS,bit,hasNote,validOrganPacket,windStep,nearOrgan,atStation,midiKey,ORGAN_WOOD,keyGeometry} from './organ-spec.js';
 import {PipeOrgan} from './organ-audio.js';
-import {animateOrgan} from './organ-model.js';
+import {animateOrgan,organAnimation} from './organ-model.js';
 import {audio} from './audio.js';
 import {world,organLease,sendOrgan,request} from './network.js';
-import {V,rot} from './render.js';
+import {V,rot,noise} from './render.js';
 
+export {organAnimation};
 const sound=new PipeOrgan(audio.organRoute);
 let role=null,leases={},epoch=0,edges=[],remoteEdges=[],localMask=0,wind=1,playing=null,pump=null,readAt=0,renewAt=0,sentAt=0,dirty=false,
     pending=false,refreshing=false,pendingPacket=null,lastPumpCue=0,eventRefresh=0,panel=null,handlers=null,midi=null,midiInputs=[],learn=null;
@@ -96,9 +97,36 @@ async function setupMIDI(){
  }).catch(()=>{});
 }
 function button(text,fn){let b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b;}
+let woodGrain=null;
+function organTexture(){
+ if(woodGrain)return woodGrain;
+ const c=document.createElement('canvas');c.width=96;c.height=128;
+ const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height);
+ for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+  const n=noise(x*.56,y*.045),patch=noise(2+x*.024,6+y*.024)-.5;
+  const a=(.78+noise(7+x*.079,3+y*.085)*.32+patch*.36)*(.74+.4*n);
+  const i=(y*c.width+x)*4;const value=a<1?0:255;
+  im.data.set([value,value,value,Math.min(70,Math.abs(a-1)*135)],i);
+ }
+ ctx.putImageData(im,0,0);woodGrain=c.toDataURL();return woodGrain;
+}
+function decorateKey(b,k){
+ const g=keyGeometry(k),pedal=k.row===2,spacing=pedal?.12:.068;
+ b.className=pedal?'pedalKey':k.row?'upperKey':'lowerKey';
+ b.style.setProperty('--column',k.column);b.style.setProperty('--key-width',g.width/spacing);
+ b.style.setProperty('--key-wood', 'rgb('+ORGAN_WOOD[k.row===1?'dark':'pale'].join(',')+')');
+ const lever=document.createElement('span');lever.className='woodLever';lever.setAttribute('aria-hidden','true');
+ const head=document.createElement('span');head.className='woodKeyHead';
+ if(pedal){
+  const rose=document.createElementNS('http://www.w3.org/2000/svg','svg');rose.setAttribute('viewBox','0 0 48 48');rose.classList.add('pedalRosette');
+  for(let j=0;j<5;j++){const petal=document.createElementNS(rose.namespaceURI,'ellipse');petal.setAttribute('cx','24');petal.setAttribute('cy','13');petal.setAttribute('rx','8');petal.setAttribute('ry','11');petal.setAttribute('transform','rotate('+j*72+' 24 24)');rose.append(petal);}
+  const centre=document.createElementNS(rose.namespaceURI,'circle');centre.setAttribute('cx','24');centre.setAttribute('cy','24');centre.setAttribute('r','5');centre.classList.add('rosetteCentre');rose.append(centre);head.append(rose);
+ }
+ const label=document.createElement('span');label.className='woodNote';label.textContent=k.name;head.append(label);lever.append(head);b.replaceChildren(lever);
+}
 function setupPanel(){
  if(panel)return;
- panel=document.createElement('section');panel.id='organPanel';panel.hidden=true;panel.setAttribute('aria-label','Organ');document.body.append(panel);
+ panel=document.createElement('section');panel.id='organPanel';panel.hidden=true;panel.setAttribute('aria-label','Organ');panel.style.setProperty('--grain','url('+organTexture()+')');for(const [name,c] of Object.entries(ORGAN_WOOD))panel.style.setProperty('--'+name,'rgb('+c.join(',')+')');document.body.append(panel);
 }
 function showPanel(){
  setupPanel();panel.replaceChildren();panel.hidden=false;
@@ -111,12 +139,11 @@ function showPanel(){
  }
  const manual=document.createElement('div');manual.className='organManual';
  for(const k of MANUAL){
-  const b=button(k.name,()=>{});b.className=k.row?'upperKey':'lowerKey';b.dataset.note=k.id;
-  b.style.setProperty('--column',k.column);b.setAttribute('aria-label','Manual '+k.name);
+  const b=button(k.name,()=>{});decorateKey(b,k);b.dataset.note=k.id;b.setAttribute('aria-label','Manual '+k.name);
   manual.append(b);buttons.set(k.id,b);
  }
  const pedal=document.createElement('div');pedal.className='organPedals';
- for(const k of PEDALS){const b=button(k.name,()=>{});b.dataset.note=k.id;b.setAttribute('aria-label','Pedal '+k.name);pedal.append(b);buttons.set(k.id,b);}
+ for(const k of PEDALS){const b=button(k.name,()=>{});decorateKey(b,k);b.dataset.note=k.id;b.setAttribute('aria-label','Pedal '+k.name);pedal.append(b);buttons.set(k.id,b);}
  const controls=document.createElement('div');controls.className='organControls';
  const status=document.createElement('small');status.className='organHint';status.textContent='Hold keys together · release independently';
  const custom=button('Key mapping',()=>{
@@ -168,20 +195,11 @@ export function leaveOrgan(){
  finish?.();finish=null;
  organLease('release',r).then(applyLeases).catch(()=>{});
 }
-export function organAnimation(f,r,mask,t){
- if(!f)return;
- if(r==='play'){
-  f.leftArm.rotation=rot(-64,0,12);f.rightArm.rotation=rot(-64,0,-12);
-  f.leftElbow.rotation.x=-.35-.08*(mask%2);
-  f.rightElbow.rotation.x=-.35-.08*(hasNote(mask,12)?1:0);
-  f.head.rotation.x=.22;
-  f.leftLeg.rotation.x=hasNote(mask,22)||hasNote(mask,23)||hasNote(mask,24)||hasNote(mask,25)?-.17:0;
-  f.rightLeg.rotation.x=hasNote(mask,26)||hasNote(mask,27)||hasNote(mask,28)||hasNote(mask,29)?-.17:0;
- }else if(r==='pump'){
-  const w=Math.sin(t*.004);
-  f.leftArm.rotation=rot(-72+w*17,0,6);f.rightArm.rotation=rot(-72+w*17,0,-6);
-  f.leftElbow.rotation.x=f.rightElbow.rotation.x=-.35;f.body.rotation.x=.07+w*.035;
- }
+function clearPose(f){
+ if(!f?.organContacts)return;
+ f.organContacts=null;f.head.rotation.y=0;
+ for(const boot of f.boots)boot.rotation.set(0,0,0);
+ f.leftElbow.rotation=rot(-16,0,0);f.rightElbow.rotation=rot(-16,0,0);
 }
 export function tickOrgan(dt,pos,yaw,f,peers,inside,now){
  const t=performance.now(),near=nearOrgan(pos),maybeNear=nearOrgan(pos,ORGAN.range+8);
@@ -208,7 +226,8 @@ export function tickOrgan(dt,pos,yaw,f,peers,inside,now){
   animateOrgan(mask,wind,pumping||helper,now,dt);
   if((pumping||helper)&&t-lastPumpCue>700){lastPumpCue=t;audio.cue('wood',.14*Math.max(0,1-dist/12));}
  }else sound.silence();
- if(role)organAnimation(f,role,mask,now);
- for(const [r,packet] of [['play',playing],['pump',pump]])if(packet)organAnimation(peers.get(packet.id)?.f,r,mask,now);
+ if(role)organAnimation(f,role,mask,now,dt);else clearPose(f);
+ for(const [r,packet] of [['play',playing],['pump',pump]])if(packet)organAnimation(peers.get(packet.id)?.f,r,mask,now,dt);
+ for(const [id,peer] of peers)if(id!==playing?.id)clearPose(peer.f);
  return {playing:!!(role==='play'||playing),helper,pumping,mask,wind};
 }

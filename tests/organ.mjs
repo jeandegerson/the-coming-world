@@ -48,10 +48,14 @@ assert(!(await call(A,ap,'read')).play);
 assert(!(await db.query("select has_function_privilege('anon','public.tcw_organ(text,text,text)','execute') as ok")).rows[0].ok);
 await db.close();
 console.log('Norrlanda: 22 chromatic manual keys, eight separate pedals, tuning, wind, mask validation, MIDI and authoritative competing leases passed');
-import {PipeOrgan} from '../organ-audio.js';
+import {PipeOrgan,churchResponse,acousticMix,CHURCH_ROOM} from '../organ-audio.js';
+const ir=churchResponse(12000);assert.equal(ir.length,2);assert.equal(ir[0].length,Math.ceil(12000*CHURCH_ROOM.tail));
+const energy=(a,from,to)=>a.slice(from,to).reduce((n,x)=>n+x*x,0);
+assert(energy(ir[0],0,100)===0);assert(energy(ir[0],12000,24000)>0);assert(energy(ir[0],12000,24000)>energy(ir[0],24000,36000)*30);assert.notDeepEqual(ir[0],ir[1]);
+assert(acousticMix(1,true).wet>acousticMix(1,true).dry*3);assert(acousticMix(9,true).wet>acousticMix(9,false).wet*3);assert(acousticMix(9,true).cutoff>acousticMix(9,false).cutoff);
 class Param{constructor(){this.value=0;}setTargetAtTime(v){this.value=v;}setValueAtTime(v){this.value=v;}linearRampToValueAtTime(v){this.value=v;}cancelAndHoldAtTime(){}}
 class Node{constructor(){for(const n of ['gain','frequency','Q','pan','detune','delayTime'])this[n]=new Param();}connect(n){return n;}disconnect(){}setPeriodicWave(){}start(){this.started=true;}stop(){this.stopped=true;}}
-const ctx={state:'running',currentTime:10,createGain:()=>new Node(),createBiquadFilter:()=>new Node(),createStereoPanner:()=>new Node(),createDelay:()=>new Node(),createPeriodicWave:()=>({}),createOscillator:()=>new Node(),createBufferSource:()=>new Node()};
+const ctx={state:'running',currentTime:10,sampleRate:24000,createConvolver:()=>new Node(),createBuffer:(ch,len,rate)=>{const data=Array.from({length:ch},()=>new Float32Array(len));return {getChannelData:i=>data[i]}},createGain:()=>new Node(),createBiquadFilter:()=>new Node(),createStereoPanner:()=>new Node(),createDelay:()=>new Node(),createPeriodicWave:()=>({}),createOscillator:()=>new Node(),createBufferSource:()=>new Node()};
 const engine=new PipeOrgan(()=>({context:ctx,master:new Node(),noise:{}}));
 engine.update(bit(0)+bit(7)+bit(22),1,0,true,0);
 assert.equal(engine.voices.size,3);

@@ -17,6 +17,31 @@ export const MANUAL=Object.freeze(Array.from({length:22},(_,n)=>({
 })));
 export const PEDALS=Object.freeze(lower.slice(0,8).map((n,i)=>({id:22+i,note:n-12,name:names[n],row:2,column:i})));
 export const ORGAN_KEYS=Object.freeze([...MANUAL,...PEDALS]);
+// One physical layout drives the cabinet, the player overlay and the pose.
+export const ORGAN_WOOD=Object.freeze({oak:[117,80,49],dark:[67,44,29],pale:[157,118,75],gilt:[175,133,69]});
+export function keyGeometry(k){
+ const pedal=k.row===2,upper=k.row===1;
+ return {u:pedal?(k.column-3.5)*.12:(k.column-6.5)*.068,
+   y:pedal?.18:upper?1.18:1.105,d:pedal?.24:upper?.32:.39,
+   width:pedal?.102:upper?.039:.062,length:pedal?.44:upper?.16:.23};
+}
+// Position of the front of an actual articulated paddle, in world space.
+// The depressed surface follows the same rotation as the wooden key.
+export function keyContact(k,angle=0){
+ const g=keyGeometry(k),r=g.length-(k.row===2?.055:.025);
+ return {x:ORGAN.x-g.d-r*Math.cos(angle)-.028*Math.sin(angle),
+   y:g.y-r*Math.sin(angle)+.028*Math.cos(angle)+(k.row===2?.02:0),z:ORGAN.z-g.u};
+}
+export function limbNotes(mask,row){
+ const notes=ORGAN_KEYS.filter(k=>(row===2?k.row===2:k.row!==2)&&hasNote(mask,k.id)).sort((a,b)=>a.column-b.column);
+ if(!notes.length)return [null,null];
+ const midpoint=row===2?3.5:6.5, groups=[notes.filter(k=>k.column<=midpoint),notes.filter(k=>k.column>midpoint)];
+ // Two distinct pedals can be reached with two feet; for a one-foot cluster
+ // keep the nearest real key, rather than aiming at a gap between keys.
+ if(row===2&&notes.length===2)return notes;
+ return groups.map(group=>{if(!group.length)return null;const mean=group.reduce((sum,k)=>sum+k.column,0)/group.length;return group.reduce((best,k)=>Math.abs(k.column-mean)<Math.abs(best.column-mean)?k:best);});
+}
+
 const ratios=[1,2187/2048,9/8,32/27,81/64,4/3,729/512,3/2,6561/4096,27/16,16/9,243/128];
 export function pipeFrequency(note,pitch=ORGAN.pitchC){return pitch*2**Math.floor(note/12)*ratios[((note%12)+12)%12];}
 export const bit=id=>2**id;
