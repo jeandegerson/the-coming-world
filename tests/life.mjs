@@ -28,8 +28,10 @@ for(const [id,paths] of Object.entries(trips)){
 }
 const actions=L.folk.map(()=>new Set());
 import {outerPaths} from "../countryside.js";
-assert.equal(T.doors.length,77);
-assert.equal(T.doors.filter(d=>d.id).length,23);
+const {PRIVATE_GARDENS}=await import("../housing-spec.js");
+assert.equal(T.doors.length,77+PRIVATE_GARDENS.length);
+assert.equal(T.doors.filter(d=>d.id).length,23+PRIVATE_GARDENS.length);
+assert(PRIVATE_GARDENS.every(g=>T.doors.some(d=>d.id===g.id)));
 assert(!T.canExplore({x:113,z:149}));
 assert(T.canExplore({x:113,z:138}));
 for(const [name,points] of Object.entries(outerPaths))for(let i=1;i<points.length;i++){
