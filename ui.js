@@ -152,7 +152,7 @@ async function act(op, id) {
       op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
     if(ok&&op==="crop_sow")note("Seed sown");
-    if(ok&&op==="crop_harvest")note("Vegetables and seed added to your bag");
+    if(ok&&op==="crop_harvest")note("Vegetable and seeds added to your bag");
     if(ok&&op==="mill_load")note("Wheat poured into the hopper");
     if(ok&&op==="mill_start")note("The stones begin to turn");
     if(ok&&op==="mill_stop")note("The stones stop");

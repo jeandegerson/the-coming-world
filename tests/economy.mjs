@@ -1206,14 +1206,26 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  await db.exec(readFileSync(new URL("../db/vegetable-gardens.sql",import.meta.url),"utf8"));
  assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,beforeObjects);
  assert.equal((await db.query("select count(*)::int n from tcw.crop_plots")).rows[0].n,27);
- const relocate=async n=>db.exec("reset role;update tcw.players set x=-7.7,z=-19.6,loft=false,hand=null,started=null,stamp=0 where account='00000000-0000-4000-8000-000000000"+n+"'");
+ const original=(await db.query("select id,kind,planted,ready from tcw.crop_plots order by id")).rows;
+ await db.exec(readFileSync(new URL("../db/relocate-vegetable-gardens.sql",import.meta.url),"utf8"));
+ assert.deepEqual((await db.query("select id,kind,planted,ready from tcw.crop_plots where id<=27 order by id")).rows,original);
+ assert.equal((await db.query("select count(*)::int n from tcw.crop_plots")).rows[0].n,60);
+ assert.equal((await db.query("select count(*)::int n from tcw.crop_plots where planted is null")).rows[0].n,39);
+ const layout=(await db.query("select id,kind,x,z from tcw.crop_plots order by id")).rows;
+ const fields=[[11.1,-11.4],[11,-17.6],[9.8,-23.8]],kinds=["turnip","cabbage","leek"];
+ for(let b=0;b<3;b++)for(let i=0;i<20;i++){
+  const id=i<9?b*9+i+1:28+b*11+i-9,p=layout[id-1];
+  assert.equal(p.kind,kinds[b]);assert(Math.abs(p.x-(fields[b][0]-2.8+i%5*1.4))<.00001);assert(Math.abs(p.z-(fields[b][1]-2.025+Math.floor(i/5)*1.35))<.00001);
+ }
+
+ const relocate=async n=>db.exec("reset role;update tcw.players set x=8.3,z=-13.425,loft=false,hand=null,started=null,stamp=0 where account='00000000-0000-4000-8000-000000000"+n+"'");
  await relocate(102);await user(102);
  let crops=await rpc("select public.tcw_session_play($1) state",[other]);
- const farming=(session,op,id,rev,x=-7.7,z=-19.6)=>rpc("select public.tcw_session_play($1,$2,$3,$4,$5,0,$6) state",[session,op,String(id),x,z,rev]);
+ const farming=(session,op,id,rev,x=8.3,z=-13.425)=>rpc("select public.tcw_session_play($1,$2,$3,$4,$5,0,$6) state",[session,op,String(id),x,z,rev]);
  assert(crops.crops.find(c=>c.id===1).ready<=crops.now);
  const rev0=crops.rev;
  crops=await farming(other,"crop_harvest",1,crops.rev);
- assert.equal(crops.bag.filter(i=>i.sku==="turnip").length,2);
+ assert.equal(crops.bag.filter(i=>i.sku==="turnip").length,1);
  assert.equal(crops.bag.filter(i=>i.sku==="turnipSeed").length,2);
  await assert.rejects(farming(other,"crop_harvest",1,rev0),/Refresh inventory/);
  await assert.rejects(farming(other,"crop_harvest",1,crops.rev),/not ripe/);
@@ -1229,13 +1241,21 @@ console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume
  await assert.rejects(farming(token,"crop_harvest",1,secondCrop.rev),/not ripe/);
  await db.exec("reset role;update tcw.crop_plots set planted=planted-720000,ready=ready-720000 where id=1");
  await user(101);secondCrop=await farming(token,"crop_harvest",1,secondCrop.rev);
- assert(secondCrop.bag.filter(i=>i.sku==="turnip").length>=2);
+ assert(secondCrop.bag.filter(i=>i.sku==="turnip").length>=1);
  await user(102);crops=await rpc("select public.tcw_session_play($1) state",[other]);
  assert.equal(crops.crops.find(c=>c.id===1).planted,null);
  await assert.rejects(farming(other,"crop_harvest",1,crops.rev),/not ripe/);
  await assert.rejects(farming(other,"crop_sow",27,crops.rev),/beside the garden/);
+ // Expanded slots are also valid server targets, but must be approached.
+ await assert.rejects(farming(other,"crop_sow",60,crops.rev),/beside the garden/);
+ await db.exec("reset role;update tcw.players set x=13.9,z=-12.075,stamp=0 where account='00000000-0000-4000-8000-000000000102'");
+ await user(102);
+ crops=await rpc("select public.tcw_session_play($1) state",[other]);
+ crops=await farming(other,"crop_sow",28,crops.rev,13.9,-12.075);
+ assert(crops.crops.find(c=>c.id===28).ready>crops.now);
+ assert.equal(crops.bag.filter(i=>i.sku==="turnipSeed").length,0);
  await assert.rejects(db.query("select * from tcw.crop_plots"));
- console.log("Communal vegetables: preserved world, 27 shared beds, seed conservation, ripeness, competition, distance and private authority passed");
+ console.log("Communal vegetables: preserved world, 60 shared spots, single vegetable yield, seed conservation, ripeness, competition, distance and private authority passed");
  await db.exec("reset role");
  await db.exec("set role anon");await assert.rejects(rpc("select public.tcw_character() state"));
  await assert.rejects(db.query("select public.tcw_play()"));

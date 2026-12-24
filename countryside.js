@@ -776,7 +776,7 @@ export function buildCountry({
     finishWheat(crop,null,"Wheat field",origin);
   }
   // Irregular cultivated plots. Batch the grain blades by field rather than by stalk.
-  function field(P, type) {
+  function field(P, type, hidden=false) {
     const at = (u, v) => {
       const [a, b, c, d] = P;
       const coord = (i) =>
@@ -794,13 +794,13 @@ export function buildCountry({
     }
     if(type===2){
       sheet("Furrows",furrowSoil,rows,origin,null,false,()=>V(0,1,0));
-    }else sheet("Furrows",soil,rows,origin);
+    }else if(!hidden) sheet("Furrows",soil,rows,origin);
     const count = Math.ceil(at(0, 0).subtract(at(1, 0)).length() / 0.57);
     if(type===2){wheatPlot(at,origin,count);return;}
     for (let i = 0; i < count; i++) {
       const a = at((i + 0.5) / count, 0),
         b = at((i + 0.5) / count, 1);
-      Beam(
+      if(!hidden) Beam(
         "Ploughed ridge",
         a,
         b,
@@ -813,6 +813,7 @@ export function buildCountry({
         const p = a.add(b.subtract(a).scale(j / length)).subtract(origin),
           h = (type === 1 ? 0.26 : 0.77) * (0.69 + r() * 0.52),
           k = v.length;
+        if(hidden)continue; // retain random sequence for the rest of the valley
         v.push(
           p.add(V(-0.117, 0, 0)),
           p.add(V(0.117, 0, 0)),
@@ -883,7 +884,7 @@ export function buildCountry({
       [17, -25],
       [4, -31],
     ],
-    1,
+    1, true, // replaced by interactive eastern vegetable gardens
   );
   hut(-14, -1, 4.22, 6.3, false, straw);
   hut(-30, -15.3, 6.4, 6, true, roof);

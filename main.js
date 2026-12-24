@@ -1,4 +1,4 @@
-import {CROP_PLOTS,CROP_KINDS,cropStage,buildCropFields,syncCrops} from "./crops.js";
+import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
 import {buildOrgan} from "./organ-model.js";
 import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organAnimation} from "./organ-play.js";
@@ -1062,7 +1062,7 @@ function updateFocus(time){
   }
   // Beds expose their own physical actions even when empty. Select the
   // closest visible plot toward the player, not a tiny individual leaf.
-  if(!action&&!seat&&world.online&&world.state.crops?.length&&Math.hypot(pos.x+6,pos.z+23.85)<22){
+  if(!action&&!seat&&world.online&&world.state.crops?.length&&Math.hypot(pos.x-CROP_CENTER.x,pos.z-CROP_CENTER.z)<22){
     for(const plot of CROP_PLOTS){
       const row=world.state.crops.find(c=>c.id===plot.id);if(!row)continue;
       const dx=plot.x-pos.x,dz=plot.z-pos.z,d=Math.hypot(dx,dz);
