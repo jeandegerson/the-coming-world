@@ -98,6 +98,7 @@ export function buildOrgan(){
   const o=Block('Organ '+role+' target',V(x,y,z),V(.055,.085,.12),dark);o.action={organ:role};
  }
 }
+export const organHighlight=role=>role==='play'?keys:bellows;
 export const organContact=k=>keyContact(k,keys[k.id]?.rotation.z||0);
 export function animateOrgan(mask,wind,pumping,time,dt){
  const ease=Math.min(1,dt*21);

@@ -806,7 +806,7 @@ export function bake(tile=false) {
     else if(!/^(Forest crown|Silver fir|Beech|Fir|Fir branches|River fir|Woodland spruce|Bough|Ash canopy|Pear crown|Hanging pear)$/.test(name)
       && !(name==="Juniper" && root && /^(Orchard|Ash) trunk$/.test(root.name) && p.y>root.position.y))root=null;
     const tree=!!root, anchor=root?.position;
-    let key = m.River?"water/"+Math.floor(p.x/64)+"/"+Math.floor(p.z/64)+"/far":tile?"wood/far":tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
+    let key = o.focusBatch|| (m.River?"water/"+Math.floor(p.x/64)+"/"+Math.floor(p.z/64)+"/far":tile?"wood/far":tree ? "trees/"+Math.floor(anchor.x/26)+"/"+Math.floor(anchor.z/26) : action
       ? o
       : parent ||
         (o.grove ? "grove/"+Math.floor(p.x/26)+"/"+Math.floor(p.z/26) : null) ||
@@ -821,7 +821,7 @@ export function bake(tile=false) {
             : s.length() < 0.64
               ? "detail"
               : "near",
-        ].join("/");
+        ].join("/"));
     if (!groups.has(key))
       groups.set(key, {
         positions: [],
@@ -831,6 +831,7 @@ export function bake(tile=false) {
         colors: [],
         uvs2: [],
         parts: [],
+        focusParts: [],
         parent,
         o,
       });
@@ -863,6 +864,7 @@ export function bake(tile=false) {
         data.uvs?.[(i / 3) * 2 + 1] || 0,
       );
     }
+    if(o.focusSlice)g.focusParts.push({o,start:base*4,end:g.positions.length/3*4});
     if(candidate&&Number.isFinite(low.x)){
       const h=high.subtract(low).scale(.5);
       if(tree)root.group.end=g.positions.length/3;
@@ -881,6 +883,7 @@ export function bake(tile=false) {
       data[k] = g[k];
     data.applyToMesh(mesh);
     built.push(mesh);
+    for(const {o,start,end} of g.focusParts)o.highlightRange={mesh,start,end};
     mesh.material=g.o.m.River?waterPass:mat;
     mesh.parent = g.parent;
     if(g.parts.length){registerScenery(mesh,g.parts);for(const tree of new Set(g.parts.map(p=>p.tree)))if(tree)registerTree(tree,mesh);}

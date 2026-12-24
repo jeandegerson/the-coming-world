@@ -25,7 +25,9 @@ earth.WorldScale=.25;ridge.WorldScale=.25;
 const seedbed=Surface("Freshly worked mound",[148,113,79],2);seedbed.WorldScale=.25;
 const leaf=Surface('Broad leaves',[83,117,64],2),young=Surface('Fresh leaves',[116,142,73],2),
  pale=Surface('Pale leaf',[153,168,90],2),dark=Surface('Leek leaves',[62,103,77],2),purple=Surface('Turnip shoulders',[147,100,122],2),ivory=Surface('Turnip flesh',[220,201,166],2);
-const roots=new Map();let lastCheck=-Infinity;
+const roots=new Map(),moundsById=new Map();
+// Return the living plant, or the individual soil mound for an empty plot.
+export const cropTarget=id=>roots.get(id)?.root||moundsById.get(id);let lastCheck=-Infinity;
 function leafMesh(root,x,z,h,w,a,mat,bend=1){
  const c=Math.cos(a),s=Math.sin(a),u=V(c,0,s),perp=V(-s,0,c),base=V(x,0,z);
  const p=base.add(u.scale(h*.32)).add(V(0,h*.48,0)),tip=base.add(u.scale(h*.8*bend)).add(V(0,h*.8,0));
@@ -50,7 +52,7 @@ export function cropModel(root,kind,stage=3,held=false,seed=1,offset=V(),plantSc
  }
 }
 export function buildCropFields(height){
- roots.clear();lastCheck=-Infinity;
+ roots.clear();moundsById.clear();lastCheck=-Infinity;
  for(let bed=0;bed<CROP_FIELDS.length;bed++){
   const {x:center,z}=CROP_FIELDS[bed];
   // Low rounded furrows, slightly irregular edges, paths between the beds.
@@ -78,17 +80,18 @@ export function buildCropFields(height){
   }
   // Each individual sowing position is legible even when no plant is there:
   // a low hand-worked mound in its furrow, with a slightly flat centre.
-  const mounds=[],mt=[];
   for(const plot of CROP_PLOTS.filter(p=>p.kind===CROP_FIELDS[bed].kind)){
-   const y=height(plot.x,plot.z),k=mounds.length;
+   const mounds=[],mt=[],y=height(plot.x,plot.z);
    for(let i=0;i<8;i++){
     const a=i*Math.PI/4,rr=.44*(1+.06*Math.sin(plot.id+i*2.2));
     mounds.push(V(plot.x+rr*Math.cos(a),y+.052,plot.z+rr*Math.sin(a)));
    }
    mounds.push(V(plot.x,y+.14,plot.z));
-   for(let i=0;i<8;i++)mt.push(k+i,k+8,k+(i+1)%8);
+   for(let i=0;i<8;i++)mt.push(i,8,(i+1)%8);
+   // Keep all mounds in the existing landscape batches, but remember the
+   // exact vertex range for one planting position. No extra scene meshes.
+   const mark=custom('Individual planting mounds',mounds,mt,seedbed);mark.landscape=true;mark.focusSlice=true;mark.focusBatch='garden-mounds/far';moundsById.set(plot.id,mark);
   }
-  const marks=custom('Individual planting mounds',mounds,mt,seedbed);marks.landscape=true;
   // A simple low split-oak marker at each end, no hard collision or text HUD.
   for(const dz of [-2.65,2.65])for(const dx of [-3.58,3.58])
    Block('Garden boundary stake',V(center+dx,height(center+dx,z+dz)+.22,z+dz),V(.10,.44,.11),wood);

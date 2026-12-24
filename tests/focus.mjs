@@ -39,10 +39,10 @@ ctx.stackLogs([...wood].reverse().concat(log(5,"far"),log(0,"loft",2.2)));
 assert(wood.every(o=>o.root.metadata.pile===6));
 assert.equal(new Set(wood.map(o=>o.root.position.toString())).size,6);
 for(const o of wood)ctx.drops.set(o.id,o.root);
-assert.equal(aim(),null);
+assert.equal(aim().id,"5");
 ctx.pick(422,195);
 assert.equal(aim().id,"5");
-ctx.yaw=1;assert.equal(aim(),null);ctx.yaw=0;
+ctx.yaw=Math.PI;assert.equal(aim(),null);ctx.yaw=0;
 ctx.drops.clear();
 const pair=[log(0,"a"),log(.4,"b")];
 ctx.stackLogs(pair);
@@ -70,8 +70,18 @@ assert.equal(aim().id,crop.metadata.id);
 ctx.drops.delete(crop.metadata.id);assert.equal(aim().id,other.metadata.id);
 ctx.drops.clear();assert.equal(aim(),null);
 const bundled=wheat(.1,2,"bag-drop",false);ctx.drops.set(bundled.metadata.id,bundled);
-assert.equal(aim(),null); // ordinary floor drops still require a tap
+ctx.height=.31;assert.equal(aim().id,bundled.metadata.id);
+ctx.obstructed=()=>true;assert.equal(aim(),null);ctx.obstructed=()=>false;
 ctx.drops.clear();ctx.innerWidth=844;ctx.innerHeight=390;
+ctx.height=.1;ctx.project=p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9});
+for(const sku of ["stone","branch","gold","bread","rod","map","wool","cabbage","houseKey","keyRing","sword","mushroom"]){
+ const o={position:V(0,.1,2),rotation:V(),metadata:{sku,id:sku,x:0,z:2,floor:true,wild:["stone","branch","mushroom"].includes(sku)},isEnabled:()=>true};
+ ctx.drops.set(sku,o);assert.equal(aim()?.id,sku,sku+" gaze");
+ ctx.obstructed=()=>true;assert.equal(aim(),null);ctx.obstructed=()=>false;
+ ctx.pos.z=-2;assert.equal(aim(),null);ctx.pos.z=0;
+ ctx.drops.clear();
+}
+console.log("Ground items, food, tools, resources and valuables are selectable by gaze and respect reach/occlusion.");
 ctx.project=p=>({x:422+100*p.x,y:195+60*(ctx.height-p.y),z:.9});
 ctx.height=.1;
 console.log("Wheat: visible standing crop focus in portrait and landscape, tap, depletion, reach and occlusion passed");

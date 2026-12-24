@@ -15,13 +15,13 @@ const floor=[rod,{...rod,id:"wet-rod",x:cx},{...rod,id:"wet-gold",sku:"gold",x:c
  {...rod,id:"bridge-rod",x:T.RiverCenter(36.6),z:36.6},
  {...rod,id:"lake-rod",x:113,z:149}];
 const wild=[{...rod,id:"wild-stone",sku:"stone",x:cx}];
-const context={propertyByDoor,lockableChest:sku=>["smallChest","largeChest"].includes(sku),housingSingleton:sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku),MILL,inBakery,ovenSlot,ovenStage,T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
+const context={brighten:R.brighten,targets:R.targets,innerWidth:844,innerHeight:390,propertyByDoor,lockableChest:sku=>["smallChest","largeChest"].includes(sku),housingSingleton:sku=>["houseKey","keyRing","smallChest","largeChest"].includes(sku),MILL,inBakery,ovenSlot,ovenStage,T,V,prop,portion,performance,resourceDistance,distantResource,drops,pos:V(rod.x+1,0,z),
  world:{now:()=>2000,state:{},preview:true},Camp:{camps:new Map()},makeResourceBatches:()=>({sync(){}}),
  activity:{},stair:false,sleeping:false,passage:false,mounted:false,boat:{},cutting:false,shearJob:null,yaw:0,pitch:0,
  project:p=>({x:p.x*100,y:p.z*100,z:.5}),obstructed:()=>false,focusAction:a=>context.selected=a,
  f:{},reading:false,$:()=>({hidden:true}),document:{}};
 runInNewContext(src.slice(src.indexOf("function stackLogs"),src.indexOf("const grid ="))+
- src.slice(src.indexOf("let tapped=null"),src.indexOf("function obstructed")),context);
+ src.slice(src.indexOf("let litTarget=null"),src.indexOf("function obstructed")),context);
 context.refreshDrops({floor,wild});R.bake();
 assert.equal(drops.size,floor.length,"every persistent object stays visible");
 assert(!drops.has("wild-stone"),"do not reintroduce submerged random gathering");
@@ -44,9 +44,15 @@ const moved={...rod,x:cx+.2};
 context.refreshDrops({floor:floor.map(o=>o.id===rod.id?moved:o),wild});
 assert.equal(drops.get(rod.id).position.x,moved.x,"shared item moved between snapshots");
 assert(drops.get(rod.id).metadata.waterDrop);
-context.refreshDrops({floor:floor.filter(o=>o.id!=="wet-rod"),wild});
+context.refreshDrops({floor:floor.filter(o=>o.id!=="wet-rod").map(o=>o.id===rod.id?moved:o),wild});
 assert(!drops.has("wet-rod"));context.updateFocus(1100);assert.equal(context.selected,null);
-console.log("Reported rod coordinates, visible wet drops, bridge height, shaft selection and swimmer retrieval passed");
+// The same submerged drop can be focused by looking, without a tap.
+context.pos=V(cx+.2,T.waterLevel(z)-.96,z-1);
+context.project=p=>({x:422+100*(p.x-(cx+.2)),y:195+100*(p.z-z),z:.5});
+context.updateFocus(1200);assert.equal(context.selected.id,rod.id);
+context.yaw=Math.PI;context.updateFocus(1300);assert.equal(context.selected,null);
+context.yaw=0;context.project=p=>({x:p.x*100,y:p.z*100,z:.5});
+console.log("Reported rod coordinates, visible wet drops, bridge height, shaft selection, swimmer gaze and tap retrieval passed");
 
 const pile=Array.from({length:17},(_,j)=>({...rod,id:"coin-"+String(j).padStart(2,"0"),sku:"gold",x:42,z:56}));
 const stones=Array.from({length:4},(_,j)=>({...rod,id:"stone-"+j,sku:"stone",x:43,z:56}));
@@ -54,6 +60,14 @@ const loft={...pile[0],id:"loft-coin",loft:true};
 context.refreshDrops({floor:[...pile,...stones,loft],wild:[]});R.bake();
 assert.equal(drops.size,12+4+1);
 assert.equal(drops.get("coin-00").metadata.pile,17);assert.equal(drops.get("loft-coin").metadata.pile,1);
+const coinMeshes=[...drops.values()].filter(o=>o.metadata.sku==="gold"&&!o.metadata.loft).flatMap(o=>o.getChildMeshes());
+const loftMesh=drops.get("loft-coin").getChildMeshes()[0],loftBefore=Array.from(loftMesh.getVerticesData("color"),Math.fround);
+const pigments=coinMeshes.map(m=>Array.from(m.getVerticesData("color"),Math.fround));
+context.highlightTarget(drops.get("coin-00").metadata);
+for(const [j,m] of coinMeshes.entries())m.getVerticesData("color").forEach((v,i)=>assert(Math.abs(v-pigments[j][i]*(i%4===3?1:1.3))<.000002));
+assert.deepEqual(Array.from(loftMesh.getVerticesData("color"),Math.fround),loftBefore);
+context.highlightTarget(null);
+for(const [j,m] of coinMeshes.entries())assert.deepEqual(Array.from(m.getVerticesData("color"),Math.fround),pigments[j]);
 assert.equal(new Set([...drops.values()].filter(o=>o.metadata.sku==="stone").map(o=>o.position.toString())).size,4);
 context.refreshDrops({floor:[pile[0],stones[0],loft],wild:[]});
 assert.equal(drops.get("coin-00").metadata.pile,1);assert.equal(drops.get("coin-00").position.x,42);

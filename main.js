@@ -1,9 +1,9 @@
 import {PROPERTIES,STEWARD,propertyByDoor,propertyInside} from "./housing-spec.js";
-import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops} from "./crops.js";
+import {CROP_PLOTS,CROP_KINDS,CROP_CENTER,cropStage,buildCropFields,syncCrops,cropTarget} from "./crops.js";
 import {ORGAN,atStation} from "./organ-spec.js";
-import {buildOrgan} from "./organ-model.js";
+import {buildOrgan,organHighlight} from "./organ-model.js";
 import {startOrgan,leaveOrgan,organActive,organRole,receiveOrgan,tickOrgan,organAnimation} from "./organ-play.js";
-import {MILL,millUpper,inMill,inBakery,millFrame,ovenSlot,ovenStage} from "./mill.js";
+import {MILL,millUpper,inMill,inBakery,millFrame,millNodes,ovenSlot,ovenStage} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,acceptInteraction,SERVICE_HEARTBEAT,SERVICE_TTL,TALK_REACH,HEARING} from "./dialogue.js";
@@ -359,7 +359,7 @@ function stackLogs(logs){
       z=group.reduce((t,o)=>t+o.z,0)/n, angle=group[0].angle;
     const wet=group[0].loft?null:T.waterContact(x,z);
     const base=(wet?Math.max(wet.bed,wet.level):T.indoorHeight(x,z,group[0].loft?2.2:0))+.096;
-    const width=Math.max(1,Math.ceil(Math.sqrt(n/2)));
+    const width=Math.max(1,Math.ceil(Math.sqrt(n/2))),members=group.map(item=>item.root);
     for(let i=0;i<n;i++){
       const o=group[i].root, row=Math.floor(i/width);
       const side=.201*(i%width-(Math.min(width,n-row*width)-1)/2);
@@ -367,6 +367,7 @@ function stackLogs(logs){
       o.rotation.y=angle;
       o.metadata.pile=n;
       o.topLog=group[n-1].root.metadata;
+      o.focusPile=members;
     }
   }
 }
@@ -381,9 +382,10 @@ function floorPiles(rows){
   for(const pile of groups.values()){
     pile.sort((a,b)=>a.id.localeCompare(b.id));
     const n=Math.min(12,pile.length);
+    const ids=pile.slice(0,n).map(row=>row.id);
     for(let i=0;i<n;i++){
       const row=pile[i];visible.push(row);
-      layouts.set(row.id,{i,n,total:pile.length});
+      layouts.set(row.id,{i,n,total:pile.length,ids});
     }
   }
   return {visible,layouts};
@@ -392,7 +394,7 @@ function placeFloorPile(root,row,base,layout){
   const {i,n,total}=layout;
   // Keep the persistent anchor unchanged. Only the visible objects form a
   // compact, low stack, with bounded geometry even for large gold piles.
-  root.metadata.pile=total;
+  root.metadata.pile=total;root.focusPileIds=layout.ids;
   if(n===1){root.position.set(row.x,base,row.z);return;}
   const gold=row.sku==="gold",stone=row.sku==="stone";
   const long=["rod","branch","sword","axe"].includes(row.sku);
@@ -415,6 +417,7 @@ function panAction(o){
   return i.hearth==null?i:{fire:i.hearth,id:i.id,food:i.sku,seconds:Math.max(0,Math.ceil((i.ready-world.now())/1000))};
 }
 function refreshDrops(s){
+  if(litTarget?.metadata?.floor)highlightTarget(null);
   lastPatch=pos.clone();
   nextRoast=Infinity;
   for(const id of pans.keys())(id>=1000?Camp.camps.get(id):T.fires[id])?.rack.setEnabled(false);
@@ -884,10 +887,11 @@ function highlightTarget(a){
   let root=null;
   if(a){
     if(a.tree)root=a.tree;
-    else if(a.floor||a.food)root=drops.get(a.id);
+    else if(a.crop!=null)root=cropTarget(a.crop);
+    else if(a.floor||a.food||a.housingChest)root=drops.get(a.id??a.housingChest);
     else if(a.camp!=null)root=Camp.camps.get(a.camp)?.root;
     else if(a.build)return highlightTarget(null);
-    else if(a.fire!=null)root=T.fires[a.fire]?.rack;
+    else if(a.fire!=null)root=(a.fire>=1000?Camp.camps.get(a.fire):T.fires[a.fire])?.rack;
     else if(a.person!=null)root=a.person===60?smith.root:homes[a.person]?.worker?.f.root;
     else if(a.practice)root=activity.tutor?.f.root;
     else if(a.animal!=null)root=animals[a.animal]?.root;
@@ -901,9 +905,24 @@ function highlightTarget(a){
   clearLight?.();clearLight=null;litTarget=root;
   if(!root)return;
   if(a.tree){clearLight=lightTree(a.tree);return}
-  const rack=a.fire!=null&&!a.food?T.fires[a.fire].rack:null;
+  if(root.highlightRange){const {mesh,start,end}=root.highlightRange;clearLight=brighten(mesh,start,end);return;}
+  const rack=a.fire!=null&&!a.food?(a.fire>=1000?Camp.camps.get(a.fire):T.fires[a.fire])?.rack:null;
   if(rack)rack.setEnabled(true);
-  const meshes=root===a?targets.filter(o=>o.action===a).map(o=>o.mesh):root.getChildMeshes();
+  let meshes;
+  if(root===a){
+    // Several visible parts can share a semantic station, even if the
+    // author supplied separate action records (oven, ferry, etc.).
+    const field=["mill","organ","ferry","bed","chest","coffer","house"].find(k=>a[k]!=null);
+    meshes=targets.filter(o=>o.action===a||(field&&o.action[field]===a[field])).map(o=>o.mesh);
+    if(a.organ)meshes.push(...organHighlight(a.organ).flatMap(node=>node.getChildMeshes()));
+    if(a.mill==="lever"||a.mill==="sack"||a.mill==="hopper"){
+      const m=millNodes(),node=a.mill==="lever"?m?.lever:a.mill==="sack"?m?.sack:m?.grainFill;
+      if(node)meshes.push(...node.getChildMeshes());
+    }
+  }else{
+    const pile=root.focusPile||root.focusPileIds?.map(id=>drops.get(id)).filter(Boolean)||[root];
+    meshes=pile.flatMap(node=>node.getChildMeshes());
+  }
   // A faded door can have both an opaque mesh and a transparent clone
   // under the same hinge. The clone uses the very same colour buffer.
   const seen=new Set(),restore=[];
@@ -927,6 +946,34 @@ function campAction(c){
   if(!c.root.isEnabled()||d>2.65||activity.swimming||pans.has(c.id))return null;
   return {camp:c.id,phase:Camp.phase(c,world.now()),stones:c.stones??5,sit:d>.95};
 }
+// Shared physical aim points for taps and gaze: long tools and logs are
+// selectable along their length; upright crops and rods along their height.
+function itemAimPoints(o,a){
+  const samples=lockableChest(a.sku)?[.1,.28,.48]:a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
+  return samples.map(t=>o.position.add(lockableChest(a.sku)?V(0,t,0):a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):a.wild&&a.sku==="wheat"?V(0,t,0):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y))));
+}
+function lookDrops(best=Infinity){
+  // Floor objects and natural finds use the same camera focus as NPCs.
+  // Prefer visible aim points rather than picking a hidden object's anchor.
+  // Keep the existing tap, reach, water, oven and obstruction rules.
+  const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
+  let action=null;
+  for(const o of drops.values()){
+    if(!o.isEnabled())continue;
+    const a=o.topLog||o.metadata;
+    if(!a||(activity.swimming&&!a.waterDrop)||(a.hearth!=null&&!ovenSlot(a))||lockableChest(a.sku)||(ovenSlot(a)&&(!inBakery(pos.x,pos.z)||pos.y>1.8||Math.hypot(pos.x-MILL.oven[0],pos.z-MILL.oven[2])>2.35)))continue;
+    if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
+    const dx=a.x-pos.x,dz=a.z-pos.z,d=Math.hypot(dx,dz);
+    if(d<.05||dx*forwardX+dz*forwardZ<d*.45)continue;
+    for(const p of itemAimPoints(o,a)){
+      const scr=project(p),r=Math.hypot(scr.x-x,scr.y-y)+d*innerHeight*.004;
+      if(scr.z<=0||scr.z>=1||r>innerHeight*.085||r>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
+      best=r;
+      action=panAction(a.sku==="log"&&o.topLog?drops.get(o.topLog.id)||o:o);
+    }
+  }
+  return {action,best};
+}
 function pick(x,y){
   if(stair||sleeping||passage||mounted||boat.mine||cutting||shearJob)return;
   let best=34;
@@ -937,9 +984,7 @@ function pick(x,y){
     if(activity.swimming&&!a.waterDrop)continue;
     if(ovenSlot(a)&&(!inBakery(pos.x,pos.z)||pos.y>1.8||Math.hypot(pos.x-MILL.oven[0],pos.z-MILL.oven[2])>2.35))continue;
     if(Math.hypot(a.x-pos.x,a.z-pos.z)>(a.wild?3.2:3.59)||Math.abs(o.position.y-pos.y)>1.95)continue;
-    const samples=lockableChest(a.sku)?[.1,.28,.48]:a.sku==="rod"?[0,.4,.8,1.2,1.6,2,2.4]:a.sku==="log"?[-.5,-.25,0,.25,.5]:a.wild&&a.sku==="wheat"?[0,.23,.55,.68]:[0];
-    for(const t of samples){
-      const p=o.position.add(lockableChest(a.sku)?V(0,t,0):a.sku==="rod"?V(t*Math.sin(o.rotation.y),0,t*Math.cos(o.rotation.y)):a.wild&&a.sku==="wheat"?V(0,t,0):V(t*Math.cos(o.rotation.y),0,-t*Math.sin(o.rotation.y)));
+    for(const p of itemAimPoints(o,a)){
       const pt=project(p),d=Math.hypot(pt.x-x,pt.y-y);
       if(pt.z<=0||pt.z>=1||d>=best||obstructed(pos.add(V(0,1.25,0)),p,a))continue;
       best=d;tapped={id:a.id,yaw,pitch};
@@ -978,7 +1023,7 @@ function updateFocus(time){
       return focusAction(panAction(o));
     tapped=null;
   }
-  if(activity.swimming)return focusAction(null);
+  if(activity.swimming)return focusAction(lookDrops().action);
   const x=innerWidth/2,y=innerHeight/2,forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
   let best=Infinity,action=null;
   const reachBoat = !world.preview && (
@@ -1118,6 +1163,7 @@ function updateFocus(time){
     test(o.position.add(V(0,.26,0)),panAction(o));
   }
 
+  if(!seat){const found=lookDrops(best);if(found.action){best=found.best;action=found.action;}}
   // Ripe wheat stands within a decorative field. Unlike floor items, a
   // standing crop should expose its contextual action when approached and
   // looked towards. Prefer ordinary precise targets; otherwise choose the
