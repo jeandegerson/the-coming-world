@@ -32,10 +32,40 @@ await page.dispatchEvent('[data-note="0"]','pointerdown',{pointerId:11,button:0,
 await page.dispatchEvent('[data-note="4"]','pointerdown',{pointerId:12,button:0,pointerType:'touch'});
 await page.waitForTimeout(200);assert.equal(await page.locator('#organPanel .pressed').count(),2);
 await page.dispatchEvent('[data-note="0"]','pointercancel',{pointerId:11,button:0,pointerType:'touch'});assert.equal(await page.locator('#organPanel .pressed').count(),1);
-await page.dispatchEvent('[data-note="4"]','pointerup',{pointerId:12,button:0,pointerType:'touch'});assert.equal(await page.locator('#organPanel .pressed').count(),0);
+await page.dispatchEvent('body','pointerup',{pointerId:12,button:0,pointerType:'touch'});assert.equal(await page.locator('#organPanel .pressed').count(),0);
+// Native TouchEvent path (including the incomplete events seen on Safari).
+// One finger may sustain a note while the other plays or touches Leave.
+await page.evaluate(()=>{
+ window.organTestTouch=(type,changed,active)=>{
+  const make=([id,sel])=>{const target=document.querySelector(sel),r=target.getBoundingClientRect();return new Touch({identifier:id,target,clientX:r.x+r.width/2,clientY:r.y+r.height*.8});};
+  const changedTouches=changed.map(make),touches=active.map(make);
+  (changedTouches[0]?.target||document.body).dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,changedTouches,touches,targetTouches:touches}));
+ };
+});
+const touch=(type,c,a)=>page.evaluate(([t,c,a])=>window.organTestTouch(t,c,a),[type,c,a]);
+const count=()=>page.locator('#organPanel .pressed').count();
+const low=[21,'[data-note="0"]'],high=[22,'[data-note="21"]'],same=[23,'[data-note="0"]'];
+await touch('touchstart',[low],[low]);await touch('touchstart',[high],[low,high]);assert.equal(await count(),2);
+await touch('touchend',[low],[high]);assert.equal(await count(),1);
+await touch('touchstart',[low],[low,high]);await touch('touchstart',[same],[low,high,same]);assert.equal(await count(),2);
+await touch('touchend',[low],[high,same]);assert.equal(await count(),2);
+await touch('touchmove',[same],[same]);assert.equal(await count(),1); // missing end of high
+await touch('touchcancel',[same],[]);assert.equal(await count(),0);
+await touch('touchstart',[low],[low]);await page.evaluate(()=>window.dispatchEvent(new Event('blur')));assert.equal(await count(),0);
+// Real trusted multitouch in Chromium, not just manufactured PointerEvents.
+const cdp=await page.context().newCDPSession(page);
+async function point(sel,id){const r=await page.locator(sel).boundingBox();return {id,x:r.x+r.width*.5,y:r.y+r.height*.82};}
+const p1=await point('[data-note="0"]',1),p2=await point('[data-note="21"]',2);
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p1]});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p1,p2]});
+assert.equal(await count(),2);
+await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+assert.equal(await count(),0);
 await page.setViewportSize({width:393,height:852});await page.waitForTimeout(600);await page.screenshot({path:'/tmp/norrlanda-portrait.png',timeout:120000});
-await page.getByRole('button',{name:'Leave',exact:true}).tap();
-assert(await page.locator('#organPanel').isHidden());await page.waitForTimeout(400);
+// Leave must complete even if a different finger is still holding a key.
+const leave=[24,'#organPanel .organHead button'];
+await touch('touchstart',[low],[low]);await touch('touchstart',[leave],[low,leave]);await touch('touchend',[leave],[low]);
+assert(await page.locator('#organPanel').isHidden());assert.equal(await count(),0);await page.waitForTimeout(400);
 const packets=await page.evaluate(()=>window.organMessages||[]);assert(packets.some(p=>p.mask!==0));assert.equal(packets.at(-1).mask,0);
 await page.evaluate(()=>localStorage.organTestZ='79.285');
 await page.reload();await page.getByRole('button',{name:'Enter the World',exact:true}).tap();
@@ -47,6 +77,6 @@ assert.equal(await page.locator('#organPanel strong').innerText(),'Bellows');
 assert((await page.evaluate(()=>window.organMessages||[])).some(p=>p.role==='pump'&&p.pump));
 await page.getByRole('button',{name:'Leave',exact:true}).tap();assert(await page.locator('#organPanel').isHidden());
 await page.waitForTimeout(300);assert((await page.evaluate(()=>window.organMessages||[])).some(p=>p.role==='pump'&&!p.pump));
-assert(!errors.length,errors.join('; '));console.log('Bellows contextual Pump and release verified. Actual world contextual Play, 30 keys, keyboard chord, independent touch cancellation, compact note snapshots, portrait/landscape and release verified');
+assert(!errors.length,errors.join('; '));console.log('Bellows contextual Pump and release verified. Actual world contextual Play, 30 keys, keyboard chord, independent native multitouch, missing-release reconciliation, global capture fallback, leaving while a note is held, compact note snapshots, portrait/landscape and release verified');
 await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

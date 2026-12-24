@@ -70,7 +70,7 @@ export class PipeOrgan {
   clearTimeout(this.idle);this.idle=null;
   const k=ORGAN_KEYS[id];if(!k)return;
   const c=this.ctx,t=c.currentTime,base=pipeFrequency(k.note),ranks=k.row===2?ORGAN.pedalRanks:ORGAN.ranks;
-  const nodes=[];
+  const nodes=[];this.voices.set(id,nodes);
   for(let i=0;i<ranks.length;i++){
    const rank=ranks[i],osc=c.createOscillator(),g=c.createGain();
    const f=base*rank.ratio;
@@ -80,18 +80,20 @@ export class PipeOrgan {
    const attack=.026+Math.min(.052,95/f)+.006*(i%3);
    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(strength*.7,t+attack*.45);
    g.gain.linearRampToValueAtTime(strength,t+attack);
-   osc.connect(g).connect(this.bus);osc.start(t);nodes.push([osc,g]);
+   nodes.push([osc,g]);osc.connect(g).connect(this.bus);osc.start(t);
   }
-  this.voices.set(id,nodes);
  }
  off(id,quick=false){
   const nodes=this.voices.get(id);if(!nodes)return;
   this.voices.delete(id);const t=this.ctx.currentTime;
   for(const [osc,g] of nodes){
-   if(g.gain.cancelAndHoldAtTime)g.gain.cancelAndHoldAtTime(t);
-   else{const value=g.gain.value;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(value,t);}
-   g.gain.setTargetAtTime(0,t,quick?.008:.031);
-   osc.stop(t+(quick?.067:.18));osc.onended=()=>{g.disconnect();osc.disconnect();};
+   try{
+    let held=false;try{if(g.gain.cancelAndHoldAtTime){g.gain.cancelAndHoldAtTime(t);held=true;}}catch{}
+    if(!held){const value=g.gain.value;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(value,t);}
+    g.gain.setTargetAtTime(0,t,quick?.008:.031);
+   }catch{try{g.gain.value=0;}catch{}}
+   const disconnect=()=>{try{g.disconnect();}catch{}try{osc.disconnect();}catch{}};
+   try{osc.onended=disconnect;osc.stop(t+(quick?.067:.18));}catch{disconnect();}
   }
  }
  update(mask,wind,dist,inside,pan){
@@ -114,10 +116,16 @@ export class PipeOrgan {
   if(!this.bus||this.idle)return;this.idle=setTimeout(()=>{
    this.idle=null;if(this.mask||this.voices.size)return;
    try{this.noise.stop();}catch{}
-   for(const node of [this.noise,this.breathFilter,this.breath,this.bus,this.pressure,this.filter,this.spatial,this.dry,this.wet,this.room])node.disconnect();
-   this.bus=null;
+   this.reset();
   },(CHURCH_ROOM.tail+.35)*1000);
  }
- silence(){this.mask=0;for(const k of this.voices.keys())this.off(k,true);if(this.breath)this.breath.gain.setTargetAtTime(0,this.ctx.currentTime,.04);this.cleanupLater();}
+ reset(){
+  clearTimeout(this.idle);this.idle=null;this.mask=0;
+  for(const nodes of this.voices.values())for(const [osc,g] of nodes){try{osc.stop();}catch{}try{osc.disconnect();g.disconnect();}catch{}}
+  this.voices.clear();try{this.noise?.stop();}catch{}
+  for(const node of [this.noise,this.breathFilter,this.breath,this.bus,this.pressure,this.filter,this.spatial,this.dry,this.wet,this.room])try{node?.disconnect();}catch{}
+  this.bus=this.noise=this.breath=this.wave=null;
+ }
+ silence(){this.mask=0;for(const k of this.voices.keys())this.off(k,true);if(this.breath)try{this.breath.gain.setTargetAtTime(0,this.ctx.currentTime,.04);}catch{}this.cleanupLater();}
 
 }

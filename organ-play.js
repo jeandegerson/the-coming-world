@@ -9,7 +9,15 @@ export {organAnimation};
 const sound=new PipeOrgan(audio.organRoute);
 let role=null,leases={},epoch=0,edges=[],remoteEdges=[],localMask=0,wind=1,playing=null,pump=null,readAt=0,renewAt=0,sentAt=0,dirty=false,
     pending=false,refreshing=false,pendingPacket=null,lastPumpCue=0,eventRefresh=0,panel=null,handlers=null,midi=null,midiInputs=[],learn=null;
-const sources=new Map(),counts=new Map(),buttons=new Map();
+const sources=new Map(),counts=new Map(),buttons=new Map(),touchControls=new Map();
+const nativeTouch='ontouchstart' in window;
+let stationQueue=Promise.resolve(),renewing=false;
+function changeStation(operation,r){
+ const job=stationQueue.then(()=>organLease(operation,r));
+ stationQueue=job.catch(()=>{});return job;
+}
+// Browser audio failures must not prevent releasing controls or leaving.
+function safeSound(fn){try{fn();}catch(error){sound.reset?.();console.warn('Organ audio interrupted',error?.message);}}
 let keymap={...DEFAULT_KEYS};
 try{const x=JSON.parse(localStorage.getItem('tcw.organKeys')||'null');if(x&&typeof x==='object'&&Object.values(x).every(n=>Number.isInteger(n)&&n>=0&&n<30))keymap=x;}catch{}
 const current=()=>world.now();
@@ -20,7 +28,7 @@ export const currentOrganMask=()=>role==='play'?localMask:(playing?.mask||0);
 const owns=(r)=>leases[r]?.id===world.state?.id&&leases[r].expires>current();
 function applyLeases(next){leases=next||{};}
 async function refresh(){
- if(refreshing||!world.online||world.preview)return;
+ if(refreshing||pending||!world.online||world.preview)return;
  refreshing=true;const before=epoch;
  try{const next=await organLease('read');if(before===epoch)applyLeases(next);if(pendingPacket){const p=pendingPacket;pendingPacket=null;receiveOrgan(p,false);}}
  catch{}finally{refreshing=false;}
@@ -36,21 +44,21 @@ function transmit(immediate=false){
  sentAt=t;dirty=false;const p=payload();
  if(p){edges=[];sendOrgan(p);}
 }
-function releaseSources(){
- sources.clear();counts.clear();localMask=0;dirty=true;edges.push([current(),0]);
+function releaseSources(broadcast=true){
+ sources.clear();counts.clear();touchControls.clear();localMask=0;dirty=true;edges.push([current(),0]);
  for(const b of buttons.values())b.classList.remove('pressed');
- sound.silence();transmit(true);
+ safeSound(()=>sound.silence());if(broadcast)transmit(true);
 }
 function press(key,input){
  if(role!=='play'||!ORGAN_KEYS[key]||sources.has(input))return;
  sources.set(input,key);let n=(counts.get(key)||0)+1;counts.set(key,n);
- if(n===1){localMask+=bit(key);dirty=true;edges.push([current(),localMask]);buttons.get(key)?.classList.add('pressed');sound.on(key);transmit();}
+ if(n===1){localMask+=bit(key);dirty=true;edges.push([current(),localMask]);buttons.get(key)?.classList.add('pressed');safeSound(()=>sound.on(key));transmit();}
 }
 function release(input){
  if(!sources.has(input))return;
  const key=sources.get(input);sources.delete(input);
  const n=(counts.get(key)||0)-1;
- if(n<=0){counts.delete(key);if(hasNote(localMask,key))localMask-=bit(key);dirty=true;edges.push([current(),localMask]);buttons.get(key)?.classList.remove('pressed');sound.off(key);transmit();}
+ if(n<=0){counts.delete(key);if(hasNote(localMask,key))localMask-=bit(key);dirty=true;edges.push([current(),localMask]);buttons.get(key)?.classList.remove('pressed');safeSound(()=>sound.off(key));transmit();}
  else counts.set(key,n);
 }
 export function receiveOrgan(p,allowRefresh=true){
@@ -97,7 +105,7 @@ async function setupMIDI(){
  }).catch(()=>{});
 }
 function button(text,fn){let b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b;}
-let woodGrain=null;
+let woodGrain=null,lastTouchTap=null;
 function organTexture(){
  if(woodGrain)return woodGrain;
  const c=document.createElement('canvas');c.width=96;c.height=128;
@@ -153,11 +161,66 @@ function showPanel(){
  controls.append(custom,status);
  panel.append(manual,pedal,controls);
  for(const [id,b] of buttons){
-  const down=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();if(learn!==null){learn=id;status.textContent='Press the computer key for '+ORGAN_KEYS[id].name;return;}try{b.setPointerCapture?.(e.pointerId);}catch{}press(id,'pointer:'+e.pointerId);};
-  const up=e=>{e.preventDefault();e.stopPropagation();release('pointer:'+e.pointerId);};
-  b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
+  b.addEventListener('pointerdown',e=>{
+   if(nativeTouch&&e.isTrusted&&e.pointerType==='touch')return;
+   if(e.button!==0)return;
+   e.preventDefault();e.stopPropagation();
+   const input='pointer:'+e.pointerId;
+   release(input);
+   if(learn!==null){learnNote(id);return;}
+   try{b.setPointerCapture?.(e.pointerId);}catch{}
+   press(id,input);
+  });
  }
 }
+function learnNote(id){
+ learn=id;const hint=panel?.querySelector('.organHint');if(hint)hint.textContent='Press the computer key for '+ORGAN_KEYS[id].name;
+}
+const touchId=t=>'touch:'+t.identifier;
+function controlAt(target){
+ const b=target?.closest?.('button');
+ return b&&panel?.contains(b)&&!b.disabled?b:null;
+}
+function reconcileTouchList(touches){
+ const active=new Set(Array.from(touches||[],touchId));
+ // The native touch list, not pointer capture, is authoritative on iOS.
+ // Recover even if the browser omitted an individual touchend/cancel.
+ for(const input of sources.keys())if(input.startsWith('touch:')&&!active.has(input))release(input);
+ for(const input of touchControls.keys())if(!active.has(input))touchControls.delete(input);
+}
+function touchInput(e){
+ if(!role)return;
+ let handled=false;
+ for(const t of e.changedTouches||[]){
+  const id=touchId(t);
+  if(e.type==='touchstart'){
+   const b=controlAt(t.target);
+   if(!b)continue;
+   handled=true;release(id);touchControls.delete(id);
+   if(b.dataset.note!==undefined){
+    const n=Number(b.dataset.note);
+    if(learn!==null)learnNote(n);else press(n,id);
+   }else touchControls.set(id,{b,x:t.clientX,y:t.clientY});
+  }else if(e.type==='touchmove'){
+   const tap=touchControls.get(id);
+   if(tap&&Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>18)touchControls.delete(id);
+   handled ||= !!tap||sources.has(id);
+  }else{
+   const tap=touchControls.get(id);
+   handled ||= !!tap||sources.has(id)||!!controlAt(t.target);
+   touchControls.delete(id);release(id);
+   // Multi-touch Safari does not reliably synthesize click. Execute the
+   // completed Leave/Key mapping tap directly, once, with click suppressed.
+   if(tap&&e.type==='touchend'&&tap.b.isConnected&&tap.b.contains(document.elementFromPoint(t.clientX,t.clientY))){
+    if(e.cancelable)e.preventDefault();
+    lastTouchTap={b:tap.b,at:performance.now()};tap.b.click();
+   }
+  }
+ }
+ reconcileTouchList(e.touches);
+ if(handled&&e.cancelable)e.preventDefault();
+}
+
 function installInput(){
  if(handlers)return;
  const down=e=>{
@@ -169,9 +232,20 @@ function installInput(){
   e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)press(id,'key:'+e.code);
  };
  const up=e=>{if(role==='play'&&sources.has('key:'+e.code)){e.preventDefault();e.stopImmediatePropagation();release('key:'+e.code);}};
+ const pointerEnd=e=>{
+  const input='pointer:'+e.pointerId;
+  if(!sources.has(input))return;
+  release(input);if(e.cancelable)e.preventDefault();
+ };
+ const pointerMove=e=>{if(e.pointerType==='mouse'&&e.buttons===0&&sources.has('pointer:'+e.pointerId))pointerEnd(e);};
  const blur=()=>{if(role==='play')releaseSources();};
  const hide=()=>{if(document.hidden&&role)leaveOrgan();};
- handlers={down,up,blur,hide};
+ handlers={down,up,blur,hide,pointerEnd,pointerMove};
+ for(const kind of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(kind,pointerEnd,true);
+ window.addEventListener('pointermove',pointerMove,true);
+ for(const kind of ['touchstart','touchmove','touchend','touchcancel'])window.addEventListener(kind,touchInput,{capture:true,passive:false});
+ window.addEventListener('contextmenu',e=>{if(role&&panel?.contains(e.target))e.preventDefault();},true);
+ window.addEventListener('click',e=>{if(e.isTrusted&&lastTouchTap&&performance.now()-lastTouchTap.at<500&&lastTouchTap.b.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}},true);
  window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true);
  window.addEventListener('blur',blur);window.addEventListener('orientationchange',blur);window.addEventListener('pagehide',()=>{if(role)leaveOrgan();});document.addEventListener('visibilitychange',hide);
 }
@@ -181,7 +255,7 @@ export async function startOrgan(r,p,enter,exit,notify){
  pending=true;
  try{
   await request('save');
-  ++epoch;applyLeases(await organLease('claim',r));
+  ++epoch;applyLeases(await changeStation('claim',r));
   if(!owns(r))throw Error('This station is occupied');
   role=r;wind=1;edges=[];dirty=true;sentAt=0;renewAt=performance.now()+ORGAN.refreshMs;finish=exit;
   enter(r);installInput();showPanel();if(r==='play')setupMIDI();transmit(true);
@@ -190,10 +264,25 @@ export async function startOrgan(r,p,enter,exit,notify){
 }
 export function leaveOrgan(){
  if(!role)return;
- const r=role;releaseSources();if(r==='pump'&&owns(r)){const p=payload(r);p.pump=false;sendOrgan(p);}else transmit(true);++epoch;role=null;localMask=0;dirty=false;learn=null;removeMidi();
+ const r=role,end=finish,lease=leases[r],id=world.state?.id;
+ // Exit is entirely local and synchronous, irrespective of a stuck finger,
+ // audio device interruption, or a delayed network acknowledgement.
+ ++epoch;const exited=epoch;role=null;pending=false;finish=null;learn=null;
  if(panel){panel.hidden=true;panel.classList.remove('remapping');}
- finish?.();finish=null;
- organLease('release',r).then(applyLeases).catch(()=>{});
+ document.body.classList.remove('organ-playing');
+ try{
+  releaseSources(false);
+  if(id&&lease&&lease.id===id&&lease.expires>current()){
+   const packet={id,role:r,generation:lease.generation,at:current(),mask:0,wind,pump:false,...(r==='play'?{edges:[[current(),0]]}:{})};
+   sendOrgan(packet);
+  }
+ }finally{
+  localMask=0;dirty=false;edges=[];
+  try{removeMidi();}catch{}
+  try{end?.();}finally{
+   changeStation('release',r).then(next=>{if(epoch===exited)applyLeases(next);}).catch(()=>{});
+  }
+ }
 }
 function clearPose(f){
  if(!f?.organContacts)return;
@@ -205,8 +294,8 @@ export function tickOrgan(dt,pos,yaw,f,peers,inside,now){
  const t=performance.now(),near=nearOrgan(pos),maybeNear=nearOrgan(pos,ORGAN.range+8);
  if(role&&(!world.online||document.hidden)){leaveOrgan();}
  if(maybeNear&&world.online&&t>=readAt){readAt=t+(role||playing||pump?ORGAN.refreshMs:12000);refresh();}
- if(role&&t>=renewAt){renewAt=t+ORGAN.refreshMs;const r=role;
-  organLease('claim',r).then(next=>{if(role===r){applyLeases(next);if(!owns(r))leaveOrgan();}}).catch(()=>{if(role===r)leaveOrgan();});
+ if(role&&!renewing&&t>=renewAt){renewAt=t+ORGAN.refreshMs;const r=role,generation=epoch;renewing=true;
+  changeStation('claim',r).then(next=>{if(role===r&&epoch===generation){applyLeases(next);if(!owns(r))leaveOrgan();}}).catch(()=>{if(role===r&&epoch===generation)leaveOrgan();}).finally(()=>{renewing=false;});
  }
  if(role&&!owns(role))leaveOrgan();
  const ok=(p,r)=>p&&p.generation===leases[r]?.generation&&p.id===leases[r]?.id&&leases[r]?.expires>now&&now-p.at<ORGAN.staleMs;
@@ -222,10 +311,10 @@ export function tickOrgan(dt,pos,yaw,f,peers,inside,now){
  const helper=!!mask&&!pumping&&(!leases.pump||leases.pump.expires<=now);
  if(near){
   const dx=ORGAN.x-pos.x,dz=ORGAN.z-pos.z,dist=Math.hypot(dx,dz);
-  sound.update(mask,wind,dist,inside,(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(2,dist));
+  safeSound(()=>sound.update(mask,wind,dist,inside,(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.max(2,dist)));
   animateOrgan(mask,wind,pumping||helper,now,dt);
   if((pumping||helper)&&t-lastPumpCue>700){lastPumpCue=t;audio.cue('wood',.14*Math.max(0,1-dist/12));}
- }else sound.silence();
+ }else safeSound(()=>sound.silence());
  if(role)organAnimation(f,role,mask,now,dt);else clearPose(f);
  for(const [r,packet] of [['play',playing],['pump',pump]])if(packet)organAnimation(peers.get(packet.id)?.f,r,mask,now,dt);
  for(const [id,peer] of peers)if(id!==playing?.id)clearPose(peer.f);

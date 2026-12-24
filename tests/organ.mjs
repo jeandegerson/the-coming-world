@@ -66,5 +66,8 @@ const old=engine.voices.get(7);
 engine.update(bit(0)+bit(22),.4,12,false,.3);
 assert.equal(engine.voices.size,2);assert(old.every(([n])=>n.stopped));assert(engine.pressure.gain.value<1);
 engine.update(all,1,0,true,0);assert.equal(engine.voices.size,30);
+// A WebKit AudioParam may expose cancelAndHoldAtTime yet throw.
+const bad=engine.voices.get(0);for(const [osc,g] of bad){g.gain.cancelAndHoldAtTime=()=>{throw Error('Audio interrupted')};g.gain.cancelScheduledValues=()=>{throw Error('invalid state')};}
+engine.off(0);assert(!engine.voices.has(0));assert(bad.every(([n])=>n.stopped));
 engine.silence();assert.equal(engine.voices.size,0);
 console.log("Pipe voice graph: four manual ranks, two pedal ranks, exact frequencies, full 30-key polyphony, independent releases and pressure attenuation passed");

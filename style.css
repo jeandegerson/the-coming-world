@@ -575,3 +575,7 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 @media(max-width:650px) and (orientation:portrait){#organPanel{padding:0 2px 3px}.organManual,.organPedals{border-left-width:5px;border-right-width:5px}.organControls{gap:4px}.organHint{font-size:10px}.organManual{height:116px}.organPedals{height:68px}}
 @media(max-height:470px) and (orientation:landscape){#organPanel{padding:0 8px 2px}.organManual{height:clamp(79px,24vh,113px);border-top-width:6px}.organPedals{height:clamp(48px,15vh,70px)}.organHead{padding-bottom:3px}.organHead button,.organControls button{padding:3px 8px;font-size:12px}}
 body.organ-playing #hud{pointer-events:none;opacity:0}
+body.organ-playing #hud *{pointer-events:none!important}
+#organPanel{ -webkit-touch-callout:none; }
+#organPanel button[data-note] *{pointer-events:none}
+#organPanel .organHead button{min-height:44px;min-width:72px;touch-action:manipulation}
