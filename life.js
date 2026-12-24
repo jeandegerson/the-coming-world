@@ -1,3 +1,4 @@
+import {MILL,millHeight} from "./mill.js";
 import {conversation,routineTime} from "./dialogue.js";
 import {regionalName} from "./dialogue-lines.js";
 import {stations} from "./stations.js";
@@ -57,7 +58,7 @@ export const roster=[
  [1,"Luc","Scribe","ledger","ink pot",[-6.35,5.36],[4.8,29.3]],
  [6,"Anne","Seamstress","spool","linen",[5.5,30.25],[-2,40]],
  [9,"Colin","Porter","parcel","leather belt",[-1,6],[5,27]],
- [8,"Marcel","Miller","meal sack","hand sieve",[33,90],[10.6,32]],
+ [8,"Marcel","Miller","meal sack","hand sieve",MILL.work,[10.6,32]],
  [10,"Ysabel","Weaver","shuttle","dyed wool",[-17,45.2],[-18.5,24]],
  [13,"Pierre","Vintner","pruning knife","wine jug",[-46,44],[-32,48]],
  [15,"Jeanne","Farmer","hoe","seed bag",[-23,-14],[-7,-19]],
@@ -121,7 +122,7 @@ function path(points) {
   for(let i=1;i<points.length;i++){
     const [x,z]=points[i-1],dx=points[i][0]-x,dz=points[i][1]-z;
     const size=Math.hypot(dx,dz);
-    segments.push({x,z,dx,dz,at:length,size});
+    segments.push({x,z,dx,dz,at:length,size,y:points[i-1][2],endY:points[i][2]});
     length+=size;
   }
   return {segments,length};
@@ -139,7 +140,12 @@ export function populate(trips) {
     }
     f.root.renderRange=104;
     h.owner={name,job,item,keepsake};
-    const routes=(h.paths||trips[i]).map(path);
+    let routes=(h.paths||trips[i]).map(path);
+    if(i===8){
+      const stairs=[MILL.work,[37,90.35,MILL.ground],[37,94.35,MILL.upper],[37,94.90,MILL.upper],[35.5,94.90,MILL.upper],[35.45,92.7,MILL.upper]];
+      stairs[0]=[...MILL.work,MILL.ground];
+      routes=[path(trips[i][0]),path(trips[i][1]),path(stairs)];
+    }
     const worker={f,h,i,name,job,kit:implement(f,item),routes};
     if(h.cell){
       worker.bread=Joint(f.rightElbow,"Refectory bread",V(0,-.31,.01));
@@ -153,6 +159,7 @@ export function populate(trips) {
     }
     if(h.alternate)worker.alternate=path(h.alternate);
     if(visits[i])worker.exchange=path(visits[i]);
+    if(i===8)worker.exchange=path(trips[i][2]);
     if(errands[i])worker.exchange=path(errands[i]);
     folk.push(worker);
     h.worker=worker;
@@ -180,7 +187,9 @@ function travel(w,path,distance,reverse=false){
   const s=path.segments.find(v=>v.at+v.size>=d) || path.segments.at(-1);
   const t=Math.max(0,Math.min(1,(d-s.at)/s.size));
   const x=s.x+t*s.dx,z=s.z+t*s.dz;
-  w.f.root.position.set(x,T.floorHeight(x,z),z);
+  const height=Number.isFinite(s.y)&&Number.isFinite(s.endY)?s.y+(s.endY-s.y)*t:
+    w.i===8?(millHeight(x,z,0)??T.floorHeight(x,z)):T.floorHeight(x,z);
+  w.f.root.position.set(x,height,z);
   return Math.atan2(s.dx,s.dz)+(reverse?Math.PI:0);
 }
 // Compose a visit once. A person can linger, double back, or leave work unfinished.
@@ -417,6 +426,7 @@ export function routines(dt,now,viewer) {
         angle=0;
       }
       if(i===21&&!moving)angle=distance?0:Math.PI;
+      if(i===8&&!moving&&w.onSite)angle=-Math.PI/2;
       w.action=action;
       w.quiet=!moving && (i===21?action==="In silence":action!=="At work" && action!=="At prayer");
     }

@@ -240,12 +240,29 @@ export function swimPose(f,water,dt,speed=f.groundSpeed||0){
   f.swimArms=true;
   f.stroking=true;
 }
+export function millGesture(f,job,now){
+ if(!job||!Number.isFinite(job.start)||!Number.isFinite(job.duration))return;
+ const t=(now-job.start)/job.duration;if(t<0||t>1)return;
+ const w=smooth(t/.22)*smooth((1-t)/.22);
+ const pour=job.op==="mill_load"||job.op==="bake_bread";
+ if(pour){
+   const angle=.72+1.18*Math.sin(Math.PI*t);
+   reachPalm(f,V(.16,.44+.16*w,.40),false,w);
+   reachPalm(f,V(-.15,.44+.11*w,.43),true,w);
+   if(f.prop)f.prop.rotationQuaternion=Q.FromEulerVector(V(angle,0,.28*w));
+   f.head.rotation.x=.19*w;
+ }else{
+   reachPalm(f,V(.26,.23,.47+.07*w),false,w);
+   f.body.rotation.x+=.13*w;f.head.rotation.x=.10*w;
+ }
+ f.release=0;f.stroking=true;f.millArms=true;
+}
 export const chopBeat=1160;
 export function actors(dt, now,viewer) {
   let t = now / 1000;
   T.Time.time = t;
   T.Time.deltaTime = dt;
-  T.millWheel.rotation.x = ((t % 18) * Math.PI) / 9;
+  // The waterwheel and its linked gearing are updated together by millFrame.
   routines(dt,now,viewer);
   // Let the camera frustum and depth buffer determine visibility.
   for (let [id, peer] of world.peers) {
@@ -306,6 +323,7 @@ export function actors(dt, now,viewer) {
     if(!p.mount&&!p.aboard){
       const swimming=(wet?.swim||0)>.28;
       hold(f, swimming?null:p.item, swimming?null:p.started, now, false);
+      millGesture(f,p.millWork,now);
       if(!p.downAt&&!bed&&!p.aboard&&!p.seat&&(p.jump||p.support)){
         const state=p.jump&&jumpPhase(p.jump,now);
         if(state)jumpPose(f,p.jump,state);

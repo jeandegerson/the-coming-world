@@ -155,8 +155,9 @@ export const walks = {
     [53.1, 82.8],
     [51.6, 88.5],
     [43.2, 92.6],
-    [37.8, 90],
-    [37.4, 89.3],
+    [39.0, 90],
+    [38.6, 88.9],
+    [37.4, 88.7],
   ],
   hut: [
     [64.3, 73.6],
@@ -165,8 +166,12 @@ export const walks = {
     [56, 77],
   ],
 };
+// Keep the original woodland generation mask for persistent tree/harvest
+// IDs even though the footpath makes a short detour around the larger mill.
+const legacyWoodWalk=[...walks.wood.slice(0,-3),[37.8,90],[37.4,89.3]];
+const generationWalks=Object.values({...walks,wood:legacyWoodWalk});
 function nearRoad(x, z, limit) {
-  for (const route of Object.values(walks))
+  for (const route of generationWalks)
     for (let i = 1; i < route.length; i++) {
       const [a, b] = route[i - 1],
         [c, d] = route[i],

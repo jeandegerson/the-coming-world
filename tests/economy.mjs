@@ -1006,5 +1006,90 @@ assert.deepEqual(fallback.shearReward,{bag:0,floor:2});assert.equal(fallback.flo
 assert(!(await db.query("select has_table_privilege('anon','tcw.sheep_fleece','select') a")).rows[0].a);
 console.log("Shearing: both smiths, exact tool, 13 independent routes, shared reservation, early/duplicate rejection, cancel/expiry, two-to-three wool, stacks/transfers, regrowth, capacity fallback and private state passed");
 }
+{
+await db.exec("reset role");
+const objectCount=(await db.query("select count(*)::int n from tcw.objects")).rows[0].n;
+await db.exec(readFileSync(new URL("../db/milling.sql",import.meta.url),"utf8"));
+assert.equal((await db.query("select count(*)::int n from tcw.objects")).rows[0].n,objectCount);
+assert.equal((await db.query("select count(*)::int n from tcw.gathering where sku='wheat' and enabled")).rows[0].n,48);
+await db.exec("delete from tcw.places;update tcw.horses set rider=null;update tcw.players set stamp=0,loft=false,hand=null,started=null,gold=50");
+const a=await play(0),b=await play(1);
+const owner=async id=>(await db.query("select uid from tcw.players where id=$1",[id])).rows[0].uid;
+const u=await owner(a.id),v=await owner(b.id);
+const stand=async(n,x,z,up=false)=>{await db.exec("update tcw.players set stamp=0");return play(n,"save",up?"loft":"",x,z)};
+const count=(s,sku)=>s.bag.filter(i=>i.sku===sku).length;
+const fields=(await db.query("select id,x,z from tcw.gathering where sku='wheat' order by id limit 4")).rows;
+for(const q of fields){
+ await stand(0,q.x,q.z);
+ const s=await play(0,"pickup",q.id,q.x,q.z);
+ assert(s.bag.some(i=>i.sku==="wheat"&&i.id===s.hand));
+ await stand(1,q.x,q.z);
+ await assert.rejects(play(1,"pickup",q.id,q.x,q.z),/another|closer/);
+}
+let first=await play(0);
+assert.equal(count(first,"wheat"),4);
+await assert.rejects(play(0,"start",first.hand,fields.at(-1).x,fields.at(-1).z),/Inedible/);
+await stand(0,35.2,92.6,false);
+await assert.rejects(play(0,"mill_load","4",35.2,92.6),/correct mill station/);
+await stand(0,35.2,92.6,true);
+first=await play(0,"mill_load","4",35.2,92.6);
+assert.equal(first.mill.owner,a.id);assert.equal(first.mill.wheat,4);assert.equal(count(first,"wheat"),0);
+await stand(1,35.2,92.6,true);
+await assert.rejects(play(1,"mill_load","1",35.2,92.6),/Another player/);
+await stand(0,35.8,91.2,false);
+first=await play(0,"mill_start","1",35.8,91.2);
+assert(first.mill.running);
+assert.equal((await play(1)).mill.owner,a.id);
+await stand(1,35.8,91.2,false);
+await assert.rejects(play(1,"mill_stop","1",35.8,91.2),/Another player/);
+await db.exec("update tcw.mill_batch set tick=tick-4000 where singleton");
+first=await play(0,"mill_stop","1",35.8,91.2);
+assert(!first.mill.running&&first.mill.progress>=4000&&first.mill.progress<10000);
+assert.equal(first.mill.wheat,4);
+first=await play(0,"mill_start","1",35.8,91.2);
+await db.exec("update tcw.mill_batch set tick=tick-16000 where singleton");
+first=await play(1);assert.equal(first.mill.flour,2);assert.equal(first.mill.wheat,0);assert(!first.mill.running);
+await stand(1,35.6,94.25,false);await assert.rejects(play(1,"mill_collect","1",35.6,94.25),/Another player/);
+await stand(0,35.6,94.25,true);await assert.rejects(play(0,"mill_collect","1",35.6,94.25),/correct mill station/);
+await stand(0,35.6,94.25,false);
+first=await play(0,"mill_collect","1",35.6,94.25);assert.equal(count(first,"flour"),1);assert.equal(first.mill.flour,1);
+first=await play(0,"mill_collect","1",35.6,94.25);assert.equal(count(first,"flour"),2);assert.equal(first.mill.owner,null);
+await assert.rejects(play(0,"mill_collect","1",35.6,94.25),/no batch/);
+await stand(0,13,31,false);
+const flour=first.bag.find(o=>o.sku==="flour");first=await play(0,"trade","2:sellflour:"+flour.id,13,31);
+assert.equal(count(first,"flour"),1);assert.equal(first.bag.find(o=>o.sku==="gold").count,53);
+await play(0,"hold",first.bag.find(o=>o.sku==="flour").id,13,31);
+const priorBread=count(first,"bread");
+await stand(0,14.4,30.38,false);
+await play(0,"bake_bread","1",14.4,30.38);
+await assert.rejects(play(0,"bake_bread","1",14.4,30.38),/already baking/);
+await db.exec("update tcw.baker_jobs set ready=0");
+first=await play(0);assert.equal(count(first,"bread"),priorBread+2);
+assert.equal(count(await play(0),"bread"),priorBread+2);
+// Capacity, simultaneous deposit and abandonment: returned materials
+// are private and paid only once, even after someone else releases the mill.
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) select 'mill-test-a/'||i,'wheat','bag',$1,1 from generate_series(1,21)i",[u]);
+await db.query("insert into tcw.objects(id,sku,place,owner,remaining) select 'mill-test-b/'||i,'wheat','bag',$1,1 from generate_series(1,2)i",[v]);
+await stand(0,35.2,92.6,true);await stand(1,35.2,92.6,true);
+await play(0,"hold","mill-test-a/1",35.2,92.6);await play(1,"hold","mill-test-b/1",35.2,92.6);
+await assert.rejects(play(0,"mill_load","21",35.2,92.6),/room/);
+const before0=await play(0),before1=await play(1);
+const race=await Promise.allSettled([0,1].map(n=>db.query("select public.tcw_play('mill_load','2',35.2,92.6,0,$1,$2) s",[n?before1.rev:before0.rev,players[n]])));
+assert.equal(race.filter(r=>r.status==="fulfilled").length,1);
+const win=race[0].status==="fulfilled"?0:1,lose=1-win;
+const heldCount=count(await play(win),"wheat");
+await stand(win,35.8,91.2,false);await play(win,"mill_start","1",35.8,91.2);
+await db.exec("update tcw.mill_batch set touched=touched-301000,tick=tick-300000 where singleton");
+const released=await play(lose);assert.equal(released.mill.owner,null);
+const returned=await play(win);assert.equal(count(returned,"wheat"),heldCount);assert(count(returned,"flour")>=1);
+assert.equal(count(await play(win),"flour"),count(returned,"flour"));
+await db.exec("update tcw.offers set units=5,made=0 where merchant=8 and kind='wheat';update tcw.offers set units=10,made=0 where merchant=8 and kind='flour';");
+await play(0);
+assert.deepEqual((await db.query("select kind,units from tcw.offers where merchant=8 order by kind")).rows,[{kind:"flour",units:11},{kind:"wheat",units:3}]);
+await play(1);assert.equal((await db.query("select units from tcw.offers where merchant=8 and kind='flour'")).rows[0].units,11);
+assert(!(await db.query("select has_table_privilege('anon','tcw.mill_batch','select') a")).rows[0].a);
+assert(!(await db.query("select has_function_privilege('anon','tcw.advance_mill(bigint,boolean)','execute') a")).rows[0].a);
+console.log("Mill: real harvested wheat, floor/range gates, partial pause/resume, concurrent reservation, protected collection, bakery sale and bread, abandoned batch and private tables passed");
+}
 await db.close();
 }

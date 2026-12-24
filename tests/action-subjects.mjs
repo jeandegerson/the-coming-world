@@ -6,7 +6,7 @@ const elements={actions:el(),items:el(),bag:el(),message:el(),timer:el()};
 const world={state:{bag:[],floor:[],stock:[]},now:()=>1000};
 let looked=0,chopped=null,talked=null,sheared=null;
 let now=1000;world.now=()=>now;
-const ctx={world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{shear(id){sheared=id},talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{shears:["Shears",""],wool:["Wool",""]},portion:()=>1,
+const ctx={MILL_DEFAULT:{capacity:20,ratio:2},millSnapshot:s=>s||{owner:null,wheat:0,flour:0,running:false},world,specialName:id=>id===60?"Blacksmith":null,fishingPhase:(bite,n)=>!bite?"idle":n<bite?"waiting":n<=bite+10000?"bite":"expired",fishResultDuration:2100,activity:{shear(id){sheared=id},talk(id){talked=id},look(){looked++},chop(a){chopped=a}},homes:[{worker:{name:"Agnès"}}],boat:{crew:[]},finds:{wheat:["Wheat",""],flour:["Flour",""],shears:["Shears",""],wool:["Wool",""]},portion:()=>1,
  document:{getElementById:k=>elements[k],createElement:el}};
 const source=readFileSync("ui.js","utf8").replace(/^import .*$/gm,"").replaceAll("export ","");
 runInNewContext(source+"\ncurrentSeat=()=>null; stand=()=>{};",ctx);
@@ -71,3 +71,11 @@ select({animal:11,kind:"sheep",shear:false});
 assert.deepEqual(rows(),[["Sheep:","Pet"],["Shears:","Stow","Drop"]]);
 hand("wool");select(null);assert.deepEqual(rows(),[["Wool:","Stow","Drop"]]);
 console.log("Grounded sheep contextual actions and non-edible inventory items passed");
+
+world.state.id="player";world.state.mill={owner:null,wheat:0,flour:0,running:false};
+hand("wheat");select({mill:"hopper"});assert.deepEqual(rows(),[["Hopper:","Pour wheat"],["Wheat:","Stow","Drop"]]);
+world.state.mill={owner:"player",wheat:4,flour:1,running:true};hand(null);select({mill:"lever"});assert.deepEqual(rows(),[["Mill:","Stop"]]);
+select({mill:"sack"});assert.deepEqual(rows(),[["Flour sack:","Collect flour"]]);
+world.state.mill.owner="other";select({mill:"lever"});assert.deepEqual(rows(),[["Mill:","timer"]]);
+hand("flour");select({mill:"oven"});assert.deepEqual(rows(),[["Oven:","Bake bread"],["Flour:","Stow","Drop"]]);
+console.log("Mill stations, ownership, wheat/flour non-edible actions and baking passed");

@@ -1,3 +1,4 @@
+import {MILL,buildMill,millHeight,inMill} from "./mill.js";
 import {terrainTint} from "./landscape.js";
 import {frontage,commons,landings} from "./village.js";
 import {buildWood} from "./longwood.js";
@@ -1676,143 +1677,22 @@ function MillWalk() {
     ],
     1.62,
   );
-  LayPath(
-    [V(37.6, -0.056, 89.3), V(37.4, -0.056, 91.44), V(32.95, -0.056, 91.46)],
-    1.05,
-  );
+  LayPath([V(37.4,-.056,88.7),V(36.1,-.056,87.9),V(MILL.doorX,-.056,87.9)],1.05);
   for (let z of [42, 53, 62, 74.4, 80.6, 86.8]) {
     let x = EastBankPath(z) + 0.91;
     Piece("Track marker", x, 0.42, z, 0.104, 0.87, 0.104, timber);
     Piece("Painted trail mark", x - 0.056, 0.64, z, 0.014, 0.18, 0.103, grain);
   }
 
-  let millZ = 93.15;
-  let millX = RiverCenter(millZ) + riverWidth(millZ) + 1.55;
-  Piece(
-    "Millstone foundation",
-    millX,
-    0.33,
-    millZ,
-    2.48,
-    0.8,
-    3.24,
-    stone,
-    true,
-  );
-  Piece(
-    "Mill timber and lime plaster",
-    millX,
-    1.66,
-    millZ,
-    2.32,
-    2.12,
-    3.07,
-    plaster,
-    true,
-  );
-  Piece("Mill entrance", millX, 0.97, millZ - 1.56, 0.76, 1.88, 0.1, timber);
-  Piece(
-    "Light in the mill",
-    millX + 0.64,
-    1.91,
-    millZ - 1.574,
-    0.31,
-    0.43,
-    0.055,
-    amber,
-  );
-  Piece("Mill lintel", millX, 1.94, millZ - 1.64, 0.89, 0.13, 0.18, timber);
-  for (let side of [-1, 1]) {
-    let slope = Piece(
-      "Mill shingles",
-      millX + side * 0.67,
-      3.2,
-      millZ,
-      1.75,
-      0.19,
-      3.62,
-      roof,
-    );
-    slope.rotation = rot(0, 0, -side * 36);
-    Piece(
-      "Mill corner post",
-      millX + side * 1.1,
-      1.68,
-      millZ - 1.57,
-      0.13,
-      2.12,
-      0.13,
-      timber,
-    );
-  }
-  for (let j = 0; j < 3; j++) {
-    let y = 0.46 + j * 0.81;
-    Piece(
-      "Mill cross timber",
-      millX,
-      y,
-      millZ - 1.56,
-      2.37,
-      0.105,
-      0.12,
-      timber,
-    );
-    if (j < 2)
-      Piece(
-        "Flour sack",
-        millX + 1.67,
-        0.24,
-        millZ - 1.25 + j * 0.55,
-        0.35,
-        0.53,
-        0.36,
-        linen,
-      );
-  }
-  let wheelX = millX - 1.81;
-  Piece("Wheel bearing", millX - 1.2, 0.51, millZ, 0.49, 0.19, 0.21, iron);
+  millWheel=buildMill({stone,paving,plaster,timber,roof,iron,linen,leather,grain,amber});
 
-  millWheel = Joint(null, "Wheel", V(0, 0, 0));
-  millWheel.position = V(wheelX, 0.51, millZ);
-  const paddles = 12;
-  for (let j = 0; j < paddles; j++) {
-    let angle = (j * 360) / paddles,
-      radians = angle * degree;
-    let radial = V(0, Math.cos(radians), Math.sin(radians));
-    let rotation = rot(angle, 0, 0);
-    Block(
-      "Wheel paddle",
-      radial.scale(1.01),
-      V(0.47, 0.13, 0.33),
-      timber,
-      false,
-      millWheel,
-    ).rotation = rotation;
-    if (j % 2 == 0)
-      Block(
-        "Wheel spoke",
-        radial.scale(0.49),
-        V(0.18, 1.0, 0.085),
-        timber,
-        false,
-        millWheel,
-      ).rotation = rotation;
-    for (let side = -1; side <= 1; side += 2)
-      Block(
-        "Wheel rim",
-        radial.scale(0.93).add(V(side * 0.2, 0, 0)),
-        V(0.077, 0.13, 0.5),
-        timber,
-        false,
-        millWheel,
-      ).rotation = rotation;
-  }
-  Block("Wheel axle", V(0, 0, 0), V(0.78, 0.16, 0.16), iron, false, millWheel);
 }
 
 export const lofts=[];
 // The same X/Z can be downstairs or upstairs. Only the stair strip joins them.
 export function indoorHeight(x,z,previous=0){
+  const mill=millHeight(x,z,previous);
+  if(mill!==null)return mill;
   for(const h of lofts){
     const u=(x-h.x)*h.side,v=z-h.z;
     if(Math.abs(u)>2.35 || Math.abs(v)>2.75) continue;
@@ -1901,6 +1781,12 @@ function House(x, z, side, variant) {
   }
   if(!(variant===0 && side===1))
     fireplace(x-side*1.83,0,z-(shop?0:.62),side,height+1.99,shop);
+  if(variant===7&&x>12){
+    const [ox,oy,oz]=MILL.oven;
+    const peel=Piece("Baker's oven peel",ox,oy,oz,.42,.065,.30,timber);
+    peel.action={mill:"oven"};
+    Piece("Peel handle",ox-.45,oy,oz,.76,.048,.052,timber);
+  }
   for (let s = -1; s <= 1; s += 2) {
     Beam(
       "Upright",
@@ -2407,9 +2293,9 @@ export function bend(f,pitch,knee){
 }
 export function Animate(f, amount, reverse=false, elapsed=Time.deltaTime) {
   for(const ankle of f.boots)ankle.rotation.x=0;
-  if(f.swimArms){
+  if(f.swimArms||f.millArms){
     f.rightArm.rotationQuaternion=f.rightElbow.rotationQuaternion=null;
-    f.swimArms=false;
+    f.swimArms=f.millArms=false;
   }
   if(f.stroking){
     f.leftArm.rotationQuaternion=f.leftElbow.rotationQuaternion=null;
@@ -2847,6 +2733,7 @@ export function channelDepth(x, z) {
 // This is a separate foot-travel surface; canExplore still means dry land
 // for horses, buildings, docking, camps, and all existing landscape checks.
 export function waterContact(x,z,underBridge=false){
+ if(inMill(x,z))return null;
  if(z< -1560||z>1600)return null;
  const make=(level,bed,kind)=>{
    const deck=deckAt(x,z);
@@ -3179,7 +3066,7 @@ function Castle() {
   }
   for (const [x, z] of [
     [40.6, 86.9],
-    [39, 91.8],
+    [39, 87.3],
   ]) {
     Piece("Oak fingerpost", x - 1.75, 1, z, 0.16, 2.15, 0.16, timber, true);
     Piece("Carved board", x - 1.55, 1.67, z, 1.2, 0.48, 0.1, timber);

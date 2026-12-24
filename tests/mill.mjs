@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+import {R,T,L} from "../tools/scene.mjs";
+import {MILL,MILL_DEFAULT,millHeight,millUpper,inMill,millSnapshot,millNodes,millFrame} from "../mill.js";
+import {trips} from "../routes.js";
+const B=BABYLON,V=R.V,source=readFileSync("main.js","utf8");
+const ctx={B,V,T,inMill,mounted:false,stair:null,activity:{},world:{state:{},peers:new Map()},horses:[],f:{},solids:R.solids,treeKey:R.treeKey};
+runInNewContext(source.slice(source.indexOf("const grid = new Map()"),source.indexOf("function restoreHorseSpace"))+
+"\nfunction blockedByPerson(){return false};\n"+source.slice(source.indexOf("function free(p,"),source.indexOf("activity.leadPos=()"))+"\nindex();this.free=free;",ctx);
+const m=MILL;ctx.pos=V(m.doorX,0,87.9);
+function walkTo(x,z){
+ const from=ctx.pos.clone(),steps=Math.ceil(Math.hypot(x-from.x,z-from.z)/.06);
+ for(let i=1;i<=steps;i++){
+  const p=V(from.x+(x-from.x)*i/steps,ctx.pos.y,from.z+(z-from.z)*i/steps);
+  assert(ctx.free(p,true),"Blocked mill path "+p.toString()+" from "+ctx.pos.toString());
+  ctx.pos=p;
+ }
+}
+walkTo(m.doorX,90.6);assert(Math.abs(ctx.pos.y-m.ground)<.002);
+walkTo(35.55,91.85);walkTo(35.75,90.35);walkTo(37,90.35);
+walkTo(37,94.90);assert(millUpper(ctx.pos.x,ctx.pos.y,ctx.pos.z));
+walkTo(35.5,94.9);walkTo(35.4,92.6);assert(Math.abs(ctx.pos.y-m.upper)<.002);
+assert(T.waterContact(32.3,95)==null);
+walkTo(35.5,94.9);walkTo(37,94.9);walkTo(37,90.35);walkTo(35.75,90.35);
+assert(Math.abs(ctx.pos.y-m.ground)<.002);
+walkTo(m.doorX,90.6);walkTo(m.doorX,87.9);assert(Math.abs(ctx.pos.y)<.002);
+assert.equal(T.indoorHeight(35.3,92.6,2.2),m.upper);
+assert.equal(T.indoorHeight(35.3,92.6,0),m.ground);
+console.log("Actual movement collision through mill door, stairs, both working floors and exit passed");
+const node=millNodes();
+const time=1000000,rules=MILL_DEFAULT,state={owner:"p",wheat:20,flour:0,progress:0,tick:time,expires:time+rules.abandon,running:true,angle:0};
+assert.deepEqual(millSnapshot(state,time+20000,rules),{owner:"p",wheat:16,flour:2,running:true,progress:0});
+assert.deepEqual(millSnapshot(state,time+200000,rules),{owner:"p",wheat:0,flour:10,running:false,progress:0});
+assert.equal(millSnapshot(state,time+rules.abandon+1,rules).owner,null);
+millFrame(state,rules,time+22000,V(35,0,93));const angle=node.runner.rotation.y,wheel=node.wheel.rotation.x;
+assert(node.trickle.isEnabled()&&node.grainFill.isEnabled());
+millFrame({...state,running:false,angle},rules,time+26000,V(35,0,93));
+assert.equal(node.runner.rotation.y,angle);assert.notEqual(node.wheel.rotation.x,wheel);assert(!node.trickle.isEnabled());
+assert(R.targets.some(o=>o.action.mill==="hopper"));assert(R.targets.some(o=>o.action.mill==="lever"));assert(R.targets.some(o=>o.action.mill==="sack"));assert(R.targets.some(o=>o.action.mill==="oven"));
+L.populate(trips);
+const miller=L.folk.find(w=>w.i===8);assert(miller.routes[2].segments.some(s=>s.endY===MILL.upper));
+let upstairs=false,downstairs=false;
+for(let now=1800000000000;now<1800000000000+10000000;now+=5000){
+ L.routines(.033,now,V(35,0,93));const p=miller.f.root.position;
+ upstairs||=millUpper(p.x,p.y,p.z);downstairs||=inMill(p.x,p.z)&&p.y===m.ground;
+}
+assert(upstairs&&downstairs,"Miller visits both storeys");
+console.log("Mill production projection, wheel clutch, contextual stations and miller routes passed");

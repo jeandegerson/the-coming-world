@@ -1,3 +1,4 @@
+import {MILL,millUpper,inMill,millFrame,millOrbit} from "./mill.js";
 import {canShear,occupied,SHEAR_MS,REGROW_MS,REACH} from "./shearing.js";
 import {EFFORT,footSpeed,waterSpeed,movementEffort,swingEffort} from "./nourishment.js";
 import {chooseLine,enqueue,flush,conversation,routineTime,TALK_REACH,HEARING} from "./dialogue.js";
@@ -26,7 +27,7 @@ import {
   hold,
   prop,
   portion,
-  smooth,swimPose,
+  smooth,swimPose,millGesture,
 } from "./actors.js";
 import { audio } from "./audio.js";
 import { $, speech, bubbles, held, ui, choose, focusAction, selectedTarget, draw, note, personalMessage } from "./ui.js";
@@ -187,7 +188,7 @@ activity.look=()=>{
   openChart(()=>pos,()=>held()?.sku==="map" && !sleeping,()=>{reading=false;releaseInput()});
 };
 const pose = () => ({
-  master:masterPose(activity.tutor,world.now()),
+  master:masterPose(activity.tutor,world.now()),millWork:activity.millWorking||null,
   support:f?.support||0,engaged:!!f?.engaged,wear:f?.wear||0,fallSide:f?.fallSide,jump:f?.jump??null,sprint:f?.sprint||0,downAt:f?.downAt||0,reading,blade:f?.blade??null,chopping:f?.chopping??null,chopPace:f?.chopPace??1,
   x: passage ? passage.x : boat.mine ? boat.x : pos.x,
   z: passage ? -110 : boat.mine ? boat.z : pos.z,
@@ -198,7 +199,7 @@ const pose = () => ({
   item: activity.swimming?null:held(),
   water:!!(activity.water&&activity.water.depth>.06),
   mount: world.state?.mount,
-  loft: pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
+  loft: millUpper(pos.x,pos.y,pos.z)||pos.y>=2 && T.lofts.some(h=>Math.abs(pos.x-h.x)<2.35 && Math.abs(pos.z-h.z)<2.75),
   leading:world.state?.leading,leadPos:activity.leadPos?.(),
   cast: !!f?.casting, fishBite:f?.fishBite||null, fishResult:f?.fishResult||null, fishYaw:boat.mine&&held()?.sku==="rod"?f?.fishHeading:null,
   started: activity.swimming?null:world.state?.started,
@@ -509,6 +510,7 @@ function blockedByPerson(p,walking){
   return false;
 }
 function free(p, walking = false, riding = mounted, restoreWater=false) {
+  if((riding||activity.leading)&&inMill(p.x,p.z))return false;
   const water=(walking||restoreWater)&&!riding&&!activity.leading&&!T.towerBase(p.x,p.z)
     ?T.waterContact(p.x,p.z,!!(activity.water?.depth>.05||walking&&pos.y<T.waterLevel(p.z)+.3)):null;
   if(water)p.y=water.y;
@@ -913,6 +915,10 @@ function updateFocus(time){
   );
   function test(p, a) {
     if(!a || a.fisher && a.person==null)return;
+    if(a.mill){
+      const upper=millUpper(pos.x,pos.y,pos.z);
+      if((a.mill==="hopper")!==upper||Math.hypot(p.x-pos.x,p.z-pos.z)>2.35)return;
+    }
     if(a.fire!=null){
       if(B.Vector3.Distance(pos,p)>2.6)return;
       const pan=pans.get(a.fire);
@@ -1308,6 +1314,21 @@ function speakDialogue(e,text){
   const distance=Math.hypot(e.x-pos.x,e.y-pos.y,e.z-pos.z);
   if(distance<=HEARING)speech("npc:"+e.npc,text,voiceDistance(root.position,distance),npcName(e.npc));
 }
+// Orient toward the real workshop station; do not touch the camera.
+activity.millAction=async(op,count)=>{
+ const point=op==="mill_load"||op==="mill_return"?MILL.hopper:op==="mill_collect"?MILL.sack:op==="bake_bread"?MILL.oven:MILL.lever;
+ if(boat.mine||mounted||seat||sleeping||activity.swimming||activity.down||activity.millWorking)return false;
+ if(Math.hypot(point[0]-pos.x,point[2]-pos.z)>2.35)return note("Move closer to the "+(op==="mill_load"?"hopper":"workshop"));
+ const origin=pos.clone(),start=world.now(),duration=op==="mill_load"?1150:op==="bake_bread"?1150:650;
+ activity.millWorking={op,start,duration};
+ facing=Math.atan2(point[0]-pos.x,point[2]-pos.z);
+ try{
+   await new Promise(resolve=>setTimeout(resolve,duration));
+   if(Math.hypot(origin.x-pos.x,origin.z-pos.z)>.32||activity.down||mounted||boat.mine||sleeping)return false;
+   if(!await request("save"))return false;
+   return await request(op,String(count??1));
+ }finally{activity.millWorking=null;}
+};
 activity.atShop=id=>{
  const worker=homes[id]?.worker;
  const merchant=id===60?smith:worker?.f;
@@ -1726,11 +1747,12 @@ function view(dt) {
     yaw=turn(yaw,boat.yaw,1-Math.exp(-dt*6));
   }
   const {x,z}=pos;
-  camera.fov=62*degree;
   // Keep the sailing orbit fixed through both bridges. Scenery fades
   // independently. The -9 degree input limit clears even the rising river.
-  const tilt=pitch;
-  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:4.48;
+  const orbit=!sleeping&&!boat.mine&&!mounted?millOrbit(pos,yaw,pitch):null;
+  camera.fov=(62+12*(orbit?.blend||0))*degree;
+  const tilt=orbit?.tilt??pitch;
+  const range=sleeping?2.35:boat.mine?6.2:mounted?5.85:orbit?.range??4.48;
   const height=sleeping?.89:mounted?2.17:1.46+.40*(activity.water?.swim||0);
   const cameraBlend=1-Math.exp(-9*dt);
   followRange=(followRange??range)*(1-cameraBlend)+range*cameraBlend;
@@ -1946,9 +1968,11 @@ function frame() {
     if(!keys.moving)T.bend(f,.84*bend,1.42*bend);
   }
   shearFrame(now,dt);
+  f.millWorking=activity.millWorking;
   f.reading=reading;
   f.inSaddle=!!mounted;f.afloat=!!boat.mine;
   if(!mounted&&!boat.mine)hold(f, f.downAt||task||activity.swimming?null:held(), activity.swimming?null:world.state.started, now, true);
+  millGesture(f,activity.millWorking,now);
   campFrame(dt,now);
   jumpSupport(dt);
   if(f.jumpState)jumpPose(f,f.jump,f.jumpState);
@@ -1981,6 +2005,7 @@ function frame() {
   if(sleeping) lieDown(f,sleeping,now/1000);
   if(sleeping || boat.mine) {pos=f.root.position;facing=f.root.rotation.y;}
   updateAnimals(now,dt,pos,sendAnimal,yaw,horses,world.state.floor,sleeping||passage||boat.mine?null:request,world.peers,world.state.fleece,world.state.shearRules?.regrow);
+  millFrame(world.state.mill,world.state.millRules,now,pos,homes[8]?.worker,audio);
   view(dt);
   const seated=seat?smooth(blend):rising?rising.weight*(1-smooth(rising.time/.46)):0;
   shade((now % 3600000)/1000,rising?f.root.position:pos,mounted?1.55:sleeping?.62:1.04-.24*seated,dt);

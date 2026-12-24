@@ -8,7 +8,7 @@ const view=source.slice(source.indexOf("let followHeight"),source.indexOf('windo
 for(const [x,z,expected] of [[0,0,1],[-622,brook(622),0],[-947,183,0],[-300,18,.485]]){
  let sound;
  runInNewContext(view+"\nboom=4.48;view(.033); const before=camera.position.clone(); const startSeat=pos.clone(); seat={}; blend=1;pos.x+=.85;view(.5);if(!camera.position.equalsWithEpsilon(before,.00001))throw Error('Camera moved');",{
-  boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch:.5,
+  millOrbit:()=>null,boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch:.5,
   sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,
   yaw:0,boom:4,V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},
   T:{RiverCenter:()=>30,riverWidth:()=>8,floorHeight:()=>0,cameraGround:()=>0,waterContact:()=>null,inChurch:()=>false},inChapel:()=>x===-947,
@@ -25,7 +25,7 @@ console.log("First camera and sound updates passed");
 // at the steepest ordinary downward/upward camera angles.
 const {T}=await import("../tools/scene.mjs");
 function shoreTrace(x,z,toX,toZ,yaw,pitch,dt){
- const ctx={boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch,
+ const ctx={millOrbit:()=>null,boat:{},activity:{},pos:new Vector3(x,0,z),camera:{},degree:Math.PI/180,pitch,
   sleeping:null,mounted:null,seat:null,rising:null,blend:0,smooth,ease:smooth,yaw,boom:4.48,
   V:(...args)=>new Vector3(...args),f:{root:{setEnabled(){}}},T,inChapel:()=>false,
   sheltered:()=>false,brook,clearing,channel:()=>126,acousticSources:null,world:{now:()=>1},

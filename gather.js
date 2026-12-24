@@ -5,7 +5,7 @@ export const finds={
   strawberry:["Wild strawberries","🍓",true],grapes:["Grapes","🍇",true],
   chestnut:["Chestnut","🌰",true],mushroom:["Mushroom","🍄"],chamomile:["Chamomile","🌼"],
   flower:["Wildflowers","💐"],branch:["Fallen branch","🌿"],log:["Log","🪵"],
-  shears:["Shears",""],wool:["Wool",""],
+  shears:["Shears",""],wool:["Wool",""],wheat:["Wheat",""],flour:["Flour",""],
   stone:["Stone","🪨"],feather:["Feather","🪶"]
 };
 const dye=(...rgb)=>Surface("Gathered",rgb,2);
@@ -63,7 +63,21 @@ export function specimen(root,k,wild,id=""){
 
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
-  if(k==="wool"){
+  if(k==="wheat"){
+    const straw=dye(160,118,53),ear=dye(214,169,79);
+    for(let j=0;j<7;j++){
+      const a=j*2.399,x=.044*Math.cos(a),z=.044*Math.sin(a),h=.33+.025*(j%4);
+      const stem=Block("Wheat stem",V(x,0,z),V(.012,h,.012),straw,false,root);stem.rotation.z=.15*Math.cos(a);
+      Oval("Wheat ear",root,V(x,h/2+.046,z),V(.047,.13,.042),ear).rotation.z=.10*Math.cos(a);
+    }
+    Block("Sheaf tie",V(0,-.035,0),V(.115,.035,.115),wood,false,root);
+    if(wild)root.rotation.y=seed*.27;
+  }else if(k==="flour"){
+    const sack=dye(206,188,150),meal=dye(238,218,181);
+    Form(root,"Flour pouch",sack,[-.11,.105,.08],[-.015,.135,.11],[.12,.094,.08],[.15,.053,.05]);
+    Oval("Flour",root,V(0,.14,0),V(.103,.04,.095),meal);
+    Block("Pouch tie",V(0,.156,0),V(.115,.024,.105),wood,false,root);
+  }else if(k==="wool"){
     const fleece=dye(194,181,151),shade=dye(166,153,129);
     Oval("Raw fleece",root,V(),V(.30,.15,.25),fleece);
     for(let j=0;j<7;j++){const a=j*2.399;Oval("Fold of wool",root,V(.091*Math.cos(a),.037+.022*Math.sin(j),.071*Math.sin(a)),V(.119,.10,.108),j%3?fleece:shade)}

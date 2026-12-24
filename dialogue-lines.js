@@ -8,7 +8,7 @@ export const lines={
 4:["Cheese needs a little salt and a great deal of patience.","The cellar is cool, even when the air is close.","A piece of cheese and a heel of bread make a good supper."],
 6:["The damp gets into my thread.","Good to see another face.","You remind me of someone who used to live here.","I can tell who has been into the woods by the state of their hems."],
 7:["The horses are restless in this weather.","A dry brush is worth keeping under the roof.","Walk beside a nervous horse before you try to ride it."],
-8:["The wheel never seems to tire.","The river is running well.","Martin has a great appetite for flour."],
+8:["You’re welcome to use the mill.","Pour your wheat into the hopper upstairs.","The flour comes out below.","As long as the river flows, the wheel keeps turning.","The river does most of my work for me.","Sometimes I come here simply to listen to the machinery."],
 9:["Are you staying in the village?","The lanes get slippery in this rain.","Sometimes I walk through the village simply to hear the others going about their lives."],
 10:["The blue wool takes a different colour in the rain.","I haven’t been beyond the walls for quite some time.","It is easier to mend cloth before the tear spreads.","It’s strange. I feel as though we’ve met before."],
 13:["The vines are fond of the sheltered slope.","I wish the ground would dry a little.","There is always something to tie back or prune."],

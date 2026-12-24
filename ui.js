@@ -1,3 +1,4 @@
+import {millSnapshot,MILL_DEFAULT} from "./mill.js";
 import {specialName} from "./dialogue-lines.js";
 import {portraits} from "./portraits.js";
 import {finds} from "./gather.js";
@@ -10,7 +11,7 @@ import { portion } from "./actors.js";
 export const $ = (id) => document.getElementById(id);
 const shops={
   20:"Monastery garden",21:"Monastery kitchen",
-  0:"Innkeeper",1:"Scribe",2:"Baker",
+  0:"Innkeeper",1:"Scribe",2:"Baker",8:"Miller",
   3:"Fruit seller",4:"Cheesemonger",17:"Fisherman",
   38:"Baker",39:"Cheesemonger",40:"Smith",
   42:"Innkeeper",60:"Blacksmith"
@@ -85,6 +86,7 @@ function targetSubject(a) {
     const name=homes[a.person]?.worker?.name??homes[a.person]?.owner?.name;
     return name||specialName(a.person)||shops[a.person]||"Person";
   }
+  if(a.mill)return ({hopper:"Hopper",lever:"Mill",sack:"Flour sack",oven:"Oven"})[a.mill];
   if(a.horse)return a.horse;
   if(a.tree)return a.treeLabel||"Tree";
   if(a.animal!=null)return ({hen:"Hen",cat:"Cat",dog:"Dog",cow:"Cow",sheep:"Sheep",goat:"Goat"})[a.kind]||a.kind?.replace(/^./,c=>c.toUpperCase())||"Animal";
@@ -139,12 +141,18 @@ async function act(op, id) {
   $("actions").textContent = "Updating…";
   try {
     const old=world.state;
-    const ok=await request(op, id);
+    const ok=await (op.startsWith("mill_")||op==="bake_bread"?activity.millAction(op,id):request(op,id));
     const s=world.state;
     if(ok && (op==="read" ? !!s.chest :
       op==="open" || op==="close" ? !!s.doors?.[id]!==!!old.doors?.[id] :
       op==="fish" ? false :
       s.rev>old.rev || ["board","leave","standboat","sitboat","cross"].includes(op)))audio.cue(op);
+    if(ok&&op==="mill_load")note("Wheat poured into the hopper");
+    if(ok&&op==="mill_start")note("The stones begin to turn");
+    if(ok&&op==="mill_stop")note("The stones stop");
+    if(ok&&op==="mill_collect")note("Flour added to your bag");
+    if(ok&&op==="mill_return")note("Wheat returned to your bag");
+    if(ok&&op==="bake_bread")note("Bread is baking");
     if(ok&&op==="cook")note("Cooking · 10 seconds");
     if(ok&&op==="restorecamp")note("Stone ring repaired");
     if(ok&&op==="clearcamp"){
@@ -220,7 +228,8 @@ export function draw() {
     return;
   }
   if(i?.sku==="rod"&&(s.bite||activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration))a=choice=null;
-  const key = JSON.stringify([activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
+  const millRules=a?.mill?(s.millRules||MILL_DEFAULT):null,mill=a?.mill?millSnapshot(s.mill,world.now(),millRules):null;
+  const key = JSON.stringify([mill&&[mill.owner,mill.wheat,mill.flour,mill.running,s.baking],activity.shearTask,activity.campTask,a,a?.camp!=null?s.bag.filter(o=>o.sku==="stone").length:null, s.loads?.[a?.coffer??homes[a?.chest]?.id],activity.inTower, activity.bell, s.ferry?.east,s.ferry?.departed, s.doors?.[a?.door], i?.id, s.started, s.leading, s.mount, s.sleeping, boat.mine, boat.crew.length, boat.helm, fishingPhase(s.bite,world.now()), activity.fishResult&&world.now()-activity.fishResult.at<fishResultDuration, activity.near, !!currentSeat()]);
   if (key === lastBar) {
     counter();
     return;
@@ -289,7 +298,25 @@ export function draw() {
     stand();
     act(op,id);
   };
-  if(a?.ring)button(bar,"Ring bell",()=>activity.ring());
+  if(a?.mill&&!s.started&&!currentSeat()){
+    const owned=mill.owner===s.id,free=!mill.owner||owned;
+    const amount=(op,sku,max)=>transfer(op,{id:sku,sku,count:max,mill:true});
+    if(a.mill==="hopper"){
+      const max=Math.min(millRules.capacity-mill.wheat,s.bag.filter(o=>o.sku==="wheat").length);
+      if(free&&i?.sku==="wheat"&&max>0)button(bar,"Pour wheat",()=>amount("mill_load","wheat",max));
+      if(owned&&!mill.running&&mill.wheat>0)button(bar,"Recover wheat",()=>amount("mill_return","wheat",mill.wheat));
+      if(!free)part(bar,"small","","In use");
+      else if(!max&&mill.wheat>=millRules.capacity)part(bar,"small","","Hopper full");
+    }else if(a.mill==="lever"){
+      if(owned&&mill.running)button(bar,"Stop",()=>act("mill_stop","1"));
+      else if(owned&&mill.wheat>=millRules.ratio)button(bar,"Start",()=>act("mill_start","1"));
+      else if(!free)part(bar,"small","","In use");
+    }else if(a.mill==="sack"){
+      if(owned&&mill.flour>0)button(bar,"Collect flour",()=>amount("mill_collect","flour",mill.flour));
+      else if(!free)part(bar,"small","","Reserved");
+    }else if(a.mill==="oven"&&i?.sku==="flour"&&!s.baking)button(bar,"Bake bread",()=>act("bake_bread","1"));
+  }
+  else if(a?.ring)button(bar,"Ring bell",()=>activity.ring());
   else if(a?.tree){
     if(i?.sku==="axe")button(bar,"Chop",()=>{choose(null);activity.chop(a)});
   }else if(a?.animal!=null){
@@ -374,7 +401,7 @@ export function draw() {
   }
   else if(a?.sku && a.floor)
     button(bar,(a.wild?"Gather ":"Pick up ")+label(a)+(a.pile>1?" · "+a.pile+" in pile":""),()=>transfer("pickup",a));
-  else if (a && !home && a.camp==null)
+  else if (a && !home && a.camp==null && !a.mill)
     button(bar, "Sit down", () => {
       choice = null;
       sit(a);
@@ -463,12 +490,12 @@ function part(parent,tag,style,text){
 let choosingAmount=false;
 function transfer(op,item){
   const s=world.state,drop=op==="drop",camp=op==="clearcamp";
-  const max=camp?(s.camps?.find(c=>c.id===item.camp)?.stones??item.count):item.sku==="log"||item.wild||item.food?1:drop?
+  const max=item.mill?item.count:camp?(s.camps?.find(c=>c.id===item.camp)?.stones??item.count):item.sku==="log"||item.wild||item.food?1:drop?
     (item.sku==="gold"?item.count:s.bag.filter(o=>o.sku===item.sku).length):
     s.floor.filter(o=>o.sku===item.sku&&o.hearth==null&&!!o.loft===!!item.loft&&
       o.x===item.x&&o.z===item.z).length;
-  if(!(max>1))return act(op,camp?"1|"+item.id:item.id);
-  const panel=$("items"),verb=drop?"Drop":"Pick up";
+  if(!(max>1))return act(op,item.mill?"1":camp?"1|"+item.id:item.id);
+  const panel=$("items"),verb=item.mill?({mill_load:"Pour",mill_collect:"Collect",mill_return:"Recover"})[op]:drop?"Drop":"Pick up";
   choosingAmount=true;
   trading=null;lastBag=null;
   panel.className="pack amount";
@@ -493,7 +520,7 @@ function transfer(op,item){
   const confirm=button(foot,verb,()=>{
     if(drop&&world.state.hand!==item.id){choose(null);return note("Held item changed")}
     choosingAmount=false;
-    return act(op,!camp&&n===1?item.id:n+"|"+item.id);
+    return act(op,item.mill?String(n):!camp&&n===1?item.id:n+"|"+item.id);
   });
   function set(value){
     n=Math.max(1,Math.min(value,max));

@@ -1,5 +1,6 @@
 // Rebuild with node tools/routes.mjs after changing parcels, furniture or workplaces.
 import { T,R,L } from "./scene.mjs";
+import {millHeight} from "../mill.js";
 import {writeFileSync} from "node:fs";
 const W=640,H=610,N=W*H;
 const point=i=>[i%W/4-80,Math.floor(i/W)/4-32];
@@ -7,7 +8,7 @@ const index=(x,z)=>Math.round((x+80)*4)+W*Math.round((z+32)*4);
 const blocked=new Uint8Array(N),y=new Float32Array(N);
 for(let i=0;i<N;i++){
  const [x,z]=point(i);
- y[i]=T.floorHeight(x,z);
+ y[i]=millHeight(x,z,0)??T.floorHeight(x,z);
  if(!T.canExplore({x,z}) || (x>11 && x<16 && [11.8,15.4,19].some(t=>Math.abs(z-t)<.84)&&x>12.5))blocked[i]=1;
 }
 for(const {p,h} of R.solids){

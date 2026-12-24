@@ -16,9 +16,10 @@ for(const [id,paths] of Object.entries(trips)){
  if(visits[id])assert.deepEqual(visits[id][0],paths[2][0]);
  for(const points of visits[id]?[...paths,visits[id]]:paths)for(let i=1;i<points.length;i++){
   const [a,b]=points[i-1],[c,d]=points[i],n=Math.ceil(Math.hypot(c-a,d-b)*12);
-  let h=T.floorHeight(a,b);
+  const height=(x,z)=>id==="8"?T.indoorHeight(x,z,0):T.floorHeight(x,z);
+  let h=height(a,b);
   for(let j=0;j<=n;j++){
-    const x=a+(c-a)*j/n,z=b+(d-b)*j/n,y=T.floorHeight(x,z);
+    const x=a+(c-a)*j/n,z=b+(d-b)*j/n,y=height(x,z);
     const hit=hits({x,y,z});
     assert(!hit && T.canExplore({x,z}) && Math.abs(y-h)<=.18,JSON.stringify([id,x,z,y,h,hit?.name]));
     h=y;
