@@ -93,8 +93,8 @@ export function buildOrgan(){
   for(let f=0;f<4;f++)Block('Bellows leather fold',V(x-.025,.79+f*.046,z),V(.72,.048,.48),hide);
   bellows.push(top);
  }
- Block('Organ wind trunk',V(4.44,.53,84.52),V(.18,.17,2.45),oak);
- for(const [role,x,z,y] of [['play',ORGAN.frontX,ORGAN.z,1.13],['pump',3.70,ORGAN.pumpZ,1.05]]){
+ Block('Organ wind trunk',V(ORGAN.x+.26,.53,(ORGAN.z+ORGAN.pumpZ)/2),V(.18,.17,Math.abs(ORGAN.z-ORGAN.pumpZ)-.42),oak);
+ for(const [role,x,z,y] of [['play',ORGAN.frontX,ORGAN.z,1.13],['pump',ORGAN.pumpX-.35,ORGAN.pumpZ,1.05]]){
   // Action mesh at visible console or lever, not part of collision.
   const o=Block('Organ '+role+' target',V(x,y,z),V(.055,.085,.12),dark);o.action={organ:role};
  }

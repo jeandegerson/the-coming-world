@@ -1,8 +1,8 @@
 // Norrlanda: B-flat is a lower key, not an accidental in either keyboard.
 // MIDI is an external convention, not the instrument's historical pitch.
 export const ORGAN = Object.freeze({
-  x:4.18,z:85.92,frontX:3.76,playerX:3.12,playerZ:85.92,
-  pumpX:4.05,pumpZ:83.05,pumperX:3.05,pumperZ:83.05,
+  x:4.18,z:82.675,frontX:3.76,playerX:3.12,playerZ:82.675,
+  pumpX:4.05,pumpZ:79.285,pumperX:3.05,pumperZ:79.285,
   pitchC:256,manualMidi:60,pedalMidi:48,range:42,
   ranks:[{ratio:1,amp:.60},{ratio:2,amp:.34},{ratio:3,amp:.21},{ratio:4,amp:.15}],
   pedalRanks:[{ratio:1,amp:.7},{ratio:2,amp:.34}],

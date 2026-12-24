@@ -552,6 +552,7 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 #organPanel{position:fixed;z-index:25;left:50%;bottom:max(9px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(96vw,960px);box-sizing:border-box;border:1px solid #a38b62;background:rgba(35,26,18,.94);padding:9px 12px;color:#f3e5c5;box-shadow:0 5px 25px #0008;touch-action:none;user-select:none;-webkit-user-select:none;}
 #organPanel[hidden]{display:none!important}
 .organHead{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px}
+.organHead button{margin-left:auto!important}
 .organHead strong{font:600 clamp(14px,2vw,20px) Georgia,serif}
 #organPanel button{touch-action:none;user-select:none;-webkit-user-select:none;margin:0}
 .organManual{position:relative;height:clamp(92px,24vh,180px);background:linear-gradient(#46311f,#6a482a);border:3px solid #70523a;box-sizing:border-box;overflow:hidden}
@@ -562,8 +563,6 @@ body #release {top:var(--top);bottom:auto;right:var(--right);pointer-events:none
 .organPedals button{flex:1;border-radius:40% 40% 10% 10%;color:#2b1c12;background:linear-gradient(#ac8353,#e0b882);padding:0;font:600 clamp(10px,1.8vw,16px) Georgia,serif}
 #organPanel button.pressed{background:#8b4131;color:#f4dfa9;transform:translateY(2px);box-shadow:inset 0 3px 4px #0007}
 .organControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px}
-.organControls label{display:flex;align-items:center;gap:4px}
-.organControls select{font-size:12px;background:#3a2a1d;color:#f3e5c5}
 .organHint{margin-left:auto}
 @media(max-width:650px) and (orientation:portrait){#organPanel{padding:6px 4px}.organControls{gap:4px}.organHint{font-size:10px}.organManual{height:120px}.organPedals{height:52px}}
 @media(max-height:470px) and (orientation:landscape){#organPanel{padding:4px 8px}.organManual{height:clamp(70px,25vh,114px)}.organPedals{height:42px;padding-top:4px;padding-bottom:4px}.organHead{padding-bottom:3px}.organHead button,.organControls button{padding:3px 8px;font-size:12px}}

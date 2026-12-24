@@ -33,7 +33,7 @@ console.log("Authenticated presence: unauthorized broadcasts ignored, verified c
 // Proximity, replay and out-of-range masks are rejected before dispatch.
 const packet={role:"play",generation:"lease",at:now+1,mask:1,wind:.9,edges:[[now+1,1]]};
 listeners.organ({payload:await signPacket(external,"organ",packet,now+1,3)});await wait();assert.equal(organEvents.length,0);
-listeners.move({payload:await signPacket(external,"move",{x:3.12,z:85.92,yaw:Math.PI/2,t:now+2},now+2,4)});await wait();
+listeners.move({payload:await signPacket(external,"move",{x:3.12,z:82.675,yaw:Math.PI/2,t:now+2},now+2,4)});await wait();
 const op=await signPacket(external,"organ",{...packet,at:now+3},now+3,5);
 listeners.organ({payload:op});await wait();assert.equal(organEvents.length,1);
 listeners.organ({payload:op});await wait();assert.equal(organEvents.length,1);

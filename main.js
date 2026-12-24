@@ -1905,7 +1905,7 @@ function view(dt) {
   }
   if(activity.organRole?.()==="play"&&organCam){
     organView=Math.min(1,organView+dt*2.5);
-    const p=V(2.48,1.9,ORGAN.z+.91),target=V(ORGAN.frontX,.80,ORGAN.z);
+    const p=V(ORGAN.playerX-.64,1.9,ORGAN.z+.91),target=V(ORGAN.frontX,.80,ORGAN.z);
     camera.position=B.Vector3.Lerp(organCam,p,smooth(organView));
     camera.setTarget(B.Vector3.Lerp(organAim,target,smooth(organView)));
   }else if(organExit){

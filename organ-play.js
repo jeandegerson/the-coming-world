@@ -9,7 +9,7 @@ const sound=new PipeOrgan(audio.organRoute);
 let role=null,leases={},epoch=0,edges=[],remoteEdges=[],localMask=0,wind=1,playing=null,pump=null,readAt=0,renewAt=0,sentAt=0,dirty=false,
     pending=false,refreshing=false,pendingPacket=null,lastPumpCue=0,eventRefresh=0,panel=null,handlers=null,midi=null,midiInputs=[],learn=null;
 const sources=new Map(),counts=new Map(),buttons=new Map();
-let keymap={...DEFAULT_KEYS},channels=[1,2];
+let keymap={...DEFAULT_KEYS};
 try{const x=JSON.parse(localStorage.getItem('tcw.organKeys')||'null');if(x&&typeof x==='object'&&Object.values(x).every(n=>Number.isInteger(n)&&n>=0&&n<30))keymap=x;}catch{}
 const current=()=>world.now();
 export const organActive=()=>!!role||pending;
@@ -74,9 +74,11 @@ function removeMidi(){
  for(const source of sources.keys())if(source.startsWith('midi:'))release(source);
  midi=null;
 }
-function setupMIDI(status){
- if(!navigator.requestMIDIAccess){status.textContent='MIDI unavailable in this browser';return;}
- navigator.requestMIDIAccess().then(access=>{
+async function setupMIDI(){
+ // Fixed channels; never surprise a player with a permission prompt.
+ if(!navigator.requestMIDIAccess||!navigator.permissions)return;
+ try{if((await navigator.permissions.query({name:'midi',sysex:false})).state!=='granted'||role!=='play')return;}catch{return;}
+ navigator.requestMIDIAccess({sysex:false}).then(access=>{
   if(role!=='play')return;
   midi=access;
   const connect=()=>{
@@ -84,26 +86,25 @@ function setupMIDI(status){
    midiInputs=[...access.inputs.values()];
    for(const input of midiInputs)input.onmidimessage=e=>{
     if(role!=='play')return;
-    let [st,n,v]=e.data;let cmd=st&240,ch=st&15,key=midiKey(n,ch,channels[0]-1,channels[1]-1),source='midi:'+input.id+':'+ch+':'+n;
+    let [st,n,v]=e.data;let cmd=st&240,ch=st&15,key=midiKey(n,ch),source='midi:'+input.id+':'+ch+':'+n;
     if(cmd===144&&v&&key!==undefined)press(key,source);
     else if(cmd===128||cmd===144)release(source);
     else if(cmd===176&&[120,123].includes(n))for(const k of sources.keys())if(k.startsWith('midi:'+input.id+':'+ch+':'))release(k);
    };
-   status.textContent=midiInputs.length?'MIDI ready':'Connect a MIDI keyboard';
   };
   midi.onstatechange=()=>{for(const k of sources.keys())if(k.startsWith('midi:'))release(k);connect();};connect();
- }).catch(()=>status.textContent='MIDI permission unavailable');
+ }).catch(()=>{});
 }
 function button(text,fn){let b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b;}
 function setupPanel(){
  if(panel)return;
- panel=document.createElement('section');panel.id='organPanel';panel.hidden=true;panel.setAttribute('aria-label','Norrlanda organ');document.body.append(panel);
+ panel=document.createElement('section');panel.id='organPanel';panel.hidden=true;panel.setAttribute('aria-label','Organ');document.body.append(panel);
 }
 function showPanel(){
  setupPanel();panel.replaceChildren();panel.hidden=false;
  const head=document.createElement('div');head.className='organHead';
- const title=document.createElement('strong');title.textContent=role==='play'?'Norrlanda organ':'Bellows';
- head.append(title,button('Leave',()=>leaveOrgan()));
+ if(role==='pump'){const title=document.createElement('strong');title.textContent='Bellows';head.append(title);}
+ head.append(button('Leave',()=>leaveOrgan()));
  panel.append(head);buttons.clear();
  if(role==='pump'){
   const p=document.createElement('p');p.textContent='You are working the bellows. The organist can play while you supply the wind.';panel.append(p);return;
@@ -118,15 +119,11 @@ function showPanel(){
  for(const k of PEDALS){const b=button(k.name,()=>{});b.dataset.note=k.id;b.setAttribute('aria-label','Pedal '+k.name);pedal.append(b);buttons.set(k.id,b);}
  const controls=document.createElement('div');controls.className='organControls';
  const status=document.createElement('small');status.className='organHint';status.textContent='Hold keys together · release independently';
- const setup=button('MIDI',()=>setupMIDI(status)),custom=button('Key mapping',()=>{
+ const custom=button('Key mapping',()=>{
   learn=learn===null?-1:null;status.textContent=learn!==null?'Tap a note, then press its computer key':'Hold keys together · release independently';
   panel.classList.toggle('remapping',learn!==null);
  });
- const select=(label,i)=>{
-  const e=document.createElement('label');e.textContent=label;let s=document.createElement('select');
-  for(let n=1;n<=16;n++)s.add(new Option(n,n));s.value=channels[i];s.onchange=()=>{channels[i]=Number(s.value);for(const k of sources.keys())if(k.startsWith('midi:'))release(k);};e.append(s);return e;
- };
- controls.append(setup,select('Manual ch.',0),select('Pedal ch.',1),custom,status);
+ controls.append(custom,status);
  panel.append(manual,pedal,controls);
  for(const [id,b] of buttons){
   const down=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();if(learn!==null){learn=id;status.textContent='Press the computer key for '+ORGAN_KEYS[id].name;return;}try{b.setPointerCapture?.(e.pointerId);}catch{}press(id,'pointer:'+e.pointerId);};
@@ -160,7 +157,7 @@ export async function startOrgan(r,p,enter,exit,notify){
   ++epoch;applyLeases(await organLease('claim',r));
   if(!owns(r))throw Error('This station is occupied');
   role=r;wind=1;edges=[];dirty=true;sentAt=0;renewAt=performance.now()+ORGAN.refreshMs;finish=exit;
-  enter(r);installInput();showPanel();transmit(true);
+  enter(r);installInput();showPanel();if(r==='play')setupMIDI();transmit(true);
  }catch(e){notify(e?.message||'Could not use the organ');if(role)leaveOrgan();}
  finally{pending=false;}
 }
