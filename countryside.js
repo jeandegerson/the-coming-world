@@ -15,6 +15,8 @@ import {
   rot,
 } from "./render.js";
 
+import {wheatBatch,fieldWheat,finishWheat} from "./gather.js";
+
 const clamp = (x) => Math.min(1, Math.max(0, x));
 // The breaks in the vineyard slope are also columns in the valley mesh.
 export function countryHeight(x, z) {
@@ -724,6 +726,55 @@ export function buildCountry({
   box("Lever", -34, 1.9, 51.75, 2.14, 0.12, 0.12, timber);
   barrel(-36.03, 48.8);
   barrel(-36.08, 50.02);
+  // Wheat has slightly irregular rows, ear-height variation and darker
+  // earth between plants. Keep geometry grouped by field and material.
+  const furrowSoil=Surface("Worked earth",[123,98,68],2);
+  furrowSoil.WorldScale=.25;
+  const ridgeSoil=Surface("Turned loam",[117,92,64],2);
+  function wheatPlot(at,origin,count){
+    const crop=wheatBatch(),ridgeV=[],ridgeT=[],sites=[];
+    // The same 24 authoritative harvest locations in each plot as milling.sql.
+    for(let i=0;i<6;i++)for(let j=0;j<4;j++)sites.push(at((i+.5)/6,(j+.5)/4));
+    for(let i=0;i<count;i++){
+      const u=(i+.5)/count,a=at(u,0),b=at(u,1),delta=b.subtract(a),length=delta.length();
+      let prev=null;
+      const norm=V(delta.z/length,0,-delta.x/length);
+      for(let j=0;j<=Math.ceil(length);j++){
+        const f=j/Math.ceil(length),p=a.add(delta.scale(f));
+        const wiggle=.105*Math.sin(i*2.1+f*9)+.045*Math.sin(f*17+i);
+        p.addInPlace(norm.scale(wiggle));
+        p.y=H(p.x,p.z)-.034;
+        const idx=ridgeV.length;
+        ridgeV.push(p.add(norm.scale(-.105)).add(V(0,-.008,0)).subtract(origin),p.add(V(0,.016,0)).subtract(origin),p.add(norm.scale(.105)).add(V(0,-.008,0)).subtract(origin));
+        if(prev!==null)ridgeT.push(prev,idx,idx+1,prev,idx+1,prev+1,prev+1,idx+1,idx+2,prev+1,idx+2,prev+2);
+        prev=idx;
+      }
+      for(let j=0;j<length;j+=.32){
+        // Keep the original random stream intact for the rest of the village.
+        const sample=r(),f=j/length;
+        if(j<.37||j>length-.37)continue;
+        const p=a.add(delta.scale(f));
+        p.addInPlace(norm.scale(.105*Math.sin(i*2.1+f*9)+.045*Math.sin(f*17+i)+.09*(sample-.5)));
+        // Leave a little earth around ripe, separately interactive clumps.
+        if(sites.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<.28**2))continue;
+        p.y=H(p.x,p.z)-.041;
+        const patch=.5+.5*Math.sin(i*.55+f*8.5);
+        const h=.54+.20*patch+.18*sample,seed=i*1.81+j*3.229;
+        const tone=(patch*.45+sample*.55);
+        fieldWheat(crop,p.subtract(origin),h,seed,.045+.042*sample,.095,tone,sample>.52);
+        // A few offset shorter shoots give the rows depth without filling
+        // the whole view with identical tall wheat clumps.
+        if(sample>.91){
+          const q=p.add(norm.scale(.105*(sample>.8?1:-1)));
+          fieldWheat(crop,q.subtract(origin),h*.78,seed+2.1,.035,.074,(tone+.35)%1,false);
+        }
+      }
+    }
+    const ridge=custom("Soft wheat furrows",ridgeV,ridgeT,ridgeSoil);
+    ridge.position=origin;ridge.landscape=true;
+    for(let k=0;k<ridge.data.normals.length;k+=3){ridge.data.normals[k]=0;ridge.data.normals[k+1]=1;ridge.data.normals[k+2]=0;}
+    finishWheat(crop,null,"Wheat field",origin);
+  }
   // Irregular cultivated plots. Batch the grain blades by field rather than by stalk.
   function field(P, type) {
     const at = (u, v) => {
@@ -736,9 +787,16 @@ export function buildCountry({
       rows = [],
       v = [],
       t = [];
-    for (let j = 0; j <= 20; j++) rows.push([at(0, j / 20), at(1, j / 20)]);
-    sheet("Furrows", soil, rows, origin);
+    for (let j = 0; j <= 20; j++) {
+      const f=j/20;
+      if(type===2)rows.push([at(.004+.004*Math.sin(j*1.7),f),at(.995-.003*Math.cos(j*1.3),f)]);
+      else rows.push([at(0,f),at(1,f)]);
+    }
+    if(type===2){
+      sheet("Furrows",furrowSoil,rows,origin,null,false,()=>V(0,1,0));
+    }else sheet("Furrows",soil,rows,origin);
     const count = Math.ceil(at(0, 0).subtract(at(1, 0)).length() / 0.57);
+    if(type===2){wheatPlot(at,origin,count);return;}
     for (let i = 0; i < count; i++) {
       const a = at((i + 0.5) / count, 0),
         b = at((i + 0.5) / count, 1);

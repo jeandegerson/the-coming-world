@@ -55,6 +55,69 @@ function branch(root,seed){
   limb(0,-.14,-.024*s,.046,.006,.004,wood,-.031);
   if(seed%3)limb(.14*s,.21,.22*s,.229,.009,.004,ridge);
 }
+// Angular wheat built from a narrow stem, folded lanceolate leaves and
+// a tapered, lobed ear rather than spheres or broad grass triangles.
+// Each material is batched once, with no animated individual plant meshes.
+const wheatDyes=[
+  dye(149,125,66),dye(170,145,76), // stems and dry leaf
+  dye(174,140,77),dye(195,162,87),dye(207,178,105),dye(189,155,82)
+];
+export const wheatBatch=()=>wheatDyes.map(()=>({v:[],t:[]}));
+function wheatFace(batch,i,points,indices){
+  const b=batch[i],at=b.v.length;b.v.push(...points);
+  b.t.push(...indices.map(j=>at+j));
+}
+// p is the stem foot; h includes the ear. Two perpendicular narrow cards
+// keep the ear legible from any direction at low polygon cost.
+export function wheatStem(batch,p,h,a,bend,width,tone,leaves=true){
+  const dx=Math.cos(a),dz=Math.sin(a),ux=-dz,uz=dx;
+  const x=(y,u=0,v=0)=>p.add(V(dx*(bend*(y/h)**1.65+v)+ux*u,y,dz*(bend*(y/h)**1.65+v)+uz*u));
+  const stem=h*.79,sw=width*.14,ear=width*.53,head=tone<.25?2:tone<.5?3:tone<.75?4:5;
+  wheatFace(batch,0,[x(0,-sw),x(0,sw),x(stem,sw*.64),x(stem,-sw*.64)],[0,1,2,0,2,3]);
+  wheatFace(batch,0,[x(0,0,-sw),x(0,0,sw),x(stem,0,sw*.64),x(stem,0,-sw*.64)],[0,1,2,0,2,3]);
+  // A stepped ear, widening near the lower grains and tapering at its tip.
+  for(let j=0;j<2;j++){
+    const q=(y,w)=>j?x(y,0,w):x(y,w,0);
+    const base=h*.77,mid=h*.85,top=h*.93;
+    wheatFace(batch,head,[q(base,0),q(mid,-ear),q(top,-ear*.65),q(h,0),q(top,ear*.65),q(mid,ear),q(mid,0)],
+      [0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]);
+  }
+  if(leaves){
+    for(const [y,s] of [[.28,1],[.49,-1]]){
+      const yy=h*y,l=h*(y+.20);
+      wheatFace(batch,1,[x(yy),x(yy+h*.07,s*h*.105),x(l,s*h*.20),x(yy+h*.115,s*h*.075)],
+        [0,1,2,0,2,3]);
+    }
+  }
+}
+// The background version keeps the silhouette (slender stem, pointed
+// ear and occasional leaf), sharing one simple geometry budget per stalk.
+export function fieldWheat(batch,p,h,a,bend,width,tone,leaf){
+  const dx=Math.cos(a),dz=Math.sin(a),ux=-dz,uz=dx;
+  const x=(y,u=0,v=0)=>p.add(V(dx*(bend*(y/h)**1.65+v)+ux*u,y,dz*(bend*(y/h)**1.65+v)+uz*u));
+  const sw=.009,ear=width*.5,head=tone<.25?2:tone<.5?3:tone<.75?4:5;
+  wheatFace(batch,0,[x(0,-sw),x(0,sw),x(h*.82,sw*.65),x(h*.82,-sw*.65)],[0,1,2,0,2,3]);
+  for(let j=0;j<2;j++){
+    const q=(y,w)=>j?x(y,0,w):x(y,w,0);
+    if(j)wheatFace(batch,head,[q(h*.73,0),q(h*.84,-ear*.72),q(h,0),q(h*.84,ear*.72)],[0,1,2,0,2,3]);
+    else wheatFace(batch,head,[q(h*.73,0),q(h*.80,-ear),q(h*.92,-ear*.67),q(h,0),q(h*.92,ear*.67),q(h*.80,ear)],[0,1,2,0,2,3,0,3,4,0,4,5]);
+  }
+  if(leaf)wheatFace(batch,1,[x(h*.34),x(h*.43,h*.045),x(h*.54,h*.19)],[0,1,2]);
+}
+export function finishWheat(batch,parent,name,origin=V()){
+  return batch.flatMap(({v,t},i)=>{
+    if(!t.length)return [];
+    const o=custom(name,v,t,wheatDyes[i]);
+    o.parent=parent;o.position=origin.clone();
+    if(!parent)o.landscape=true;
+    // Vertical ears catch sky light as the existing plants do. Slightly
+    // directional normals retain a little faceting instead of flat gold.
+    for(let k=0;k<o.data.normals.length;k+=3){
+      o.data.normals[k]*=.55;o.data.normals[k+1]=.83;o.data.normals[k+2]*=.55;
+    }
+    return [o];
+  });
+}
 export function specimen(root,k,wild,id=""){
   let seed=7;
   for(const c of String(id))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
@@ -64,17 +127,19 @@ export function specimen(root,k,wild,id=""){
   const oval=(x,y,z,w,h,d,m)=>Oval(k,root,V(x,y,z),V(w,h,d),m);
   const stick=(x,y,z,w,h,m)=>Block(k,V(x,y,z),V(w,h,w),m,false,root);
   if(k==="wheat"){
-    const straw=dye(160,118,53),ear=wild?dye(230,188,88):dye(214,169,79);
-    for(let j=0;j<7;j++){
-      const a=j*2.399,x=(wild?.105:.044)*Math.cos(a),z=(wild?.105:.044)*Math.sin(a),
-        h=wild?.87+.032*(j%4):.33+.025*(j%4),center=wild?h/2-.31:0;
-      const stem=Block("Wheat stem",V(x,center,z),V(wild?.016:.012,h,wild?.016:.012),straw,false,root);stem.rotation.z=.10*Math.cos(a);
-      Oval("Wheat ear",root,V(x,center+h/2+.046,z),V(wild?.076:.047,wild?.17:.13,wild?.067:.042),ear).rotation.z=.10*Math.cos(a);
+    // Rooted sheaves use the exact same sculpted silhouettes as the field.
+    // Their taller ripe heads and fuller bundle distinguish gatherable grain.
+    const batch=wheatBatch();
+    for(let j=0;j<(wild?12:8);j++){
+      const a=j*2.399+seed*.27,rad=(wild?.255:.068)*Math.sqrt((j+.5)/(wild?12:8));
+      const h=(wild?1.01:.40)*(1+.13*Math.sin(j*4.17+seed));
+      wheatStem(batch,V(rad*Math.cos(a),wild?-.31:-.21,rad*Math.sin(a)),h,a,
+        wild?.055:.030,wild?.036:.018,((j+seed)%4)/4,wild);
     }
-    // Standing ripe clusters are taller than the background crop; the
-    // hand-held and dropped models remain their compact bundled sheaves.
-    if(wild)root.rotation.y=seed*.27;
-    else Block("Sheaf tie",V(0,-.035,0),V(.115,.035,.115),wood,false,root);
+    finishWheat(batch,root,wild?"Ripe wheat":"Harvested wheat");
+    if(!wild){
+      Block("Twine binding",V(0,-.065,0),V(.148,.029,.14),wood,false,root);
+    }
   }else if(k==="flour"){
     const sack=dye(206,188,150),meal=dye(238,218,181);
     Form(root,"Flour pouch",sack,[-.11,.105,.08],[-.015,.135,.11],[.12,.094,.08],[.15,.053,.05]);
