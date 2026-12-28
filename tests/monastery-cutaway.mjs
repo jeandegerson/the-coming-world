@@ -59,7 +59,8 @@ check(p,p=>p.name==='Stable roof',1,'stable roof');
 check(p,p=>p.name==='Rear wall'||p.name==='Bedding'||p.name==='Hay rack',0,'stable rear and bedding');
 // Actual village shops and multi-storey workspaces share the same rules.
 for(const [x,z,dx,dz] of [[6.5,14,4.48,0],[14,31,-4.48,0],[35.45,93.10,4.48,0]]){
- p=inspect(x,z,dx,dz,null,x>30?.50:0);
+ // v1.102 registered the inn as a named multi-storey cutaway group.
+ p=inspect(x,z,dx,dz,x===6.5?'Inn':null,x>30?.50:0);
  check(p,p=>/roof|rafter|gable infill/i.test(p.name),1,'shop/mill overhead '+x);
  check(p,p=>/^(Oak stair|Mill stair stringer|Mill stair handrail|Loft step)$/i.test(p.name),0,'shop/mill stairs '+x);
  if(x===14)check(p,p=>/^(Lit glass|Mullion|Lead came|Transom)$/.test(p.name)&&p.x<14,1,'bakery camera-side glazing and trim stay with wall');
