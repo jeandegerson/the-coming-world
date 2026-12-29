@@ -25,4 +25,25 @@ an update without silently changing builds. Register new modules in
 the index import map and run `npm test` before opening a release PR. Verify actual Pages identity after an authorized deployment.
 
 ### Mobile regression checks
-After `npm ci`, install the WebKit browser with `npx playwright install --with-deps webkit` and run `npm run test:mobile`. The test loads the local game and intercepts database calls and Realtime frames. It checks touch controls, inventory stability during sync, chat success and failure, pickup, seats, landscape, buying and consuming. Confirm actual Safari keyboard behavior, frame rate and delivery between devices separately.
+After `npm ci`, install WebKit on a supported development host with
+`npx playwright install --with-deps webkit` and run
+`npm run test:mobile-account`. This current account-era test serves the
+actual game and pinned Babylon dependency from the checkout, injects a
+synthetic authenticated character, intercepts the departure request, and
+denies every other unmatched HTTP and WebSocket request. It tests layout,
+input cancellation, signed chat success/failure, inventory stability and
+local item/portion persistence, including account re-entry.
+
+For an explicitly labelled Chromium-emulation fallback use
+`TCW_TEST_BROWSER=chromium PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:mobile-account`.
+No new package is required by the repository; the executable must already
+be available. This also tests two native emulated touch contacts.
+
+The original `npm run test:mobile` script retains the old guest-entry,
+seat, purchase, gallery and orchard test cases as migration reference.
+It is not a passing account-era release gate; those remaining browser
+scenarios must be ported and verified, not silently discarded. Existing
+headless geometry and economy checks continue to run in `npm test`.
+Neither simulated browser proves live authentication, real server
+concurrency, physical Safari keyboard behavior, sustained frame rate or
+device heating.

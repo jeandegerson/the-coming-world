@@ -1,0 +1,207 @@
+// Account-era mobile regression against the actual static game. No production
+// service, account, data, real email or realtime connection can be reached.
+// WebKit by default; explicit Chromium fallback is browser emulation only.
+const {webkit, chromium} = require("playwright");
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
+const root = path.resolve(__dirname, ".."), build = "12345678".repeat(5);
+const version = "v. " + fs.readFileSync(path.join(root,"version.txt"),"utf8").trim();
+const useChromium = process.env.TCW_TEST_BROWSER === "chromium";
+
+// Deliberately small, disposable state. Exercise actual signing, UI and world
+// code, not a claim of real Supabase auth, transport or transaction correctness.
+function fixture() {
+  const character = {id:"11111111-1111-4111-8111-111111111111",name:"Mobile Tester",
+    appearance:{body:0,face:0,skin:1,hair:1,hairColor:1,beard:0,outfit:0,color:0}};
+  const s = JSON.parse(localStorage.mobileFixture || "null") || {
+    x:0,z:-2.3,yaw:0,rev:0,hand:null,started:null,
+    bag:[{id:"cheese",sku:"cheese",remaining:40000},{id:"bread",sku:"bread",remaining:40000},
+      {id:"gold",sku:"gold",count:20}],floor:[]};
+  const save=()=>localStorage.mobileFixture=JSON.stringify(s);
+  const probe=window.mobileProbe={failChat:false,errors:[],sent:[],ops:[],state:s};
+  const auth={getSession:async()=>({data:{session:{access_token:"synthetic-fixture-token"}}}),
+    onAuthStateChange(){},signOut:async()=>({})};
+  let generation="fixture-generation",proof=null;
+  const channel={on(){return this},subscribe(fn){fn("SUBSCRIBED");return this},track(){},
+    async send(m){probe.sent.push(m);return m.event==="say"&&probe.failChat?"error":"ok";}};
+  window.supabase={createClient:()=>({auth,realtime:{setAuth:async()=>{}},channel:()=>channel,
+    rpc(name,q){
+      let data,error=null;
+      if(name==="tcw_character")data={character,canClaim:false};
+      else if(name==="tcw_enter"){proof=q.proof;data={character,generation,directory:[],now:Date.now()};}
+      else if(name==="tcw_leave")data=true;
+      else if(name==="tcw_session_play"){
+        const {op,px,pz,heading}=q;
+        const target=(q.target||"").replace(/^!n:\d+:/,"");
+        probe.ops.push({op,target});
+        if(!proof||q.proof!==proof)error={message:"Missing fixture lease"};
+        else if(op==="save"){s.x=px;s.z=pz;s.yaw=heading;}
+        else if(op==="hold"){if(!s.bag.some(i=>i.id===target))error={message:"Missing item"};else s.hand=target;}
+        else if(op==="stow")s.hand=null;
+        else if(op==="drop"){
+          const item=s.bag.find(i=>i.id===target);
+          if(!item)error={message:"Missing item"};
+          else {s.floor.push({...item,x:px+.75*Math.sin(heading),z:pz+.75*Math.cos(heading)});s.bag=s.bag.filter(i=>i.id!==target);s.hand=null;}
+        }else if(op==="pickup"){
+          const item=s.floor.find(i=>i.id===target);
+          if(!item)error={message:"Missing floor item"};
+          else {const {x,z,...held}=item;s.bag.push(held);s.floor=s.floor.filter(i=>i.id!==target);s.hand=target;}
+        }else if(op==="start")s.started=Date.now();
+        else if(op==="stop"){
+          const item=s.bag.find(i=>i.id===target);
+          if(!item||!s.started)error={message:"Nothing being consumed"};
+          else {item.remaining=Math.max(1,item.remaining-(Date.now()-s.started));s.started=null;}
+        }else if(op!=="read"){probe.errors.push(op);error={message:"Unimplemented fixture action: "+op};}
+        if(!error&&op!=="read"&&op!=="save")s.rev++;
+        save();
+        data={...s,id:character.id,character,generation,directory:[],now:Date.now(),stock:[],
+          baker:{count:20},doors:{},cuts:{},boat:{x:33,z:19,yaw:0,crew:[]},horses:[],nourishment:100,effortMilli:0};
+      }else {probe.errors.push(name);error={message:"Unexpected fixture RPC: "+name};}
+      const reply={data,error};return Object.assign(Promise.resolve(reply),{abortSignal:async()=>reply});
+    }})};
+}
+
+(async()=>{
+  const browser = await (useChromium?chromium:webkit).launch(useChromium?{
+    executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+    args:["--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--mute-audio"]}:{});
+  try{
+    const context=await browser.newContext({viewport:{width:390,height:760},hasTouch:true,isMobile:true,
+      deviceScaleFactor:1,serviceWorkers:"block"});
+    const unexpected=[],errors=[];
+    // Default deny; only the local checked-out files and two pinned dependency
+    // URLs are served. Depart is explicitly intercepted, even on navigation.
+    await context.routeWebSocket("**/*", ws=>{unexpected.push("websocket");ws.close();});
+    await context.route("**/*",async r=>{
+      const u=new URL(r.request().url()),p=u.pathname;
+      if(u.origin==="https://cdn.jsdelivr.net"&&p==="/npm/babylonjs@8.56.2/babylon.js")
+        return r.fulfill({path:path.join(root,"node_modules/babylonjs/babylon.js"),contentType:"application/javascript"});
+      if(u.origin==="https://cdn.jsdelivr.net"&&p==="/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js")
+        return r.fulfill({body:"("+fixture.toString()+")()",contentType:"application/javascript"});
+      if(u.protocol==="https:"&&u.hostname.endsWith(".supabase.co")&&p==="/rest/v1/rpc/tcw_depart"&&r.request().method()==="POST")
+        return r.fulfill({json:true,headers:{"access-control-allow-origin":"*"}});
+      if(u.origin==="http://localhost:8040"){
+        if(p==="/release.txt")return r.fulfill({body:build});
+        const f=path.resolve(root,"."+ (p==="/"?"/index.html":p));
+        if(f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile()){
+          if(/\.(mp3|ogg|wav|m4a)$/i.test(p))return r.abort();
+          if(/\.(js|css)$/.test(p))assert.equal(u.searchParams.get("v"),build);
+          return r.fulfill({path:f,contentType:p.endsWith(".js")?"application/javascript":p.endsWith(".css")?"text/css":p.endsWith(".html")?"text/html":undefined});
+        }
+      }
+      unexpected.push(u.origin+p);return r.abort();
+    });
+    await context.addInitScript(()=>{
+      Object.defineProperty(navigator,"userAgent",{value:"iPhone Safari"});
+      for(const k of ["fullscreenEnabled","webkitFullscreenEnabled"])Object.defineProperty(document,k,{value:false});
+    });
+    const p=await context.newPage();p.setDefaultTimeout(30000);
+    p.on("pageerror",e=>{errors.push(e.message);console.error("PAGEERROR",e.message);});
+    await p.goto("http://localhost:8040/",{waitUntil:"domcontentloaded",timeout:60000});
+    const enter=async()=>{
+      await p.getByText("Mobile Tester",{exact:true}).waitFor();
+      await p.getByRole("button",{name:"Enter the World",exact:true}).tap();
+      await p.locator("#hud:not([hidden])").waitFor({timeout:180000});
+      await p.locator("#bag").waitFor();
+      await p.waitForFunction(v=>document.querySelector("#release").textContent===v,version);
+    };
+    await enter();
+    await p.tap("#screenMode");await p.tap("#screenHelp button");
+    for(const [width,height] of [[844,390],[820,1180],[1180,820],[320,568],[390,760]]){
+      await p.setViewportSize({width,height});
+      await p.waitForFunction(([w,h])=>{
+        const c=document.querySelector("#view");return c.clientWidth===w&&c.clientHeight===h&&Math.abs(c.width/c.height-w/h)<.02;
+      },[width,height]);
+      assert(await p.evaluate(v=>{
+        const b=id=>document.querySelector("#"+id).getBoundingClientRect(),chat=b("chat"),bag=b("bag"),release=b("release");
+        return chat.left<60&&innerHeight-chat.bottom<50&&bag.left===chat.left&&bag.bottom<chat.top&&
+          release.right<=innerWidth&&release.top>=0&&document.querySelector("#release").textContent===v;
+      },version));
+      console.log("layout",width,height);
+    }
+    await p.evaluate(()=>{
+      const c=document.querySelector("#view"),ring=document.querySelector("#stick");
+      const fire=(type,id,x,target=c)=>target.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:"touch",
+        isPrimary:id===11,clientX:x,clientY:250,bubbles:true}));
+      const drag=()=>{fire("pointerdown",11,65);fire("pointermove",11,125);if(ring.hidden)throw Error("stick missing");};
+      for(const event of ["pointerup","pointercancel","lostpointercapture"]){
+        drag();fire("pointerdown",12,330);fire("pointermove",12,350);fire("pointercancel",12,350);
+        if(ring.hidden)throw Error("second finger interrupted walking");
+        fire(event,11,125,document.body);if(!ring.hidden||ring.firstChild.style.transform)throw Error(event);
+      }
+      for(const event of ["orientationchange","blur","touchend","touchcancel"]){
+        drag();const e=new Event(event);Object.defineProperty(e,"touches",{value:[]});window.dispatchEvent(e);
+        if(!ring.hidden)throw Error(event);
+      }
+    });
+    console.log("independent pointer and reset paths");
+    if(useChromium){
+      const cdp=await context.newCDPSession(p);
+      const touch=(id,x,y)=>({id,x,y,radiusX:4,radiusY:4});
+      const dispatch=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+      const left=touch(11,65,250),right=touch(12,320,250),moved=touch(11,110,250);
+      await dispatch("touchStart",[left]);
+      await dispatch("touchMove",[moved]);
+      await p.waitForFunction(()=>!document.querySelector("#stick").hidden);
+      const camera=()=>p.evaluate(()=>BABYLON.EngineStore.LastCreatedScene.activeCamera.rotation.asArray());
+      const before=await camera();
+      await dispatch("touchStart",[moved,right]);
+      await dispatch("touchMove",[moved,touch(12,350,270)]);
+      assert(await p.evaluate(()=>!document.querySelector("#stick").hidden));
+      await p.waitForFunction(v=>BABYLON.EngineStore.LastCreatedScene.activeCamera.rotation.asArray().some((n,i)=>Math.abs(n-v[i])>.015),before);
+      await dispatch("touchEnd",[touch(12,350,270)]);
+      assert(await p.evaluate(()=>!document.querySelector("#stick").hidden));
+      await dispatch("touchEnd",[]);
+      await p.waitForFunction(()=>document.querySelector("#stick").hidden);
+      await cdp.detach();
+      console.log("Chromium native two-touch walk/orbit; independent release");
+    }
+    await p.tap("#message");await p.keyboard.type("hello");await p.tap("#chat button");
+    await p.waitForFunction(()=>document.querySelector("#lines").textContent.includes("hello"));
+    await p.fill("#message","again");await p.press("#message","Enter");
+    await p.waitForFunction(()=>document.querySelector("#lines").textContent.includes("again"));
+    await p.evaluate(()=>window.mobileProbe.failChat=true);
+    await p.fill("#message","retry");await p.tap("#chat button");await p.waitForSelector("#note:visible");
+    assert.equal(await p.inputValue("#message"),"retry");
+    const packets=await p.evaluate(()=>window.mobileProbe.sent.filter(m=>m.event==="say"));
+    assert(packets.length>=3&&packets.every(m=>m.payload.signature.length===88&&JSON.parse(m.payload.body).generation==="fixture-generation"));
+    console.log("signed chat success and failed-send draft retention");
+    await p.locator("#message").blur();
+    await p.tap("#bag");await p.locator("#items .goods").first().waitFor();
+    await p.evaluate(()=>{window.firstCard=document.querySelector("#items .goods");document.dispatchEvent(new Event("visibilitychange"));});
+    await p.waitForTimeout(850);
+    assert(await p.evaluate(()=>window.firstCard===document.querySelector("#items .goods")));
+    await p.locator("#items .goods").filter({hasText:"Cheese"}).tap();
+    await p.getByRole("button",{name:"Drop",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.floor.some(i=>i.id==="cheese"));
+    await p.tap("#bag");await p.locator("#items .goods").filter({hasText:"Bread"}).tap();
+    await p.getByRole("button",{name:"Eat",exact:true}).tap();
+    await p.waitForFunction(()=>!!window.mobileProbe.state.started);
+    await p.getByRole("button",{name:"Stop eating",exact:true}).tap();
+    await p.getByRole("button",{name:"Stow",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.hand===null&&window.mobileProbe.state.started===null);
+    assert(await p.evaluate(()=>window.mobileProbe.state.bag.find(i=>i.id==="bread").remaining<40000));
+    assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+    await p.reload();await enter();
+    assert(await p.evaluate(()=>window.mobileProbe.state.floor.some(i=>i.id==="cheese")&&window.mobileProbe.state.bag.find(i=>i.id==="bread").remaining<40000));
+    assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+    const point=await p.evaluate(()=>{
+      const B=BABYLON,scene=B.EngineStore.LastCreatedScene;
+      const object=scene.transformNodes.find(n=>n.metadata?.id==="cheese"&&n.metadata.floor);
+      if(!object)throw Error("Persisted floor object not rendered");
+      const q=B.Vector3.Project(object.position,B.Matrix.IdentityReadOnly,
+        scene.getTransformMatrix(),new B.Viewport(0,0,innerWidth,innerHeight)).asArray();
+      return {q,object:object.position.asArray(),player:scene.getTransformNodeByName("Traveler").position.asArray(),
+        target:document.elementFromPoint(q[0],q[1])?.id,actions:document.querySelector("#actions").innerText};
+    });
+    console.log("reloaded floor item",point);
+    await p.screenshot({path:"/tmp/tcw02-pickup.png"});
+    await p.touchscreen.tap(point.q[0],point.q[1]);
+    await p.getByRole("button",{name:"Pick up Cheese",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.floor.length===0&&window.mobileProbe.state.bag.some(i=>i.id==="cheese"));
+    assert.equal(await p.evaluate(()=>window.mobileProbe.state.bag.filter(i=>i.id==="cheese").length),1);
+    await p.getByRole("button",{name:"Stow",exact:true}).tap();
+    assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+    console.log("inventory stability, drop, partial consumption, account reload, pickup; no unexpected network requests");
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
