@@ -16,6 +16,10 @@ function fixture() {
     x:0,z:-2.3,yaw:0,rev:0,hand:null,started:null,
     bag:[{id:"cheese",sku:"cheese",remaining:40000},{id:"bread",sku:"bread",remaining:40000},
       {id:"gold",sku:"gold",count:20}],floor:[]};
+  // One-shot synthetic arrival for isolated world-navigation scenarios. This
+  // overrides only the next fixture load, not the running client's position.
+  const arrival=JSON.parse(localStorage.mobileFixtureArrival || "null");
+  if(arrival){Object.assign(s,arrival);delete localStorage.mobileFixtureArrival;}
   const save=()=>localStorage.mobileFixture=JSON.stringify(s);
   const probe=window.mobileProbe={failChat:false,errors:[],sent:[],ops:[],state:s};
   const auth={getSession:async()=>({data:{session:{access_token:"synthetic-fixture-token"}}}),
@@ -29,6 +33,9 @@ function fixture() {
       if(name==="tcw_character")data={character,canClaim:false};
       else if(name==="tcw_enter"){proof=q.proof;data={character,generation,directory:[],now:Date.now()};}
       else if(name==="tcw_leave")data=true;
+      // Approaching the monastery reads shared organ occupancy. Only the
+      // authenticated read is modeled; no claim/release is permitted here.
+      else if(name==="tcw_organ"&&q.operation==="read"&&q.station==="play"&&proof&&q.proof===proof)data={};
       else if(name==="tcw_session_play"){
         const {op,px,pz,heading}=q;
         const target=(q.target||"").replace(/^!n:\d+:/,"");
@@ -173,6 +180,8 @@ function fixture() {
     await p.locator("#items .goods").filter({hasText:"Cheese"}).tap();
     await p.getByRole("button",{name:"Drop",exact:true}).tap();
     await p.waitForFunction(()=>window.mobileProbe.state.floor.some(i=>i.id==="cheese"));
+    await p.setViewportSize({width:760,height:344});
+    await p.waitForFunction(()=>document.querySelector("#view").clientWidth===760);
     await p.tap("#bag");await p.locator("#items .goods").filter({hasText:"Bread"}).tap();
     await p.getByRole("button",{name:"Eat",exact:true}).tap();
     await p.waitForFunction(()=>!!window.mobileProbe.state.started);
@@ -181,6 +190,7 @@ function fixture() {
     await p.waitForFunction(()=>window.mobileProbe.state.hand===null&&window.mobileProbe.state.started===null);
     assert(await p.evaluate(()=>window.mobileProbe.state.bag.find(i=>i.id==="bread").remaining<40000));
     assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+    await p.setViewportSize({width:390,height:760});
     await p.reload();await enter();
     assert(await p.evaluate(()=>window.mobileProbe.state.floor.some(i=>i.id==="cheese")&&window.mobileProbe.state.bag.find(i=>i.id==="bread").remaining<40000));
     assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
@@ -194,14 +204,61 @@ function fixture() {
         target:document.elementFromPoint(q[0],q[1])?.id,actions:document.querySelector("#actions").innerText};
     });
     console.log("reloaded floor item",point);
-    await p.screenshot({path:"/tmp/tcw02-pickup.png"});
+    await p.screenshot({path:"/tmp/tcw-mobile-account-pickup.png"});
     await p.touchscreen.tap(point.q[0],point.q[1]);
     await p.getByRole("button",{name:"Pick up Cheese",exact:true}).tap();
     await p.waitForFunction(()=>window.mobileProbe.state.floor.length===0&&window.mobileProbe.state.bag.some(i=>i.id==="cheese"));
     assert.equal(await p.evaluate(()=>window.mobileProbe.state.bag.filter(i=>i.id==="cheese").length),1);
     await p.getByRole("button",{name:"Stow",exact:true}).tap();
     assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+    console.log("inventory stability, drop, partial consumption in landscape, account reload, pickup");
+    const arrive=async(x,z,yaw)=>{
+      assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
+      await p.evaluate(a=>localStorage.mobileFixtureArrival=JSON.stringify(a),{x,z,yaw,hand:null});
+      await p.reload();await enter();
+    };
+    const position=()=>p.evaluate(()=>BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.asArray());
+    const walkUntil=async(key,axis,limit,direction=1)=>{
+      await p.keyboard.down(key);
+      try{
+        await p.waitForFunction(([axis,limit,direction])=>{
+          const traveler=BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler");
+          return (traveler.position[axis]-limit)*direction>=0;
+        },[axis,limit,direction],{timeout:45000});
+      }finally{await p.keyboard.up(key);}
+    };
+    const lookDown=async(pixels)=>{
+      // Furniture is selected by gaze, not the dropped-item tap handler.
+      await p.evaluate(dy=>{
+        const canvas=document.querySelector("#view");
+        const fire=(type,y)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:31,
+          pointerType:"touch",isPrimary:true,clientX:600,clientY:y,bubbles:true}));
+        fire("pointerdown",50);fire("pointermove",50+dy);fire("pointerup",50+dy);
+      },pixels);
+    };
+    await p.setViewportSize({width:780,height:360});
+    await arrive(-21.34,10,0);
+    await walkUntil("w","z",18);
+    assert.equal((await position())[1],2.525);
+    await walkUntil("s","z",10.5,-1);
+    assert.equal((await position())[1],0);
+    console.log("gallery ascent and descent passed");
+    await arrive(-18.34,40.9,0);
+    await lookDown(190);
+    await p.waitForFunction(()=>BABYLON.EngineStore.LastCreatedScene.activeCamera.rotation.x>.7);
+    await p.screenshot({path:"/tmp/tcw03-orchard-before.png"});
+    console.log("orchard arrival",await position(),await p.locator("#actions").innerText());
+    await p.getByRole("button",{name:"Sit down",exact:true}).tap();
+    await p.getByRole("button",{name:"Stand",exact:true}).waitFor();
+    await p.waitForFunction(()=>Math.abs(BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.z-41.77)<.2);
+    await p.screenshot({path:"/tmp/tcw03-orchard-seated.png"});
+    await p.getByRole("button",{name:"Stand",exact:true}).tap();
+    await p.waitForFunction(()=>Math.abs(BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.z-40.9)<.2);
+    await arrive(-11.1,37.5,Math.PI/2);
+    await walkUntil("w","x",-3.1);
+    console.log("orchard bench, stand and return to main street passed");
+    assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
     assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
-    console.log("inventory stability, drop, partial consumption, account reload, pickup; no unexpected network requests");
+    console.log("No page errors or unexpected network requests");
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
