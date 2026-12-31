@@ -20,6 +20,11 @@ function fixture() {
   // overrides only the next fixture load, not the running client's position.
   const arrival=JSON.parse(localStorage.mobileFixtureArrival || "null");
   if(arrival){Object.assign(s,arrival);delete localStorage.mobileFixtureArrival;}
+  // Start the merchant at a documented work phase, without moving or
+  // freezing the NPC. The disposable server clock progresses normally.
+  const anchor=s.clock,created=Date.now();
+  const now=()=>anchor==null?Date.now():anchor+Date.now()-created;
+  s.stock??=["ale-2"];
   const save=()=>localStorage.mobileFixture=JSON.stringify(s);
   const probe=window.mobileProbe={failChat:false,errors:[],sent:[],ops:[],state:s};
   const auth={getSession:async()=>({data:{session:{access_token:"synthetic-fixture-token"}}}),
@@ -31,7 +36,7 @@ function fixture() {
     rpc(name,q){
       let data,error=null;
       if(name==="tcw_character")data={character,canClaim:false};
-      else if(name==="tcw_enter"){proof=q.proof;data={character,generation,directory:[],now:Date.now()};}
+      else if(name==="tcw_enter"){proof=q.proof;data={character,generation,directory:[],now:now()};}
       else if(name==="tcw_leave")data=true;
       // Approaching the monastery reads shared organ occupancy. Only the
       // authenticated read is modeled; no claim/release is permitted here.
@@ -52,16 +57,20 @@ function fixture() {
           const item=s.floor.find(i=>i.id===target);
           if(!item)error={message:"Missing floor item"};
           else {const {x,z,...held}=item;s.bag.push(held);s.floor=s.floor.filter(i=>i.id!==target);s.hand=target;}
-        }else if(op==="start")s.started=Date.now();
+        }else if(op==="trade"&&target==="0:ale"){
+          const gold=s.bag.find(i=>i.sku==="gold"),id=s.stock.find(i=>i.startsWith("ale-"));
+          if(!id||!gold||gold.count<3||Math.hypot(px-5,pz-14)>3)error={message:"Trade refused"};
+          else {gold.count-=3;s.stock=s.stock.filter(i=>i!==id);s.bag.push({id,sku:"ale",remaining:180000});}
+        }else if(op==="start")s.started=now();
         else if(op==="stop"){
           const item=s.bag.find(i=>i.id===target);
           if(!item||!s.started)error={message:"Nothing being consumed"};
-          else {item.remaining=Math.max(1,item.remaining-(Date.now()-s.started));s.started=null;}
+          else {item.remaining=Math.max(1,item.remaining-(now()-s.started));s.started=null;}
         }else if(op!=="read"){probe.errors.push(op);error={message:"Unimplemented fixture action: "+op};}
         if(!error&&op!=="read"&&op!=="save")s.rev++;
         save();
-        data={...s,id:character.id,character,generation,directory:[],now:Date.now(),stock:[],
-          baker:{count:20},doors:{},cuts:{},boat:{x:33,z:19,yaw:0,crew:[]},horses:[],nourishment:100,effortMilli:0};
+        data={...s,id:character.id,character,generation,directory:[],now:now(),stock:s.stock,offers:[[0,"ale",3,null,null]],
+          baker:{count:20},doors:{inn:true},cuts:{},boat:{x:33,z:19,yaw:0,crew:[]},horses:[],nourishment:100,effortMilli:0};
       }else {probe.errors.push(name);error={message:"Unexpected fixture RPC: "+name};}
       const reply={data,error};return Object.assign(Promise.resolve(reply),{abortSignal:async()=>reply});
     }})};
@@ -212,9 +221,9 @@ function fixture() {
     await p.getByRole("button",{name:"Stow",exact:true}).tap();
     assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
     console.log("inventory stability, drop, partial consumption in landscape, account reload, pickup");
-    const arrive=async(x,z,yaw)=>{
+    const arrive=async(x,z,yaw,clock=null)=>{
       assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
-      await p.evaluate(a=>localStorage.mobileFixtureArrival=JSON.stringify(a),{x,z,yaw,hand:null});
+      await p.evaluate(a=>localStorage.mobileFixtureArrival=JSON.stringify(a),{x,z,yaw,hand:null,clock});
       await p.reload();await enter();
     };
     const position=()=>p.evaluate(()=>BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.asArray());
@@ -257,6 +266,48 @@ function fixture() {
     await arrive(-11.1,37.5,Math.PI/2);
     await walkUntil("w","x",-3.1);
     console.log("orchard bench, stand and return to main street passed");
+    // Agnès is at the actual itinerary's inn work point for this clock
+    // phase (rhythm(0,1797610357000), initial 130-second work stage).
+    await arrive(5.05,14.2,Math.atan2(5-5.05,15.25-14.2),1797610357000);
+    await p.screenshot({path:"/tmp/tcw04-trade-before.png"});
+    console.log("Inn arrival",await position(),await p.locator("#actions").innerText());
+    await p.getByRole("button",{name:"Trade",exact:true}).tap();
+    const ledger=p.locator("#items");
+    await ledger.getByText("Innkeeper",{exact:true}).waitFor();
+    const ale=ledger.locator(".counter").first().locator(".goods").filter({hasText:"Ale"});
+    await ale.tap();
+    await ledger.getByRole("button",{name:"Buy",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.stock.length===0);
+    const after=await p.evaluate(()=>({gold:window.mobileProbe.state.bag.find(i=>i.sku==="gold").count,
+      items:window.mobileProbe.state.bag.filter(i=>i.sku==="ale"),trades:window.mobileProbe.ops.filter(i=>i.op==="trade")}));
+    assert.equal(after.gold,17);
+    assert.deepEqual(after.items,[{id:"ale-2",sku:"ale",remaining:180000}]);
+    assert.deepEqual(after.trades,[{op:"trade",target:"0:ale"}]);
+    await ledger.getByText(/You bought one ale for 3 gold/i).waitFor();
+    assert(await ale.isDisabled(),"Sold-out stock must not allow another purchase");
+    await p.screenshot({path:"/tmp/tcw04-trade-after.png"});
+    await ledger.getByRole("button",{name:"Close",exact:true}).tap();
+    await p.tap("#bag");await p.locator("#items .goods").filter({hasText:"Ale"}).tap();
+    await p.getByRole("button",{name:"Drink",exact:true}).tap();
+    await p.waitForFunction(()=>!!window.mobileProbe.state.started);
+    await p.getByRole("button",{name:"Stop drinking",exact:true}).tap();
+    await p.getByRole("button",{name:"Stow",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.hand===null&&window.mobileProbe.state.started===null);
+    assert(await p.evaluate(()=>window.mobileProbe.state.bag.find(i=>i.id==="ale-2").remaining<180000));
+    console.log("Inn merchant trade, exact stock and gold conservation, drink/stop/stow passed");
+    await arrive(3.05,8.65,Math.PI/2);
+    assert(await p.evaluate(()=>window.mobileProbe.state.stock.length===0&&
+      window.mobileProbe.state.bag.find(i=>i.sku==="gold").count===17&&
+      window.mobileProbe.state.bag.filter(i=>i.sku==="ale").length===1&&
+      window.mobileProbe.state.bag.find(i=>i.id==="ale-2").remaining<180000));
+    await lookDown(205);
+    await p.screenshot({path:"/tmp/tcw04-bench-before.png"});
+    console.log("Inn bench arrival",await position(),await p.locator("#actions").innerText());
+    await p.getByRole("button",{name:"Sit down",exact:true}).tap();
+    await p.waitForFunction(()=>Math.abs(BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.x-3.86)<.2);
+    await p.getByRole("button",{name:"Stand",exact:true}).tap();
+    await p.waitForFunction(()=>Math.abs(BABYLON.EngineStore.LastCreatedScene.getTransformNodeByName("Traveler").position.x-3.05)<.2);
+    console.log("Inn bench sitting and standing passed");
     assert.deepEqual(await p.evaluate(()=>window.mobileProbe.errors),[]);
     assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
     console.log("No page errors or unexpected network requests");
