@@ -70,7 +70,7 @@ function fixture() {
         if(!error&&op!=="read"&&op!=="save")s.rev++;
         save();
         data={...s,id:character.id,character,generation,directory:[],now:now(),stock:s.stock,offers:[[0,"ale",3,null,null]],
-          baker:{count:20},doors:{inn:true},cuts:{},boat:{x:33,z:19,yaw:0,crew:[]},horses:[],nourishment:100,effortMilli:0};
+          baker:{count:20},doors:{inn:true},housing:{properties:[],locks:{},keys:{},rings:{},chests:{},inn:{claim:0,rooms:[{id:"inn-west",name:"West guest room",available:true,mine:false,price:10,hours:24,until:0}]}},cuts:{},boat:{x:33,z:19,yaw:0,crew:[]},horses:[],nourishment:100,effortMilli:0};
       }else {probe.errors.push(name);error={message:"Unexpected fixture RPC: "+name};}
       const reply={data,error};return Object.assign(Promise.resolve(reply),{abortSignal:async()=>reply});
     }})};
@@ -119,6 +119,31 @@ function fixture() {
       await p.locator("#hud:not([hidden])").waitFor({timeout:180000});
       await p.locator("#bag").waitFor();
       await p.waitForFunction(v=>document.querySelector("#release").textContent===v,version);
+    };
+    // Test the actual active item panels, not synthetic markup. Fixed global
+    // controls must not overlay their balance or Close/Cancel touch targets.
+    const panelLayout=async(kind, sizes)=>{
+      for(const [width,height] of sizes){
+        await p.setViewportSize({width,height});
+        await p.waitForFunction(([w,h])=>document.querySelector("#view").clientWidth===w&&document.querySelector("#view").clientHeight===h,[width,height]);
+        const result=await p.evaluate(()=>{
+          const panel=document.querySelector("#items"),header=panel.querySelector(".ledger"),close=header.querySelector("button"),balance=header.querySelector(".balance");
+          const pr=panel.getBoundingClientRect(),hr=header.getBoundingClientRect(),cr=close.getBoundingClientRect(),br=balance?.getBoundingClientRect();
+          const inside=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
+          const visible=e=>!e.hidden&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).visibility==="visible";
+          const fixed=["#accountExit","#screenMode","#release"].map(q=>document.querySelector(q));
+          const unobstructed=[.16,.5,.84].every(f=>close.contains(document.elementFromPoint(cr.left+f*cr.width,cr.top+cr.height/2)));
+          return {open:!panel.hidden,globalHidden:fixed.every(e=>!visible(e)),headerInside:inside(hr,pr),closeInside:inside(cr,hr),balanceInside:!br||inside(br,hr),closeHit:unobstructed};
+        });
+        assert.deepEqual(result,{open:true,globalHidden:true,headerInside:true,closeInside:true,balanceInside:true,closeHit:true},kind+" "+width+"x"+height);
+        console.log("ledger layout",kind,width,height);
+      }
+    };
+    const restored=async()=>{
+      await p.waitForFunction(()=>document.querySelector("#items").hidden&&["#accountExit","#screenMode","#release"].every(q=>{
+        const e=document.querySelector(q);return !e.hidden&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).visibility==="visible";
+      }));
+      assert.equal(await p.locator("#release").textContent(),version);
     };
     await enter();
     await p.tap("#screenMode");await p.tap("#screenHelp button");
@@ -182,6 +207,20 @@ function fixture() {
     assert(packets.length>=3&&packets.every(m=>m.payload.signature.length===88&&JSON.parse(m.payload.body).generation==="fixture-generation"));
     console.log("signed chat success and failed-send draft retention");
     await p.locator("#message").blur();
+    await p.tap("#bag");await p.locator("#items .goods").first().waitFor();
+    await panelLayout("inventory",[[320,568],[780,360],[1280,800],[390,760]]);
+    await p.locator("#items").getByRole("button",{name:"Close",exact:true}).tap();await restored();
+    await p.tap("#bag");await p.locator("#items .goods").filter({hasText:"Gold"}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.hand==="gold");
+    await p.getByRole("button",{name:"Drop",exact:true}).tap();
+    await p.locator("#items.pack.amount").waitFor();
+    await panelLayout("quantity",[[780,360],[390,760]]);
+    await p.getByRole("button",{name:"+",exact:true}).tap();
+    await p.getByRole("button",{name:"Drop 2",exact:true}).waitFor();
+    await p.getByRole("button",{name:"Cancel",exact:true}).tap();await restored();
+    assert.equal(await p.evaluate(()=>window.mobileProbe.state.bag.find(i=>i.sku==="gold").count),20);
+    await p.getByRole("button",{name:"Stow",exact:true}).tap();
+    await p.waitForFunction(()=>window.mobileProbe.state.hand===null);
     await p.tap("#bag");await p.locator("#items .goods").first().waitFor();
     await p.evaluate(()=>{window.firstCard=document.querySelector("#items .goods");document.dispatchEvent(new Event("visibilitychange"));});
     await p.waitForTimeout(850);
@@ -274,6 +313,9 @@ function fixture() {
     await p.getByRole("button",{name:"Trade",exact:true}).tap();
     const ledger=p.locator("#items");
     await ledger.getByText("Innkeeper",{exact:true}).waitFor();
+    await panelLayout("trade",[[780,360]]);
+    await p.screenshot({path:"/tmp/tcw05-fixed-market.png"});
+    await panelLayout("trade",[[390,760],[1280,800],[780,360]]);
     const ale=ledger.locator(".counter").first().locator(".goods").filter({hasText:"Ale"});
     await ale.tap();
     await ledger.getByRole("button",{name:"Buy",exact:true}).tap();
@@ -286,7 +328,12 @@ function fixture() {
     await ledger.getByText(/You bought one ale for 3 gold/i).waitFor();
     assert(await ale.isDisabled(),"Sold-out stock must not allow another purchase");
     await p.screenshot({path:"/tmp/tcw04-trade-after.png"});
-    await ledger.getByRole("button",{name:"Close",exact:true}).tap();
+    await ledger.getByRole("button",{name:"Close",exact:true}).tap();await restored();
+    await p.getByRole("button",{name:"Rooms",exact:true}).tap();
+    await ledger.getByText("Guest chambers",{exact:true}).waitFor();
+    await panelLayout("Inn rooms/housing",[[780,360],[390,760],[780,360]]);
+    await p.screenshot({path:"/tmp/tcw05-fixed-rooms.png"});
+    await ledger.getByRole("button",{name:"Close",exact:true}).tap();await restored();
     await p.tap("#bag");await p.locator("#items .goods").filter({hasText:"Ale"}).tap();
     await p.getByRole("button",{name:"Drink",exact:true}).tap();
     await p.waitForFunction(()=>!!window.mobileProbe.state.started);
